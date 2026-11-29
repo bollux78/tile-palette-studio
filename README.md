@@ -126,3 +126,9 @@ A preparação compensa o formato dos pixels ANTES da quantização. A prévia m
 **Encaixar** mantém a imagem inteira, com faixas quando necessárias. **Preencher** ocupa o quadro e corta as sobras, mantendo a geometria após a exibição. A mesma função atende prévia, quantização e PNG redimensionado. Desligar Manter proporção desliga a correção, pois a operação passa a esticar livremente a imagem. Em mapas maiores, o aspecto considera a tela da ROM, não as dimensões do mapa inteiro.
 
 As faixas EXTERNAS do sinal de vídeo são independentes do encaixe e não desaparecem com a correção de aspecto. A ROM de Master System agora usa preto na borda, reservando a entrada 15 da segunda paleta quando ela estiver cheia, já durante a quantização. Isso evita usar uma cor clara arbitrária da imagem na borda e evita recolorir pixels depois da conversão. Exportações Python antigas preservam o comportamento anterior se `Settings.rom_border` não for especificado; a interface passa `#000000`.
+
+### Colar imagens da área de transferência
+
+Nas duas versões, copie uma imagem ou captura de tela e pressione **Ctrl+V** com o Studio em foco. Também há o botão **Colar imagem**, para navegadores que oferecem leitura da área de transferência por botão. Esse botão pode pedir permissão; se for bloqueado, use Ctrl+V. Copiar apenas o endereço da imagem não equivale a copiar seus pixels.
+
+A imagem colada passa pelo mesmo carregamento dos arquivos: mostra dimensões, restaura os ajustes de origem e permite recorte, preparação, quantização e exportação. O texto continua podendo ser colado normalmente nos campos. Nenhuma leitura é feita automaticamente ao abrir a página; o conteúdo permanece no navegador.
