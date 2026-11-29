@@ -3,6 +3,9 @@ on:
   push:
     paths:
       - 'clipboard.js'
+      - 'image_prepare.py'
+      - 'quantizer.py'
+      - 'sms_quantizer.py'
       - 'app.js'
       - 'index.html'
       - 'master-system/**'
