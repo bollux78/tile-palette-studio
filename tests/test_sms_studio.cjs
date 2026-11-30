@@ -27,5 +27,10 @@ const server=createServer((req,res)=>{try{let p=new URL(req.url,'http://localhos
  for(const [width,height] of [[3840,2160],[1920,1080],[1280,720],[390,844]]){await page.setViewportSize({width,height});await page.waitForTimeout(100);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=width+1);if(width>1000)assert.ok(await page.locator('#rom').evaluate(el=>el.getBoundingClientRect().bottom)<=height);await page.screenshot({path:path.join(out,'sms-studio-'+width+'.png'),fullPage:true})}
  await page.setViewportSize({width:1920,height:1080});await page.click('#unlock-colors');await page.check('#transparent');await page.click('#quant');await ready();assert.equal(await color(0,0).isDisabled(),true);assert.equal(await color(1,15).isDisabled(),true);
  const alpha=await page.evaluate(()=>new Promise(resolve=>{const im=new Image;im.onload=()=>{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);resolve(x.getImageData(0,0,1,1).data[3])};im.src=document.querySelector('#after').src}));assert.equal(alpha,0);
- assert.deepEqual(errors,[]);console.log('SMS actual Pyodide: 64-color grid, opaque zero, CRAM, locks, reserved border, DBS, smoothing, transparency and compact layout passed');
+ 
+ await page.evaluate(async()=>{await py.runPythonAsync("import sms_rom\ndef _notice_budget_fixture(*args,**kwargs):\n    raise ValueError('671 tiles únicos excedem o orçamento de 448. Ative a substituição de tiles similares.')\nsms_rom.build_test_rom=_notice_budget_fixture");document.querySelector('#rommode').value='static'});
+ await page.click('#rom');await page.waitForFunction(()=>document.querySelector('#status').classList.contains('warning'));
+ const notice=await page.locator('#status').innerText();assert.match(notice,/671.*448/);assert.match(notice,/quantize novamente/);assert.doesNotMatch(notice,/Traceback|ValueError|_pyodide|File "/);
+ assert.equal(await page.locator('#png').isDisabled(),false);
+assert.deepEqual(errors,[]);console.log('SMS actual Pyodide: 64-color grid, opaque zero, CRAM, locks, reserved border, DBS, smoothing, transparency and compact layout passed');
 }finally{await browser.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1;server.close()});

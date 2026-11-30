@@ -89,4 +89,9 @@ const server=createServer((req,res)=>{try{let p=new URL(req.url,'http://localhos
   }
   await page.screenshot({path:path.join(out,'layout-'+width+'x'+height+'.png'),fullPage:true});
  }
+
+ await page.evaluate(async()=>{await py.runPythonAsync("import rom_test\ndef _notice_budget_fixture(*args,**kwargs):\n    raise ValueError('671 tiles únicos excedem o orçamento de 448. Ative a substituição de tiles similares.')\nrom_test.build_test_rom=_notice_budget_fixture");document.querySelector('#rommode').value='static'});
+ await page.click('#rom');await page.waitForFunction(()=>document.querySelector('#status').classList.contains('warning'));
+ const notice=await page.locator('#status').innerText();assert.match(notice,/671.*448/);assert.match(notice,/quantize novamente/);assert.doesNotMatch(notice,/Traceback|ValueError|_pyodide|File "/);
+ assert.equal(await page.locator('#png').isDisabled(),false);
 assert.deepEqual(errors,[]);console.log('Actual Pyodide conversion: rare priority preserved, palette usage, pixel indices, map and stale-data invalidation passed');}finally{await browser.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1;server.close()});
