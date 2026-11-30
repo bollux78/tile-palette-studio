@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'palette-inspector.js'
+      - 'tests/test_linked_dimensions.cjs'
       - 'studio-help.js'
       - 'studio-language.js'
       - 'studio-translations.js'
@@ -41,6 +42,7 @@ jobs:
       - run: npm install --no-save playwright@1.62.1
       - run: npx playwright install --with-deps chromium
       - run: node --check studio-language.js && node --check studio-translations.js
+      - run: node tests/test_linked_dimensions.cjs
       - run: node tests/test_studio_language.cjs
         env:
           PALETTE_ARTIFACTS: palette-artifacts

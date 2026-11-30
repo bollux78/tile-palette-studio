@@ -101,10 +101,24 @@ for(const id of ['crop','cropx','cropy','cropw','croph'])$(id).onchange=()=>{if(
 $('resetEdits').onclick=()=>{if(busy)return;resetEdits();if(source){if($('preset').value==='original')setDims(origW,origH);$('before').dataset.par=1;setImg('before',dataUrl(source));$('before').dataset.w=origW;$('before').dataset.h=origH;applyZoom();invalidateEdits()}};
 $('previewEdits').onclick=()=>work(async()=>{const edits=editOptions(),options=resizeOptions();putInput();py.globals.set('edits_json',JSON.stringify(edits));py.globals.set('resize_json',JSON.stringify(options));await py.runPythonAsync("import io,json,base64\nfrom PIL import Image\nfrom image_prepare import prepare_image,resize_image\no=json.loads(resize_json)\nim=prepare_image(Image.open('/tmp/source.img'),json.loads(edits_json))\nim=resize_image(im,o['width'],o['height'],getattr(Image.Resampling,o['resize']),keep_aspect=o['keep_aspect'],pixel_aspect=o['pixel_aspect'],fit=o['fit_mode'],background=o['background'],preserve_alpha=o['transparent'])\nout=io.BytesIO();im.save(out,'PNG')\nedited_b64=base64.b64encode(out.getvalue()).decode()\nedited_size=json.dumps(im.size)");const size=JSON.parse(py.globals.get('edited_size'));$('before').dataset.w=size[0];$('before').dataset.h=size[1];$('before').dataset.par=options.pixel_aspect;setImg('before',dataUrl(Uint8Array.from(atob(py.globals.get('edited_b64')),c=>c.charCodeAt(0))));status('Prévia preparada com os ajustes de imagem e aspecto. Quantize para atualizar o resultado.');});
 function setDims(w,h){adjusting=true;$('width').value=w;$('height').value=h;adjusting=false}
-$('width').onchange=()=>{$('preset').value='original'};
-$('height').onchange=()=>{$('preset').value='original'};
+// Manual dimensions follow the source/crop ratio, never the rounded output ratio.
+function linkDimensions(changed){
+ if(adjusting||!$('ratio').checked||!origW||!origH)return;
+ const value=Number($(changed).value);
+ if(!Number.isInteger(value)||value<1)return;
+ let w=origW,h=origH;
+ try{const crop=editOptions().crop;if(crop){w=crop[2]-crop[0];h=crop[3]-crop[1]}}catch{return}
+ const other=changed==='width'?'height':'width';
+ const computed=Math.max(1,Math.round(changed==='width'?value*h/w:value*w/h));
+ if(!Number.isSafeInteger(computed))return;
+ adjusting=true;$(other).value=computed;adjusting=false;
+}
+for(const id of ['width','height']){
+ const change=()=>{if(adjusting)return;$('preset').value='original';linkDimensions(id);invalidateEdits()};
+ $(id).oninput=change;$(id).onchange=change;
+}
 $('preset').onchange=()=>{if(!origW)return;const v=$('preset').value;if(v==='original'){const e=editOptions();setDims(e.crop?e.crop[2]-e.crop[0]:origW,e.crop?e.crop[3]-e.crop[1]:origH)}else {const [w,h]=v.split('x').map(Number);setDims(w,h)}};
-for(const id of ['width','height','preset'])$(id).addEventListener('change',()=>invalidateEdits());
+for(const id of ['preset'])$(id).addEventListener('change',()=>invalidateEdits());
 const enable=()=>{$('paste').disabled=busy;$('quant').disabled=!py||!source||busy;for(const id of ['export','png','rom'])$(id).disabled=!result||busy;$('resized').disabled=!source||!py||busy;$('previewEdits').disabled=!source||!py||busy;$('openCrop').disabled=!source||busy;for(const id of ['brightness','contrast','sharpness','crop','cropx','cropy','cropw','croph','resetEdits','aspect','ratio'])$(id).disabled=busy;updateAspectControls()};
 async function loadFile(file,isExample=false){if(!file)return;const ext=(file.name.split('.').pop()||'').toLowerCase();if(!['png','bmp','gif','webp','jpg','jpeg','avif'].includes(ext)){status('Formato não suportado.','error');return}source=new Uint8Array(await file.arrayBuffer());sourceName=basename(file.name);paletteInspector.clear();result=false;$('memorial').hidden=!isExample;try{const bmp=await createImageBitmap(file);origW=bmp.width;origH=bmp.height;bmp.close();resetEdits();setDims(origW,origH);$('preset').value='original';$('fileinfo').textContent=`${file.name} · ${origW} × ${origH} · ${(file.size/1024).toFixed(1)} KiB`;const url=URL.createObjectURL(file);$('before').dataset.par=1;setImg('before',url);$('before').dataset.w=origW;$('before').dataset.h=origH;$('after').removeAttribute('src');$('after').dataset.w='';$('after').dataset.h='';applyZoom();status('Imagem carregada. Ajuste as opções e clique em Quantizar.');}catch(e){source=null;status('Não foi possível decodificar a imagem: '+e.message,'error')}enable()}
 $('file').onchange=e=>loadFile(e.target.files[0]);const drop=$('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');loadFile(e.dataTransfer.files[0])};
