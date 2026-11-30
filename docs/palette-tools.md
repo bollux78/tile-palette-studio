@@ -36,3 +36,7 @@ Smoothing é um filtro apenas da prévia convertida: média do par ou linear hor
 ## Média do par em resolução nativa
 
 Ao contrário dos pares de subpixels codificados no MDREAD, os pixels deste conversor representam amostras independentes da imagem. A média do par usa a imagem preparada como guia: suaviza a diferença entre imagem quantizada e guia, preservando o contraste local da guia. A suavização diminui em contornos fortes e não atravessa transparência. Sem uma guia compatível em dimensões, o modo preserva os pixels, em vez de reduzir a resolução horizontal. O modo linear horizontal continua disponível como simulação de TV.
+
+## Organização compacta
+
+No desktop, a página ocupa a altura da janela. O painel lateral possui rolagem própria e mantém Quantizar e as exportações acessíveis na base. Ajustes, dimensões, quantização e VRAM ficam em grupos compactos de duas colunas; aspecto avançado e opções da ROM são expansíveis. As imagens continuam lado a lado a partir de 1151 pixels de largura; o painel de prévia tem rolagem independente. As paletas aproveitam várias colunas quando há espaço. Em telas menores, a página volta à rolagem normal, sem bloquear controles. O teste de navegador verifica ausência de overflow horizontal e acesso às ações em 4K, 1080p, 1440×900, 1280×720 e formatos móveis.

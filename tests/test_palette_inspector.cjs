@@ -5,7 +5,7 @@ const server=createServer((req,res)=>{try{let p=new URL(req.url,'http://localhos
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,args:['--no-sandbox']});try{const page=await browser.newPage({viewport:{width:1920,height:1200}}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>document.querySelector('#engine').textContent.includes('Python pronto'),{timeout:120000});
  // Exercise the actual Pyodide engine, not a stub.
  const png=await page.evaluate(async()=>{const c=document.createElement('canvas');c.width=32;c.height=16;const x=c.getContext('2d');x.fillStyle='#224466';x.fillRect(0,0,32,16);x.fillStyle='#ee2222';x.fillRect(0,0,4,1);return c.toDataURL().split(',')[1]});await page.locator('#file').setInputFiles({name:'rare-red.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});await page.waitForFunction(()=>document.querySelector('#fileinfo').textContent.includes('rare-red.png'));
- assert.equal(await page.locator('#dither').inputValue(),'diagonal2');assert.equal(await page.locator('#dither option[value^=horizontal]').count(),0);await page.uncheck('#aspect');
+ assert.equal(await page.locator('#dither').inputValue(),'diagonal2');assert.equal(await page.locator('#dither option[value^=horizontal]').count(),0);await page.locator('#aspect').evaluate(el=>{el.closest('details').open=true});await page.uncheck('#aspect');
  await page.fill('#palettes','1');await page.fill('#colors','3');await page.selectOption('#dither','off');await page.click('#pick-color');await page.locator('#before').click({position:{x:2,y:1}});await page.waitForFunction(()=>document.querySelector('#priority-swatches').textContent.includes('1 / 2'));await page.click('#quant');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Quantização concluída'),{timeout:120000});assert.equal(await page.locator('.palette-row').count(),1);assert.equal(await page.locator('.palette-cell').count(),3);assert.match(await page.locator('.palette-cell button').nth(1).getAttribute('title'),/#EE2222/);
  await page.locator('#after').hover({position:{x:2,y:1}});assert.match(await page.locator('#color-readout').innerText(),/paleta 0 · índice 1/);await page.check('#show-palette-map');assert.equal(await page.locator('#palette-map').isVisible(),true);await page.locator('.color-workbench').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(out,'palette-inspector.png'),fullPage:true});
 
@@ -68,4 +68,22 @@ const server=createServer((req,res)=>{try{let p=new URL(req.url,'http://localhos
 
  await page.screenshot({path:path.join(out,'dbs-smoothing.png'),fullPage:true});
  await page.uncheck('#smoothing');assert.equal(await page.locator('#smoothed-preview').isVisible(),false);
- await page.click('#clear-priorities');assert.equal(await page.locator('.palette-row').count(),0);assert.equal(await page.locator('#png').isDisabled(),true);assert.equal(await page.locator('#copy-palette').isDisabled(),true);assert.deepEqual(errors,[]);console.log('Actual Pyodide conversion: rare priority preserved, palette usage, pixel indices, map and stale-data invalidation passed');}finally{await browser.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1;server.close()});
+ await page.click('#clear-priorities');assert.equal(await page.locator('.palette-row').count(),0);assert.equal(await page.locator('#png').isDisabled(),true);assert.equal(await page.locator('#copy-palette').isDisabled(),true);
+ await page.locator('#aspect').evaluate(el=>{el.closest('details').open=false});
+ for(const [width,height] of [[3840,2160],[1920,1080],[1440,900],[1280,720],[900,800],[390,844]]){
+  await page.setViewportSize({width,height});
+  await page.waitForTimeout(100);
+  const layout=await page.evaluate(()=>{
+   const rect=id=>{const r=document.getElementById(id).getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom}};
+   const aside=document.querySelector('aside'),main=document.querySelector('main'),panel=document.querySelector('.panel');
+   return {pageWidth:document.documentElement.scrollWidth,bodyHeight:document.body.scrollHeight,actions:['quant','export','rom','png','resized'].map(rect),mainBottom:main.getBoundingClientRect().bottom,asideHeight:aside.getBoundingClientRect().height,sideScroll:aside.querySelector('.aside-scroll').scrollHeight,sideVisible:aside.querySelector('.aside-scroll').clientHeight,panelOverflow:getComputedStyle(panel).overflowY,groups:document.querySelectorAll('.control-group').length}
+  });
+  assert.equal(layout.groups,5);assert.ok(layout.pageWidth<=width+1,'horizontal page overflow '+width);
+  if(width>1000){
+   assert.ok(layout.bodyHeight<=height+1,'desktop page grows beyond viewport');
+   for(const action of layout.actions){assert.ok(action.top>=0);assert.ok(action.bottom<=height,'action clipped at '+width)}
+   assert.equal(layout.panelOverflow,'auto');
+  }
+  await page.screenshot({path:path.join(out,'layout-'+width+'x'+height+'.png'),fullPage:true});
+ }
+assert.deepEqual(errors,[]);console.log('Actual Pyodide conversion: rare priority preserved, palette usage, pixel indices, map and stale-data invalidation passed');}finally{await browser.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1;server.close()});
