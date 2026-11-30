@@ -4,6 +4,9 @@ on:
     paths:
       - 'palette-inspector.js'
       - 'studio-help.js'
+      - 'studio-language.js'
+      - 'studio-translations.js'
+      - 'tests/test_studio_language.cjs'
       - 'studio-help.css'
       - 'help.html'
       - 'help.css'
@@ -37,6 +40,10 @@ jobs:
           node-version: '22'
       - run: npm install --no-save playwright@1.62.1
       - run: npx playwright install --with-deps chromium
+      - run: node --check studio-language.js && node --check studio-translations.js
+      - run: node tests/test_studio_language.cjs
+        env:
+          PALETTE_ARTIFACTS: palette-artifacts
       - run: node tests/test_studio_help.cjs
         env:
           PALETTE_ARTIFACTS: palette-artifacts
