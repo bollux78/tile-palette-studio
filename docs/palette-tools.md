@@ -20,3 +20,9 @@ Após quantizar, cada entrada mostra sua utilização nos pixels da imagem com p
 Mudanças de prioridades ou de imagem limpam a inspeção e desabilitam a exportação até nova quantização. A aba MDREAD e a versão Master System não são alteradas por esta atualização.
 
 Validação automatizada: prioridades raras, prioridades ausentes, limites, transparência, dithering, geração de ROM e teste de navegador com Pyodide real.
+
+## Cadeados por posição
+
+Cada entrada opaca da paleta tem um seletor de cor e um cadeado. Editar uma cor ajusta-a à grade RGB3 e trava sua posição automaticamente. É possível travar uma paleta inteira ou destravar todas as posições. O índice zero continua controlado pela cor de fundo compartilhada.
+
+Ao quantizar novamente, o algoritmo mantém exatamente o valor e o índice de cada cor travada. As prioridades são inseridas apenas nas vagas restantes. Cadeados ficam salvos localmente; as amostras permanecem acessíveis enquanto a prévia aguarda recálculo, permitindo escolher vários cadeados de uma vez. Exportações e informações de uso são invalidadas até nova quantização. Reduzir a quantidade de paletas/cores exige destravar as posições que ficarem fora da configuração.

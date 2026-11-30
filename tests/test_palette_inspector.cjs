@@ -13,7 +13,7 @@ const server=createServer((req,res)=>{try{let p=new URL(req.url,'http://localhos
  const lock2=page.locator('input[type=checkbox][data-palette="0"][data-index="2"]');
  const edit2=page.locator('input[type=color][data-palette="0"][data-index="2"]');
  assert.equal(await page.locator('input[type=color][data-index="0"]').isDisabled(),true);
- await edit2.fill('#00ee00');await edit2.dispatchEvent('change');assert.equal(await lock2.isChecked(),true);
+ await edit2.evaluate(el=>{el.value='#00ee00';el.dispatchEvent(new Event('change',{bubbles:true}))});assert.equal(await lock2.isChecked(),true);
  await lock1.check();assert.equal(await page.locator('.palette-row').count(),1);
  assert.equal(await page.locator('#png').isDisabled(),true);
  assert.equal(await page.locator('#copy-palette').isDisabled(),true);
