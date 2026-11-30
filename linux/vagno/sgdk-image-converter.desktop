@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Conversor de Imagens para Mega Drive
+Comment=Conversor SGDK de VagnoSilva — pacote Linux
+Exec=sgdk-image-converter
+Icon=sgdk-image-converter
+Categories=Graphics;2DGraphics;
+Terminal=false

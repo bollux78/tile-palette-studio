@@ -1,0 +1,10 @@
+#!/bin/sh
+APPDIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+export LD_LIBRARY_PATH="$APPDIR/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# Prefer XWayland on Wayland desktops; also allow explicit native Qt selection.
+if [ -z "${QT_QPA_PLATFORM:-}" ] && [ -n "${DISPLAY:-}" ]; then
+    export QT_QPA_PLATFORM=xcb
+fi
+# Avoid loading Qt plugins from a different host Qt/Python installation.
+unset QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH QML2_IMPORT_PATH
+exec "$APPDIR/usr/bin/sgdk-image-converter/sgdk-image-converter" "$@"
