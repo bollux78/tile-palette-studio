@@ -4,7 +4,7 @@ const root=path.resolve(__dirname,'..'),out=process.env.PALETTE_ARTIFACTS||'/tmp
 const server=createServer((req,res)=>{try{let p=new URL(req.url,'http://localhost').pathname;if(p.endsWith('/'))p+='index.html';const f=path.join(root,p);res.setHeader('Content-Type',f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':f.endsWith('.html')?'text/html':'application/octet-stream');res.end(fs.readFileSync(f))}catch{res.writeHead(404);res.end()}});
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
 try{for(const studio of ['','master-system/']){
- const context=await browser.newContext({viewport:{width:1920,height:1080}}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const context=await browser.newContext({hasTouch:true,viewport:{width:1920,height:1080}}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/pyodide.js',r=>r.fulfill({contentType:'text/javascript',body:'window.loadPyodide=async()=>({FS:{writeFile(){}},loadPackage:async()=>{},runPythonAsync:async()=>{},globals:{set(){},get(){}}});'}));
  await page.route('**/cholirede.png*',r=>r.fulfill({status:404,body:''}));
  await page.goto('http://127.0.0.1:'+server.address().port+'/'+studio);await page.waitForFunction(()=>window.studioLanguage);
