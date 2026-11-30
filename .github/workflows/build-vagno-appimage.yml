@@ -16,7 +16,7 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xauth libegl1 libopengl0 libgl1 libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xfixes0
-          python -m pip install pyinstaller==6.16.0 PySide6==6.8.3 numpy==2.2.6 Pillow==11.3.0
+          python -m pip install setuptools==70.3.0 pyinstaller==6.16.0 PySide6==6.8.3 numpy==2.2.6 Pillow==11.3.0
       - run: bash linux/vagno/build.sh
       - name: Test packaged AppImage GUI and conversion
         run: |
