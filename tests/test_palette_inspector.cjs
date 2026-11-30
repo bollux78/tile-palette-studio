@@ -44,6 +44,28 @@ const server=createServer((req,res)=>{try{let p=new URL(req.url,'http://localhos
  await page.selectOption('#smoothmode','pair');
  const alpha=await page.evaluate(()=>{const raw=new Uint8ClampedArray([255,0,0,255,0,0,255,0,0,255,0,255]);return [Array.from(smoothPixels(raw,3,1,'pair',100)),Array.from(smoothPixels(raw,3,1,'linear',100))]});
  for(const a of alpha){assert.equal(a[3],255);assert.equal(a[7],0);assert.equal(a[11],255);assert.deepEqual(a.slice(0,3),[255,0,0]);assert.deepEqual(a.slice(8,11),[0,255,0])}
+
+ const pairChecks=await page.evaluate(()=>{
+   const rgba=values=>new Uint8ClampedArray(values.flatMap(v=>[v,v,v,255]));
+   const gradient=rgba([20,40,120,140]),flat=rgba([100,100,100,100]),stripes=rgba([20,180,20,180]);
+   const quant=rgba([0,60,100,160]),noisy=rgba([60,140,60,140]);
+   return {
+     gradient:Array.from(smoothPixels(quant,4,1,'pair',100,gradient)),
+     flat:Array.from(smoothPixels(noisy,4,1,'pair',100,flat)),
+     detail:Array.from(smoothPixels(stripes,4,1,'pair',100,stripes)),
+     noGuide:Array.from(smoothPixels(stripes,4,1,'pair',100)),
+     zero:Array.from(smoothPixels(quant,4,1,'pair',0,gradient)),
+     odd:Array.from(smoothPixels(rgba([20,80,140]),3,1,'pair',100,rgba([50,50,140])))
+   }
+ });
+ assert.deepEqual(pairChecks.flat.filter((_,i)=>i%4===0),[100,100,100,100]);
+ assert.deepEqual(pairChecks.detail.filter((_,i)=>i%4===0),[20,180,20,180]);
+ assert.deepEqual(pairChecks.noGuide,pairChecks.detail);
+ assert.deepEqual(pairChecks.zero.filter((_,i)=>i%4===0),[0,60,100,160]);
+ assert.deepEqual(pairChecks.odd.filter((_,i)=>i%4===0),[50,50,140]);
+ assert.ok(pairChecks.gradient[4]-pairChecks.gradient[0]>=20);
+ assert.ok(pairChecks.gradient[12]-pairChecks.gradient[8]>=20);
+
  await page.screenshot({path:path.join(out,'dbs-smoothing.png'),fullPage:true});
  await page.uncheck('#smoothing');assert.equal(await page.locator('#smoothed-preview').isVisible(),false);
  await page.click('#clear-priorities');assert.equal(await page.locator('.palette-row').count(),0);assert.equal(await page.locator('#png').isDisabled(),true);assert.equal(await page.locator('#copy-palette').isDisabled(),true);assert.deepEqual(errors,[]);console.log('Actual Pyodide conversion: rare priority preserved, palette usage, pixel indices, map and stale-data invalidation passed');}finally{await browser.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1;server.close()});
