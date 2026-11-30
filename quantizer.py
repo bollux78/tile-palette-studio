@@ -31,6 +31,7 @@ class Settings:
     vram_budget_tiles: int = 1024  # User-configurable estimate; actual VRAM usage is game-specific
     allow_lossy_tiles: bool = False
     priority_colors: list[str] = field(default_factory=list)
+    palette_locks: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -111,10 +112,13 @@ def _seed_groups(features: np.ndarray, k: int, rng: np.random.Generator) -> np.n
 
 
 def _fit_palette(hist: np.ndarray, num_colors: int, zero: np.ndarray,
-                 rng: np.random.Generator, zero_reserved: bool, priorities=()) -> np.ndarray:
+                 rng: np.random.Generator, zero_reserved: bool, priorities=(), locked_entries=None) -> np.ndarray:
     codes = np.flatnonzero(hist)
     out = np.zeros((num_colors, 3), dtype=np.float32)
     out[0] = zero
+    entries = sorted((int(i), np.rint(_rgb_from_hex(c).astype(np.float32) / 34).clip(0, 7)) for i, c in (locked_entries or {}).items())
+    for i, color in entries:
+        out[i] = color
     if not len(codes):
         return out.astype(np.uint8)
     weights = hist[codes].astype(np.float64)
@@ -125,7 +129,7 @@ def _fit_palette(hist: np.ndarray, num_colors: int, zero: np.ndarray,
     # Preserve palette entry 0 as common background/transparent, and fit all
     # remaining slots to actual colors. Weighted k-means++ + Lloyd refinement.
     centers = np.empty((slots, 3), np.float32)
-    fixed = []
+    fixed = [color for _, color in entries]
     for color in priorities:
         c = np.rint(_rgb_from_hex(color).astype(np.float32) / 34).clip(0, 7)
         if not any(np.array_equal(c, prev) for prev in fixed) and hist[_distance(_RGB3, c[None, :])[:, 0] <= 2].sum() >= 4:
@@ -179,7 +183,12 @@ def _fit_palette(hist: np.ndarray, num_colors: int, zero: np.ndarray,
                     picks[j] = colors[int(c)].astype(np.uint8)
                     break
         used.add(tuple(map(int, picks[j])))
-    out[1:] = picks[:num_colors - 1]
+    reserved = {i for i, _ in entries}
+    for j, (i, _) in enumerate(entries):
+        out[i] = picks[j]
+    free = [i for i in range(1, num_colors) if i not in reserved]
+    for i, color in zip(free, picks[len(entries):]):
+        out[i] = color
     return out.astype(np.uint8)
 
 
@@ -284,6 +293,18 @@ def quantize(image: Image.Image, config: Settings,
         raise ValueError('Cores prioritárias excedem as vagas opacas por paleta')
     for color in config.priority_colors:
         _rgb_from_hex(color)
+    if not isinstance(config.palette_locks, dict):
+        raise ValueError('Cadeados de paleta inválidos')
+    per_palette_locks = [{} for _ in range(config.palettes)]
+    for key, color in config.palette_locks.items():
+        try:
+            p, i = map(int, key.split(':'))
+            if key != f'{p}:{i}' or not 0 <= p < config.palettes or not 1 <= i < config.colors:
+                raise ValueError()
+            _rgb_from_hex(color)
+        except (ValueError, TypeError, AttributeError):
+            raise ValueError('Posição travada fora das paletas/cores selecionadas. Destrave a posição ou aumente Paletas e Cores/paleta.') from None
+        per_palette_locks[p][i] = color
 
     original = image.convert('RGBA')
     width, height = original.size
@@ -333,7 +354,7 @@ def quantize(image: Image.Image, config: Settings,
             h = hist[assignments == p].sum(axis=0)
             if not h.any():
                 h = hist.sum(axis=0)
-            palettes[p] = _fit_palette(h, config.colors, zero, seed, zero_reserved, config.priority_colors)
+            palettes[p] = _fit_palette(h, config.colors, zero, seed, zero_reserved, config.priority_colors, per_palette_locks[p])
         costs = np.empty((512, config.palettes), np.float32)
         for p in range(config.palettes):
             costs[:, p] = _distance(all_colors, palettes[p, 1:]).min(axis=1)
@@ -353,7 +374,7 @@ def quantize(image: Image.Image, config: Settings,
         h = hist[assignments == p].sum(axis=0)
         if not h.any():
             h = hist.sum(axis=0)
-        palettes[p] = _fit_palette(h, config.colors, zero, seed, zero_reserved, config.priority_colors)
+        palettes[p] = _fit_palette(h, config.colors, zero, seed, zero_reserved, config.priority_colors, per_palette_locks[p])
     update(85, 'Aplicando cores finais e dithering…')
     pix_palette = assignments[tile_ids]
     rgbfloat = rgb.astype(np.float32)

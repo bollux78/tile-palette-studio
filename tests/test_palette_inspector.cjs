@@ -8,4 +8,24 @@ const server=createServer((req,res)=>{try{let p=new URL(req.url,'http://localhos
  await page.uncheck('#aspect');
  await page.fill('#palettes','1');await page.fill('#colors','3');await page.selectOption('#dither','off');await page.click('#pick-color');await page.locator('#before').click({position:{x:2,y:1}});await page.waitForFunction(()=>document.querySelector('#priority-swatches').textContent.includes('1 / 2'));await page.click('#quant');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Quantização concluída'),{timeout:120000});assert.equal(await page.locator('.palette-row').count(),1);assert.equal(await page.locator('.palette-cell').count(),3);assert.match(await page.locator('.palette-cell button').nth(1).getAttribute('title'),/#EE2222/);
  await page.locator('#after').hover({position:{x:2,y:1}});assert.match(await page.locator('#color-readout').innerText(),/paleta 0 · índice 1/);await page.check('#show-palette-map');assert.equal(await page.locator('#palette-map').isVisible(),true);await page.locator('.color-workbench').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(out,'palette-inspector.png'),fullPage:true});
+
+ const lock1=page.locator('input[type=checkbox][data-palette="0"][data-index="1"]');
+ const lock2=page.locator('input[type=checkbox][data-palette="0"][data-index="2"]');
+ const edit2=page.locator('input[type=color][data-palette="0"][data-index="2"]');
+ assert.equal(await page.locator('input[type=color][data-index="0"]').isDisabled(),true);
+ await edit2.fill('#00ee00');await edit2.dispatchEvent('change');assert.equal(await lock2.isChecked(),true);
+ await lock1.check();assert.equal(await page.locator('.palette-row').count(),1);
+ assert.equal(await page.locator('#png').isDisabled(),true);
+ assert.equal(await page.locator('#copy-palette').isDisabled(),true);
+ const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('tps-palette-locks')));
+ assert.equal(saved['0:2'],'#00EE00');assert.equal(saved['0:1'],'#EE2222');
+ await page.click('#quant');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Quantização concluída'),{timeout:120000});
+ assert.match(await page.locator('.palette-cell button').nth(1).getAttribute('title'),/#EE2222/);
+ assert.match(await page.locator('.palette-cell button').nth(2).getAttribute('title'),/#00EE00/);
+ assert.equal(await lock1.isChecked(),true);assert.equal(await lock2.isChecked(),true);
+ await page.screenshot({path:path.join(out,'palette-locks.png'),fullPage:true});
+ await lock1.uncheck();await page.getByRole('button',{name:'Travar paleta 0',exact:true}).click();
+ assert.equal(await lock1.isChecked(),true);assert.equal(await lock2.isChecked(),true);
+ await page.click('#unlock-colors');assert.equal(await lock1.isChecked(),false);assert.equal(await lock2.isChecked(),false);
+ assert.equal(await page.locator('.palette-row').count(),1);
  await page.click('#clear-priorities');assert.equal(await page.locator('.palette-row').count(),0);assert.equal(await page.locator('#png').isDisabled(),true);assert.equal(await page.locator('#copy-palette').isDisabled(),true);assert.deepEqual(errors,[]);console.log('Actual Pyodide conversion: rare priority preserved, palette usage, pixel indices, map and stale-data invalidation passed');}finally{await browser.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1;server.close()});

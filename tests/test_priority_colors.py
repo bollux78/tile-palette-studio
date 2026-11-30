@@ -30,4 +30,32 @@ class PriorityTests(unittest.TestCase):
             self.assertEqual(r.indices[0,0],0);self.assertEqual(r.palettes_rgb[0,1].tolist(),[238,0,0])
             rom,info=build_test_rom(r);self.assertEqual(rom[0x100:0x104],b'SEGA')
 
+
+class PaletteLockTests(unittest.TestCase):
+    def test_arbitrary_positions_stay_fixed_across_palettes_and_images(self):
+        locks={'0:3':'#00EE00','1:2':'#2222EE'}
+        for color in ['#EE2222','#EEEEEE']:
+            for dither in ['off','vertical4','floyd']:
+                r=quantize(Image.new('RGB',(16,8),color),Settings(palettes=2,colors=4,iterations=3,dither=dither,palette_locks=locks,priority_colors=['#EE2222']))
+                self.assertEqual(r.palettes_rgb[0,3].tolist(),[0,238,0])
+                self.assertEqual(r.palettes_rgb[1,2].tolist(),[34,34,238])
+                self.assertTrue((r.palettes_rgb[:,0]==0).all())
+                self.assertTrue((r.indices>0).all())
+
+    def test_fully_locked_palette_preserves_slot_order(self):
+        r=quantize(Image.new('RGB',(8,8),'#224466'),Settings(palettes=1,colors=3,palette_locks={'0:2':'#224466','0:1':'#EE0000'}))
+        self.assertEqual(r.palettes_rgb[0].tolist(),[[0,0,0],[238,0,0],[34,68,102]])
+        self.assertTrue((r.indices==2).all())
+
+    def test_locks_survive_transparent_empty_histogram(self):
+        r=quantize(Image.new('RGBA',(8,8),(0,0,0,0)),Settings(palettes=1,colors=3,transparent=True,palette_locks={'0:2':'#EE0000'}))
+        self.assertEqual(r.palettes_rgb[0,2].tolist(),[238,0,0])
+        self.assertTrue((r.indices==0).all())
+
+    def test_invalid_locks_reject_zero_removed_slots_and_bad_keys(self):
+        for key in ['0:0','4:1','0:3','00:1','broken']:
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                quantize(Image.new('RGB',(8,8)),Settings(palettes=1,colors=3,palette_locks={key:'#EE0000'}))
+
 if __name__=='__main__':unittest.main()
+
