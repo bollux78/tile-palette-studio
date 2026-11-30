@@ -36,3 +36,5 @@ button{padding:7px 9px;font-size:12px;border-radius:6px;line-height:1.25}
 @media(max-width:560px){header{flex-wrap:wrap;gap:6px}.control-grid{grid-template-columns:1fr}.rom-group{grid-column:auto}.toolbar{align-items:flex-start}.toolbar select{max-width:210px}}
 
 #palette-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,680px),1fr));gap:8px}.palette-row{min-width:0}
+
+.drop label{margin-left:8px}.adjust-control{grid-template-columns:96px minmax(0,1fr)}
