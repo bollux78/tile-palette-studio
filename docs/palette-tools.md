@@ -26,3 +26,9 @@ Validação automatizada: prioridades raras, prioridades ausentes, limites, tran
 Cada entrada opaca da paleta tem um seletor de cor e um cadeado. Editar uma cor ajusta-a à grade RGB3 e trava sua posição automaticamente. É possível travar uma paleta inteira ou destravar todas as posições. O índice zero continua controlado pela cor de fundo compartilhada.
 
 Ao quantizar novamente, o algoritmo mantém exatamente o valor e o índice de cada cor travada. As prioridades são inseridas apenas nas vagas restantes. Cadeados ficam salvos localmente; as amostras permanecem acessíveis enquanto a prévia aguarda recálculo, permitindo escolher vários cadeados de uma vez. Exportações e informações de uso são invalidadas até nova quantização. Reduzir a quantidade de paletas/cores exige destravar as posições que ficarem fora da configuração.
+
+## Padrões e prévia perceptual
+
+Diagonal 2 é o padrão inicial. Horizontal 2/4 foram retirados do menu; os identificadores antigos continuam aceitos pelo motor para compatibilidade com scripts. DBS faz busca local por substituições do índice de cada pixel, minimizando o erro RGB linear após um filtro gaussiano 3×3. As nove fases sem sobreposição permitem atualizações vetorizadas determinísticas. São até três passadas; cada candidato pertence à paleta do tile e nunca usa o índice zero para um pixel opaco. A intensidade mistura o alvo original com a reconstrução sem dithering; em zero, DBS equivale ao modo desligado. O erro filtrado pode diminuir enquanto o erro RGB por pixel aumenta. As cores travadas permanecem intactas.
+
+Smoothing é um filtro apenas da prévia convertida: média do par ou linear horizontal, de 0 a 100%. Os filtros não cruzam pixels transparentes. PNG, CRAM, tiles, ROM e conta-gotas continuam usando os pixels originais da quantização. A sobreposição acompanha o zoom sem alterar o resultado do conversor.

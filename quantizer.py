@@ -21,7 +21,7 @@ class Settings:
     colors: int = 16
     tile_size: int = 8
     iterations: int = 10
-    dither: str = "off"  # off or six Rilden patterns
+    dither: str = "diagonal2"  # Rilden patterns, Floyd–Steinberg or perceptual DBS
     dither_strength: float = 0.35
     transparent: bool = False
     alpha_threshold: int = 128
@@ -266,6 +266,65 @@ def _floyd_steinberg(rgb: np.ndarray, valid: np.ndarray, pix_palette: np.ndarray
         nxt.fill(0)
 
 
+
+_DBS_KERNEL = np.array([[1,2,1],[2,4,2],[1,2,1]], dtype=np.float32) / 16
+
+def _dbs(rgb, valid, pix_palette, palettes, strength, indices, preview_arr, passes=3):
+    """Direct search of palette-index toggles minimizing Gaussian-filtered error.
+
+    Nine nonoverlapping pixel phases permit exact parallel coordinate descent.
+    Candidates always belong to the current tile's palette; alpha is untouched.
+    """
+    if strength <= 0 or not valid.any():
+        return []
+    h, w = valid.shape
+    colors = (palettes.astype(np.float32) * (34.0 / 255.0)) ** 2
+    current = (preview_arr[..., :3].astype(np.float32) / 255.0) ** 2
+    source = (rgb.astype(np.float32) / 255.0) ** 2
+    target = current + strength * (source-current)
+    error = (current-target) * valid[..., None]
+    filtered = np.zeros((h+2,w+2,3), np.float32)
+    for dy in range(3):
+        for dx in range(3):
+            filtered[dy:dy+h,dx:dx+w] += _DBS_KERNEL[dy,dx]*error
+    norm = float(np.sum(_DBS_KERNEL**2))
+    energies = [float(np.sum(filtered**2 * _WEIGHT))]
+    for step in range(passes):
+        changed = 0
+        for phase in (range(9) if step % 2 == 0 else reversed(range(9))):
+            oy, ox = divmod(phase, 3)
+            yy, xx = np.nonzero(valid[oy::3,ox::3])
+            yy, xx = yy*3+oy, xx*3+ox
+            for p in range(len(palettes)):
+                mask = pix_palette[yy,xx] == p
+                ys, xs = yy[mask], xx[mask]
+                for start in range(0,len(ys),4096):
+                    y, x = ys[start:start+4096], xs[start:start+4096]
+                    grad = np.zeros((len(y),3),np.float32)
+                    for dy in range(3):
+                        for dx in range(3):
+                            grad += _DBS_KERNEL[dy,dx] * filtered[y+dy,x+dx]
+                    delta = colors[p,None,1:,:] - current[y,x,None,:]
+                    cost = 2*np.sum(delta*grad[:,None,:]*_WEIGHT,axis=2) + norm*np.sum(delta**2*_WEIGHT,axis=2)
+                    choice = np.argmin(cost,axis=1)
+                    accept = cost[np.arange(len(y)),choice] < -1e-10
+                    y,x,choice = y[accept],x[accept],choice[accept]
+                    if not len(y):
+                        continue
+                    change = colors[p,choice+1] - current[y,x]
+                    indices[y,x] = choice+1
+                    current[y,x] = colors[p,choice+1]
+                    preview_arr[y,x,:3] = palettes[p,choice+1]*34
+                    for dy in range(3):
+                        for dx in range(3):
+                            filtered[y+dy,x+dx] += _DBS_KERNEL[dy,dx]*change
+                    changed += len(y)
+        energies.append(float(np.sum(filtered**2 * _WEIGHT)))
+        if not changed:
+            break
+    return energies
+
+
 def quantize(image: Image.Image, config: Settings,
              on_progress: Callable[[int, str], None] | None = None) -> Result:
     if not 0 <= config.base_tile <= 2047:
@@ -282,7 +341,7 @@ def quantize(image: Image.Image, config: Settings,
         raise ValueError('Iterações: 1 a 40')
     if not 0 <= config.dither_strength <= 1:
         raise ValueError('Dithering: intensidade de 0 a 1')
-    if config.dither not in ('off', 'diagonal4', 'horizontal4', 'vertical4', 'diagonal2', 'horizontal2', 'vertical2', 'floyd'):
+    if config.dither not in ('off', 'diagonal4', 'horizontal4', 'vertical4', 'diagonal2', 'horizontal2', 'vertical2', 'floyd', 'dbs'):
         raise ValueError('Padrão de dithering inválido')
 
     def update(percent: int, msg: str):
@@ -432,6 +491,9 @@ def quantize(image: Image.Image, config: Settings,
                     chosen = ordered[np.arange(len(ch)),rank]
                 ind_flat[ch] = chosen
                 dst_flat[ch,:3] = colors[chosen]
+    if config.dither == 'dbs':
+        update(92, 'Busca perceptual DBS…')
+        _dbs(rgbfloat, valid, pix_palette, palettes, config.dither_strength, indices, preview_arr)
     # Outside the source rectangle, map to color zero for clean tile padding.
     preview = Image.fromarray(preview_arr[:height, :width], 'RGBA')
     # RGB error on visible, opaque pixels (reconstruction compared with original)

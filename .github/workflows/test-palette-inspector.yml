@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - 'palette-inspector.js'
+      - 'preview-smoothing.js'
+      - 'tests/test_dbs.py'
       - 'palette-inspector.css'
       - 'image_prepare.py'
       - 'quantizer.py'
