@@ -17,7 +17,7 @@ Cada prioridade é inserida como centro fixo na otimização dos grupos em que p
 
 Após quantizar, cada entrada mostra sua utilização nos pixels da imagem com padding, incluindo os pixels de índice zero. O mapa mostra a paleta atribuída a cada tile 8×8. Passe o mouse sobre a imagem convertida para ver coordenadas, RGB, CRAM, paleta e índice. Clique na amostra para selecionar a cor e consultar seus valores. Use os botões para copiar os valores ou baixar uma paleta GPL.
 
-Mudanças de prioridades ou de imagem limpam a inspeção e desabilitam a exportação até nova quantização. A aba MDREAD e a versão Master System não são alteradas por esta atualização.
+Mudanças de prioridades ou de imagem limpam a inspeção e desabilitam a exportação até nova quantização. A aba MDREAD mantém sua implementação própria. A versão Master System compartilha os controles de inspeção e o layout, com as diferenças descritas abaixo.
 
 Validação automatizada: prioridades raras, prioridades ausentes, limites, transparência, dithering, geração de ROM e teste de navegador com Pyodide real.
 
@@ -40,3 +40,9 @@ Ao contrário dos pares de subpixels codificados no MDREAD, os pixels deste conv
 ## Organização compacta
 
 No desktop, a página ocupa a altura da janela. O painel lateral possui rolagem própria e mantém Quantizar e as exportações acessíveis na base. Ajustes, dimensões, quantização e VRAM ficam em grupos compactos de duas colunas; aspecto avançado e opções da ROM são expansíveis. As imagens continuam lado a lado a partir de 1151 pixels de largura; o painel de prévia tem rolagem independente. As paletas aproveitam várias colunas quando há espaço. Em telas menores, a página volta à rolagem normal, sem bloquear controles. O teste de navegador verifica ausência de overflow horizontal e acesso às ações em 4K, 1080p, 1440×900, 1280×720 e formatos móveis.
+
+## Master System
+
+O Studio Master System usa o mesmo layout compacto, filtros visuais, Diagonal 2 inicial e busca perceptual DBS. A grade nativa é RGB de 2 bits por canal (0, 85, 170, 255), e a CRAM usa um byte 00BBGGRR por entrada. São duas paletas com até 16 entradas, respeitando o orçamento de 448 tiles estáticos.
+
+O índice 0 é opaco e pode ser editado/travado quando a transparência está desligada; com alfa, ele fica reservado. A paleta 1, índice 15, é reservada à borda preta da ROM e não pode ser travada manualmente. As demais posições e as prioridades são ajustadas à grade de 64 cores. Cadeados e prioridades do Master System são guardados separadamente dos do Mega Drive. DBS escolhe índices apenas da paleta do tile, incluindo zero quando opaco. O smoothing guiado é exclusivamente visual, sem alterar PNG ou ROM .sms.

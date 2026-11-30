@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import csv
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
@@ -21,7 +21,7 @@ class Settings:
     colors: int = 16
     tile_size: int = 8
     iterations: int = 10
-    dither: str = "off"  # off or six Rilden patterns
+    dither: str = "diagonal2"  # Rilden patterns, Floyd or perceptual DBS
     dither_strength: float = 0.35
     transparent: bool = False
     alpha_threshold: int = 128
@@ -30,6 +30,8 @@ class Settings:
     seed: int = 42
     vram_budget_tiles: int = 448  # User-configurable estimate; actual VRAM usage is game-specific
     allow_lossy_tiles: bool = False
+    priority_colors: list[str] = field(default_factory=list)
+    palette_locks: dict[str,str] = field(default_factory=dict)
     rom_border: str | None = None  # Reserve sprite-palette slot 15 when requested.
 
 
@@ -111,10 +113,13 @@ def _seed_groups(features: np.ndarray, k: int, rng: np.random.Generator) -> np.n
 
 
 def _fit_palette(hist: np.ndarray, num_colors: int, zero: np.ndarray,
-                 rng: np.random.Generator, zero_reserved: bool) -> np.ndarray:
+                 rng: np.random.Generator, zero_reserved: bool, priorities=(), locked_entries=None) -> np.ndarray:
     codes = np.flatnonzero(hist)
     out = np.zeros((num_colors, 3), dtype=np.float32)
     out[0] = zero
+    entries = sorted((int(i), np.rint(_rgb_from_hex(c).astype(np.float32) / 85).clip(0, 3)) for i, c in (locked_entries or {}).items())
+    for i, color in entries:
+        out[i] = color
     if not len(codes):
         return out.astype(np.uint8)
     weights = hist[codes].astype(np.float64)
@@ -125,9 +130,20 @@ def _fit_palette(hist: np.ndarray, num_colors: int, zero: np.ndarray,
     # Preserve palette entry 0 as common background/transparent, and fit all
     # remaining slots to actual colors. Weighted k-means++ + Lloyd refinement.
     centers = np.empty((slots, 3), np.float32)
-    centers[0] = colors[int(rng.choice(len(codes), p=weights / weights.sum()))]
-    best_dist = _distance(colors, centers[:1])[:, 0].astype(np.float64)
-    for j in range(1, slots):
+    fixed = [color for _, color in entries]
+    for color in priorities:
+        c = np.rint(_rgb_from_hex(color).astype(np.float32) / 85).clip(0, 3)
+        if not any(np.array_equal(c, prev) for prev in fixed) and hist[_distance(_RGB3, c[None, :])[:, 0] <= 2].sum() >= 4:
+            fixed.append(c)
+    fixed = fixed[:slots]
+    locked = len(fixed)
+    if locked:
+        centers[:locked] = fixed
+    else:
+        centers[0] = colors[int(rng.choice(len(codes), p=weights / weights.sum()))]
+    initial = max(1, locked)
+    best_dist = _distance(colors, centers[:initial]).min(axis=1).astype(np.float64)
+    for j in range(initial, slots):
         prob = weights * np.maximum(best_dist, 0)
         if float(prob.sum()) < 1e-12:
             centers[j] = colors[int(rng.choice(len(codes), p=weights / weights.sum()))]
@@ -138,7 +154,7 @@ def _fit_palette(hist: np.ndarray, num_colors: int, zero: np.ndarray,
         dist = _distance(colors, centers)
         labels = np.argmin(dist, axis=1)
         changed = False
-        for j in range(slots):
+        for j in range(locked, slots):
             m = labels == j
             if np.any(m):
                 center = np.average(colors[m], axis=0, weights=weights[m])
@@ -155,6 +171,9 @@ def _fit_palette(hist: np.ndarray, num_colors: int, zero: np.ndarray,
     # Repair quantization duplicates with the colors carrying the most error.
     used: set[tuple[int, int, int]] = {tuple(map(int, zero))} if zero_reserved else set()
     for j in range(slots):
+        if j < locked:
+            used.add(tuple(map(int, picks[j])))
+            continue
         key = tuple(map(int, picks[j]))
         if key in used:
             occupied = np.asarray(list(used), dtype=np.float32) if used else np.zeros((1, 3), np.float32)
@@ -165,7 +184,12 @@ def _fit_palette(hist: np.ndarray, num_colors: int, zero: np.ndarray,
                     picks[j] = colors[int(c)].astype(np.uint8)
                     break
         used.add(tuple(map(int, picks[j])))
-    out[1 if zero_reserved else 0:] = picks
+    reserved = {i for i, _ in entries}
+    for j, (i, _) in enumerate(entries):
+        out[i] = picks[j]
+    free = [i for i in range(1 if zero_reserved else 0, num_colors) if i not in reserved]
+    for i, color in zip(free, picks[len(entries):]):
+        out[i] = color
     return out.astype(np.uint8)
 
 
@@ -232,6 +256,64 @@ def _floyd_steinberg(rgb: np.ndarray, valid: np.ndarray, pix_palette: np.ndarray
         nxt.fill(0)
 
 
+_DBS_KERNEL = np.array([[1,2,1],[2,4,2],[1,2,1]], dtype=np.float32) / 16
+
+def _dbs(rgb, valid, pix_palette, palettes, strength, indices, preview_arr, passes=3, first_index=0):
+    """Direct search of palette-index toggles minimizing Gaussian-filtered error.
+
+    Nine nonoverlapping pixel phases permit exact parallel coordinate descent.
+    Candidates always belong to the current tile's palette; alpha is untouched.
+    """
+    if strength <= 0 or not valid.any():
+        return []
+    h, w = valid.shape
+    colors = (palettes.astype(np.float32) * (85.0 / 255.0)) ** 2
+    current = (preview_arr[..., :3].astype(np.float32) / 255.0) ** 2
+    source = (rgb.astype(np.float32) / 255.0) ** 2
+    target = current + strength * (source-current)
+    error = (current-target) * valid[..., None]
+    filtered = np.zeros((h+2,w+2,3), np.float32)
+    for dy in range(3):
+        for dx in range(3):
+            filtered[dy:dy+h,dx:dx+w] += _DBS_KERNEL[dy,dx]*error
+    norm = float(np.sum(_DBS_KERNEL**2))
+    energies = [float(np.sum(filtered**2 * _WEIGHT))]
+    for step in range(passes):
+        changed = 0
+        for phase in (range(9) if step % 2 == 0 else reversed(range(9))):
+            oy, ox = divmod(phase, 3)
+            yy, xx = np.nonzero(valid[oy::3,ox::3])
+            yy, xx = yy*3+oy, xx*3+ox
+            for p in range(len(palettes)):
+                mask = pix_palette[yy,xx] == p
+                ys, xs = yy[mask], xx[mask]
+                for start in range(0,len(ys),4096):
+                    y, x = ys[start:start+4096], xs[start:start+4096]
+                    grad = np.zeros((len(y),3),np.float32)
+                    for dy in range(3):
+                        for dx in range(3):
+                            grad += _DBS_KERNEL[dy,dx] * filtered[y+dy,x+dx]
+                    delta = colors[p,None,first_index:,:] - current[y,x,None,:]
+                    cost = 2*np.sum(delta*grad[:,None,:]*_WEIGHT,axis=2) + norm*np.sum(delta**2*_WEIGHT,axis=2)
+                    choice = np.argmin(cost,axis=1)
+                    accept = cost[np.arange(len(y)),choice] < -1e-10
+                    y,x,choice = y[accept],x[accept],choice[accept]
+                    if not len(y):
+                        continue
+                    change = colors[p,choice+first_index] - current[y,x]
+                    indices[y,x] = choice+first_index
+                    current[y,x] = colors[p,choice+first_index]
+                    preview_arr[y,x,:3] = palettes[p,choice+first_index]*85
+                    for dy in range(3):
+                        for dx in range(3):
+                            filtered[y+dy,x+dx] += _DBS_KERNEL[dy,dx]*change
+                    changed += len(y)
+        energies.append(float(np.sum(filtered**2 * _WEIGHT)))
+        if not changed:
+            break
+    return energies
+
+
 def quantize(image: Image.Image, config: Settings,
              on_progress: Callable[[int, str], None] | None = None) -> Result:
     if not 0 <= config.base_tile <= 447:
@@ -248,12 +330,31 @@ def quantize(image: Image.Image, config: Settings,
         raise ValueError('Iterações: 1 a 40')
     if not 0 <= config.dither_strength <= 1:
         raise ValueError('Dithering: intensidade de 0 a 1')
-    if config.dither not in ('off', 'diagonal4', 'horizontal4', 'vertical4', 'diagonal2', 'horizontal2', 'vertical2', 'floyd'):
+    if config.dither not in ('off', 'diagonal4', 'horizontal4', 'vertical4', 'diagonal2', 'horizontal2', 'vertical2', 'floyd', 'dbs'):
         raise ValueError('Padrão de dithering inválido')
 
     def update(percent: int, msg: str):
         if on_progress:
             on_progress(percent, msg)
+
+    if len(config.priority_colors) > config.colors - int(config.transparent):
+        raise ValueError('Cores prioritárias excedem as vagas opacas por paleta')
+    for color in config.priority_colors:
+        _rgb_from_hex(color)
+    if not isinstance(config.palette_locks, dict):
+        raise ValueError('Cadeados de paleta inválidos')
+    per_palette_locks = [{} for _ in range(config.palettes)]
+    for key, color in config.palette_locks.items():
+        try:
+            p, i = map(int, key.split(':'))
+            if key != f'{p}:{i}' or not 0 <= p < config.palettes or not int(config.transparent) <= i < config.colors:
+                raise ValueError()
+            _rgb_from_hex(color)
+        except (ValueError, TypeError, AttributeError):
+            raise ValueError('Posição travada fora das paletas/cores selecionadas. Destrave a posição ou aumente Paletas e Cores/paleta.') from None
+        if p == 1 and i == 15 and config.colors == 16 and config.rom_border is not None:
+            raise ValueError('Paleta 1, índice 15 está reservado à borda da ROM')
+        per_palette_locks[p][i] = color
 
     original = image.convert('RGBA')
     width, height = original.size
@@ -301,9 +402,9 @@ def quantize(image: Image.Image, config: Settings,
         # Reserve slot 15 while fitting, so fixing the border never recolors an
         # existing image entry behind the quantizer's back. Alpha slot 0 stays intact.
         if palette_id==1 and config.colors==16 and border is not None:
-            fitted=_fit_palette(histogram,15,zero,seed,zero_reserved)
+            fitted=_fit_palette(histogram,15,zero,seed,zero_reserved,config.priority_colors,per_palette_locks[palette_id])
             return np.concatenate([fitted,border[None,:]])
-        return _fit_palette(histogram,config.colors,zero,seed,zero_reserved)
+        return _fit_palette(histogram,config.colors,zero,seed,zero_reserved,config.priority_colors,per_palette_locks[palette_id])
     history: list[float] = []
     palettes = np.zeros((config.palettes, config.colors, 3), dtype=np.uint8)
     update(14, 'Otimizando paletas compartilhadas entre tiles…')
@@ -391,6 +492,9 @@ def quantize(image: Image.Image, config: Settings,
                     chosen = ordered[np.arange(len(ch)),rank]
                 ind_flat[ch] = chosen
                 dst_flat[ch,:3] = colors[chosen]
+    if config.dither == 'dbs':
+        update(92, 'Busca perceptual DBS…')
+        _dbs(rgbfloat,valid,pix_palette,palettes,config.dither_strength,indices,preview_arr,first_index=int(config.transparent))
     # Outside the source rectangle, map to color zero for clean tile padding.
     preview = Image.fromarray(preview_arr[:height, :width], 'RGBA')
     # RGB error on visible, opaque pixels (reconstruction compared with original)
