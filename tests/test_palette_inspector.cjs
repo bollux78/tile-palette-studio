@@ -69,16 +69,19 @@ const server=createServer((req,res)=>{try{let p=new URL(req.url,'http://localhos
  await page.screenshot({path:path.join(out,'dbs-smoothing.png'),fullPage:true});
  await page.uncheck('#smoothing');assert.equal(await page.locator('#smoothed-preview').isVisible(),false);
  await page.click('#clear-priorities');assert.equal(await page.locator('.palette-row').count(),0);assert.equal(await page.locator('#png').isDisabled(),true);assert.equal(await page.locator('#copy-palette').isDisabled(),true);
+ await page.fill('#palettes','4');await page.fill('#colors','16');await page.click('#quant');
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Quantização concluída'),{timeout:120000});
+ assert.equal(await page.locator('.palette-row').count(),4);
  await page.locator('#aspect').evaluate(el=>{el.closest('details').open=false});
  for(const [width,height] of [[3840,2160],[1920,1080],[1440,900],[1280,720],[900,800],[390,844]]){
   await page.setViewportSize({width,height});
-  await page.waitForTimeout(100);
+  await page.waitForTimeout(100);await page.evaluate(()=>{document.querySelector('.panel').scrollTop=0;document.querySelector('.aside-scroll').scrollTop=0});
   const layout=await page.evaluate(()=>{
    const rect=id=>{const r=document.getElementById(id).getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom}};
    const aside=document.querySelector('aside'),main=document.querySelector('main'),panel=document.querySelector('.panel');
-   return {pageWidth:document.documentElement.scrollWidth,bodyHeight:document.body.scrollHeight,actions:['quant','export','rom','png','resized'].map(rect),mainBottom:main.getBoundingClientRect().bottom,asideHeight:aside.getBoundingClientRect().height,sideScroll:aside.querySelector('.aside-scroll').scrollHeight,sideVisible:aside.querySelector('.aside-scroll').clientHeight,panelOverflow:getComputedStyle(panel).overflowY,groups:document.querySelectorAll('.control-group').length}
+   return {pageWidth:document.documentElement.scrollWidth,bodyHeight:document.body.scrollHeight,actions:['quant','export','rom','png','resized'].map(rect),mainBottom:main.getBoundingClientRect().bottom,asideHeight:aside.getBoundingClientRect().height,sideScroll:aside.querySelector('.aside-scroll').scrollHeight,sideVisible:aside.querySelector('.aside-scroll').clientHeight,panelOverflow:getComputedStyle(panel).overflowY,groups:document.querySelectorAll('.control-group').length,paletteRows:[...document.querySelectorAll('.palette-row')].map(el=>Math.round(el.getBoundingClientRect().top))}
   });
-  assert.equal(layout.groups,5);assert.ok(layout.pageWidth<=width+1,'horizontal page overflow '+width);
+  assert.equal(layout.groups,5);if(width===3840)assert.equal(new Set(layout.paletteRows).size,1,'4K palettes should share a row');assert.ok(layout.pageWidth<=width+1,'horizontal page overflow '+width);
   if(width>1000){
    assert.ok(layout.bodyHeight<=height+1,'desktop page grows beyond viewport');
    for(const action of layout.actions){assert.ok(action.top>=0);assert.ok(action.bottom<=height,'action clipped at '+width)}
