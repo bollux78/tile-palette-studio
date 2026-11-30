@@ -27,6 +27,8 @@ try{for(const studio of ['','master-system/']){
  await manual.locator('[data-language=pt]').click();await page.waitForFunction(()=>window.studioLanguage.current==='pt');assert.equal(await manual.locator('h1').innerText(),'Como usar o Tile Palette Studio');
  await manual.locator('[data-language=en]').click();await page.waitForFunction(()=>window.studioLanguage.current==='en');await manual.close();
  for(const [width,height] of [[3840,2160],[1920,1080],[1280,720],[390,844]]){await page.setViewportSize({width,height});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=width+1,'overflow '+width);await page.screenshot({path:path.join(out,'language-'+(studio?'sms':'md')+'-'+width+'.png'),fullPage:true})}
+ await page.locator('[data-help-for=quant]').tap();await page.waitForFunction(()=>!document.querySelector('#studio-help-popup').hidden);
+ const tooltip=await page.locator('[role=tooltip]').boundingBox();assert.ok(tooltip.x>=0&&tooltip.x+tooltip.width<=391&&tooltip.y>=0&&tooltip.y+tooltip.height<=845);await page.keyboard.press('Escape');
  await page.reload();await page.waitForFunction(()=>window.studioLanguage?.current==='en');assert.equal(await page.locator('#quant').innerText(),'Quantize image');assert.deepEqual(errors,[]);await context.close();console.log('Language switching passed:',studio||'Mega Drive');
  }
 }finally{await browser.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1;server.close()});

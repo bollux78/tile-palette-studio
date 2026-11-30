@@ -43,6 +43,8 @@
     if(next!==value)el.setAttribute(attr,next);record.rendered=next;
    }
   }
+  const popup=document.getElementById('studio-help-popup');
+  if(popup&&!popup.hidden){const r=popup.getBoundingClientRect();popup.style.left=Math.max(8,Math.min(r.left,innerWidth-r.width-8))+'px';popup.style.top=Math.max(8,Math.min(r.top,innerHeight-r.height-8))+'px'}
   observer?.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','alt','placeholder']});
  }
  function setLanguage(code){language=code==='en'?'en':'pt';try{localStorage.setItem('studio-language',language)}catch{}apply();document.dispatchEvent(new CustomEvent('studio-language-change',{detail:{language}}))}
