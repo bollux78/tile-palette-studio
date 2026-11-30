@@ -1,0 +1,36 @@
+name: Test palette inspector and priorities
+on:
+  push:
+    paths:
+      - 'palette-inspector.js'
+      - 'palette-inspector.css'
+      - 'image_prepare.py'
+      - 'quantizer.py'
+      - 'sms_quantizer.py'
+      - 'app.js'
+      - 'index.html'
+      - 'master-system/**'
+      - 'tests/test_palette_inspector.cjs'
+      - 'tests/test_priority_colors.py'
+      - '.github/workflows/test-palette-inspector.yml'
+  workflow_dispatch:
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.62.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/test_palette_inspector.cjs
+        env:
+          PALETTE_ARTIFACTS: palette-artifacts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: palette-browser-screenshots
+          path: palette-artifacts
+          if-no-files-found: ignore

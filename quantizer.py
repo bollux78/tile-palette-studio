@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import csv
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
@@ -30,6 +30,7 @@ class Settings:
     seed: int = 42
     vram_budget_tiles: int = 1024  # User-configurable estimate; actual VRAM usage is game-specific
     allow_lossy_tiles: bool = False
+    priority_colors: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -110,7 +111,7 @@ def _seed_groups(features: np.ndarray, k: int, rng: np.random.Generator) -> np.n
 
 
 def _fit_palette(hist: np.ndarray, num_colors: int, zero: np.ndarray,
-                 rng: np.random.Generator, zero_reserved: bool) -> np.ndarray:
+                 rng: np.random.Generator, zero_reserved: bool, priorities=()) -> np.ndarray:
     codes = np.flatnonzero(hist)
     out = np.zeros((num_colors, 3), dtype=np.float32)
     out[0] = zero
@@ -124,9 +125,20 @@ def _fit_palette(hist: np.ndarray, num_colors: int, zero: np.ndarray,
     # Preserve palette entry 0 as common background/transparent, and fit all
     # remaining slots to actual colors. Weighted k-means++ + Lloyd refinement.
     centers = np.empty((slots, 3), np.float32)
-    centers[0] = colors[int(rng.choice(len(codes), p=weights / weights.sum()))]
-    best_dist = _distance(colors, centers[:1])[:, 0].astype(np.float64)
-    for j in range(1, slots):
+    fixed = []
+    for color in priorities:
+        c = np.rint(_rgb_from_hex(color).astype(np.float32) / 34).clip(0, 7)
+        if not any(np.array_equal(c, prev) for prev in fixed) and hist[_distance(_RGB3, c[None, :])[:, 0] <= 2].sum() >= 4:
+            fixed.append(c)
+    fixed = fixed[:slots]
+    locked = len(fixed)
+    if locked:
+        centers[:locked] = fixed
+    else:
+        centers[0] = colors[int(rng.choice(len(codes), p=weights / weights.sum()))]
+    initial = max(1, locked)
+    best_dist = _distance(colors, centers[:initial]).min(axis=1).astype(np.float64)
+    for j in range(initial, slots):
         prob = weights * np.maximum(best_dist, 0)
         if float(prob.sum()) < 1e-12:
             centers[j] = colors[int(rng.choice(len(codes), p=weights / weights.sum()))]
@@ -137,7 +149,7 @@ def _fit_palette(hist: np.ndarray, num_colors: int, zero: np.ndarray,
         dist = _distance(colors, centers)
         labels = np.argmin(dist, axis=1)
         changed = False
-        for j in range(slots):
+        for j in range(locked, slots):
             m = labels == j
             if np.any(m):
                 center = np.average(colors[m], axis=0, weights=weights[m])
@@ -154,6 +166,9 @@ def _fit_palette(hist: np.ndarray, num_colors: int, zero: np.ndarray,
     # Repair quantization duplicates with the colors carrying the most error.
     used: set[tuple[int, int, int]] = {tuple(map(int, zero))} if zero_reserved else set()
     for j in range(slots):
+        if j < locked:
+            used.add(tuple(map(int, picks[j])))
+            continue
         key = tuple(map(int, picks[j]))
         if key in used:
             occupied = np.asarray(list(used), dtype=np.float32) if used else np.zeros((1, 3), np.float32)
@@ -265,6 +280,11 @@ def quantize(image: Image.Image, config: Settings,
         if on_progress:
             on_progress(percent, msg)
 
+    if len(config.priority_colors) > config.colors - 1:
+        raise ValueError('Cores prioritárias excedem as vagas opacas por paleta')
+    for color in config.priority_colors:
+        _rgb_from_hex(color)
+
     original = image.convert('RGBA')
     width, height = original.size
     if width <= 0 or height <= 0:
@@ -313,7 +333,7 @@ def quantize(image: Image.Image, config: Settings,
             h = hist[assignments == p].sum(axis=0)
             if not h.any():
                 h = hist.sum(axis=0)
-            palettes[p] = _fit_palette(h, config.colors, zero, seed, zero_reserved)
+            palettes[p] = _fit_palette(h, config.colors, zero, seed, zero_reserved, config.priority_colors)
         costs = np.empty((512, config.palettes), np.float32)
         for p in range(config.palettes):
             costs[:, p] = _distance(all_colors, palettes[p, 1:]).min(axis=1)
@@ -333,7 +353,7 @@ def quantize(image: Image.Image, config: Settings,
         h = hist[assignments == p].sum(axis=0)
         if not h.any():
             h = hist.sum(axis=0)
-        palettes[p] = _fit_palette(h, config.colors, zero, seed, zero_reserved)
+        palettes[p] = _fit_palette(h, config.colors, zero, seed, zero_reserved, config.priority_colors)
     update(85, 'Aplicando cores finais e dithering…')
     pix_palette = assignments[tile_ids]
     rgbfloat = rgb.astype(np.float32)
