@@ -3,6 +3,11 @@ on:
   push:
     paths:
       - 'palette-inspector.js'
+      - 'studio-help.js'
+      - 'studio-help.css'
+      - 'help.html'
+      - 'help.css'
+      - 'tests/test_studio_help.cjs'
       - 'studio-errors.js'
       - 'tests/test_studio_errors.cjs'
       - 'preview-smoothing.js'
@@ -32,6 +37,9 @@ jobs:
           node-version: '22'
       - run: npm install --no-save playwright@1.62.1
       - run: npx playwright install --with-deps chromium
+      - run: node tests/test_studio_help.cjs
+        env:
+          PALETTE_ARTIFACTS: palette-artifacts
       - run: node tests/test_studio_errors.cjs
       - run: node tests/test_palette_inspector.cjs
         env:

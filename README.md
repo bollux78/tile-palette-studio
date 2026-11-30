@@ -132,3 +132,7 @@ As faixas EXTERNAS do sinal de vídeo são independentes do encaixe e não desap
 Nas duas versões, copie uma imagem ou captura de tela e pressione **Ctrl+V** com o Studio em foco. Também há o botão **Colar imagem**, para navegadores que oferecem leitura da área de transferência por botão. Esse botão pode pedir permissão; se for bloqueado, use Ctrl+V. Copiar apenas o endereço da imagem não equivale a copiar seus pixels.
 
 A imagem colada passa pelo mesmo carregamento dos arquivos: mostra dimensões, restaura os ajustes de origem e permite recorte, preparação, quantização e exportação. O texto continua podendo ser colado normalmente nos campos. Nenhuma leitura é feita automaticamente ao abrir a página; o conteúdo permanece no navegador.
+
+### Ajuda dos Studios
+
+O botão **Ajuda** no topo das versões Mega Drive e Master System abre o [guia completo de uso](https://bollux78.github.io/tile-palette-studio/help.html), com primeira conversão, ajustes, paletas, dithering, orçamento de tiles, exportações e soluções para dúvidas comuns. Os pequenos ícones **?** junto aos controles explicam cada função por mouse, teclado ou toque; **Esc** fecha o popup.
