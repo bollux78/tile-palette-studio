@@ -31,6 +31,7 @@ class Settings:
     vram_budget_tiles: int = 448  # User-configurable estimate; actual VRAM usage is game-specific
     allow_lossy_tiles: bool = False
     priority_colors: list[str] = field(default_factory=list)
+    no_dither_colors: list[str] = field(default_factory=list)
     palette_locks: dict[str,str] = field(default_factory=dict)
     rom_border: str | None = None  # Reserve sprite-palette slot 15 when requested.
 
@@ -339,6 +340,8 @@ def quantize(image: Image.Image, config: Settings,
 
     if len(config.priority_colors) > config.colors - int(config.transparent):
         raise ValueError('Cores prioritárias excedem as vagas opacas por paleta')
+    for color in config.no_dither_colors:
+        _rgb_from_hex(color)
     for color in config.priority_colors:
         _rgb_from_hex(color)
     if not isinstance(config.palette_locks, dict):
@@ -438,6 +441,14 @@ def quantize(image: Image.Image, config: Settings,
     update(85, 'Aplicando cores finais e dithering…')
     pix_palette = assignments[tile_ids]
     rgbfloat = rgb.astype(np.float32)
+    # Protect source colours within one console RGB step (RMS distance).
+    # Do not classify the already dithered output: that would erase unrelated texture.
+    protected = np.zeros(valid.shape, dtype=bool)
+    for color in config.no_dither_colors:
+        target = np.rint(np.asarray(_rgb_from_hex(color), np.float32) / 85).clip(0, 3) * 85
+        protected |= np.mean((rgbfloat-target)**2, axis=2) <= 85**2
+    protected &= valid
+    dither_valid = valid & ~protected
     pattern = _RILDEN_PATTERNS.get(config.dither)
     indices = np.zeros((ph, pw), np.uint8)
     preview_arr = np.zeros((ph, pw, 4), np.uint8)
@@ -445,7 +456,7 @@ def quantize(image: Image.Image, config: Settings,
     if config.transparent:
         preview_arr[~valid, 3] = 0
     if config.dither == 'floyd':
-        _floyd_steinberg(rgbfloat, valid, pix_palette, palettes,
+        _floyd_steinberg(rgbfloat, dither_valid, pix_palette, palettes,
                          config.transparent, config.dither_strength,
                          indices, preview_arr)
     else:
@@ -492,9 +503,19 @@ def quantize(image: Image.Image, config: Settings,
                     chosen = ordered[np.arange(len(ch)),rank]
                 ind_flat[ch] = chosen
                 dst_flat[ch,:3] = colors[chosen]
+    # Closest single palette colour, with no diffusion into or out of protected pixels.
+    for p in range(config.palettes):
+        coords = np.flatnonzero(protected & (pix_palette == p))
+        colors = palettes[p].astype(np.float32) * 85
+        for ch in np.array_split(coords, max(1, (len(coords)+4095)//4096)):
+            distance = np.sum((rgbfloat.reshape(-1,3)[ch,None,:]-colors[None,:,:])**2 * np.array([2,4,1],np.float32), axis=2)
+            distance[:, :int(config.transparent)] = np.inf
+            chosen = np.argmin(distance, axis=1).astype(np.uint8)
+            indices.reshape(-1)[ch] = chosen
+            preview_arr.reshape(-1,4)[ch,:3] = colors[chosen].astype(np.uint8)
     if config.dither == 'dbs':
         update(92, 'Busca perceptual DBS…')
-        _dbs(rgbfloat,valid,pix_palette,palettes,config.dither_strength,indices,preview_arr,first_index=int(config.transparent))
+        _dbs(rgbfloat,dither_valid,pix_palette,palettes,config.dither_strength,indices,preview_arr,first_index=int(config.transparent))
     # Outside the source rectangle, map to color zero for clean tile padding.
     preview = Image.fromarray(preview_arr[:height, :width], 'RGBA')
     # RGB error on visible, opaque pixels (reconstruction compared with original)
@@ -561,7 +582,7 @@ def export(result,destination,prefix='art'):
             draw.rectangle((c*24,p*24,c*24+23,p*24+23),fill=tuple(map(int,result.palettes_rgb[p,c])))
     p=output/(prefix+'_palettes.png');palette.save(p);files.append(p)
     tx,ty=result.tile_palettes.shape[1],result.tile_palettes.shape[0]
-    manifest={'format':'Sega Master System Mode 4','source_size':result.source_size,
+    manifest={'no_dither_colors':result.settings.no_dither_colors,'format':'Sega Master System Mode 4','source_size':result.source_size,
               'padded_size':result.padded_size,'tiles_x':tx,'tiles_y':ty,
               'unique_tiles':opt['unique_count'],'base_tile':result.settings.base_tile,
               'lossy_merges':opt['lossy_merges'],'palette_count':result.settings.palettes,

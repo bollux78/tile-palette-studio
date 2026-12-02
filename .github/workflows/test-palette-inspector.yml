@@ -16,6 +16,8 @@ on:
       - 'tests/test_studio_errors.cjs'
       - 'preview-smoothing.js'
       - 'tests/test_dbs.py'
+      - 'tests/test_protected_dither.py'
+      - 'tests/test_protected_dither.cjs'
       - 'palette-inspector.css'
       - 'studio-layout.css'
       - 'image_prepare.py'
@@ -50,6 +52,9 @@ jobs:
         env:
           PALETTE_ARTIFACTS: palette-artifacts
       - run: node tests/test_studio_errors.cjs
+      - run: python -m pip install numpy pillow
+      - run: python -m unittest discover -s tests -p test_protected_dither.py
+      - run: node tests/test_protected_dither.cjs
       - run: node tests/test_palette_inspector.cjs
         env:
           PALETTE_ARTIFACTS: palette-artifacts

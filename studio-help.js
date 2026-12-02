@@ -47,6 +47,7 @@
   smoothstrength:['Intensidade do smoothing','0% mantém os pixels da prévia; 100% aplica a força máxima do filtro selecionado. A alteração é apenas visual e não exige nova quantização.'],
   'pick-color':['Conta-gotas','Ative e clique na imagem original ou convertida para adicionar uma cor prioritária. A cor é ajustada à grade do console. Mesmo com smoothing ligado, o conta-gotas usa os pixels reais, não a mistura visual.'],
   'priority-color':['Escolher cor','Escolha uma cor manualmente. Clique em Priorizar cor para incluí-la na lista. Clicar numa amostra de paleta também seleciona sua cor aqui.'],
+  'priority-no-dither':['Evitar dither nesta cor',"Protege a cor escolhida e tons próximos contra dithering. Marque antes de priorizar ou use a caixa ao lado de cada cor da lista. Quantize novamente. Para a pele, escolha também os tons de sombra; outras áreas com cores semelhantes serão protegidas."],
   'add-priority':['Priorizar cor','Adiciona a cor escolhida às prioridades. Ela ocupa uma vaga nos grupos de tiles em que houver pixels próximos, e as demais vagas são escolhidas automaticamente. Não fixa uma posição específica: para isso, use um cadeado.'],
   'clear-priorities':['Limpar prioridades','Remove toda a lista de cores prioritárias. Os cadeados das posições são independentes e continuam ativos. Quantize novamente para aplicar a mudança.'],
   'unlock-colors':['Destravar todas as cores','Remove todos os cadeados manuais. Na próxima quantização, o conversor poderá recalcular essas posições. Entradas reservadas pelo console continuam protegidas.'],
