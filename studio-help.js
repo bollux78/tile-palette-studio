@@ -4,6 +4,8 @@
  const tips={
   file:['Abrir imagem','Selecione PNG, JPEG, BMP, GIF, WebP ou AVIF compatível com seu navegador. Também é possível arrastar um arquivo para esta área. O processamento é local; a imagem não é enviada ao site.'],
   paste:['Colar imagem','Cole uma imagem copiada com Ctrl+V ou use este botão. O navegador pode pedir permissão. Copiar apenas o endereço de uma imagem não equivale a copiar seus pixels.'],
+  jpegcleanup:['Reduzir artefatos de JPEG',"Reduz ruído de cor e pequenas variações deixadas pela compressão JPEG, preservando bordas de maior contraste. A limpeza acontece antes do redimensionamento e da quantização e vale também para PNG e WebP com artefatos herdados. Não recupera detalhes perdidos nem corrige sozinha a escolha de paletas."],
+  jpegstrength:['Intensidade da limpeza',"Aumente para suavizar mais as manchas de compressão. Comece em 50% e compare usando Prévia dos ajustes. Valores altos podem suavizar detalhes finos; zero mantém os pixels originais desta etapa."],
   brightness:['Brilho','100% mantém o brilho original. Valores menores escurecem e maiores clareiam a imagem antes da quantização. Depois de alterar, quantize novamente.'],
   contrast:['Contraste','100% mantém o contraste original. Aumentar separa claros e escuros; reduzir aproxima os tons. Contraste alto demais pode eliminar detalhes.'],
   sharpness:['Nitidez','100% mantém o original. Abaixo disso suaviza a imagem; acima realça bordas. É um ajuste da imagem, diferente do smoothing apenas visual da prévia.'],
