@@ -51,6 +51,14 @@ implemented in colour along that palette's RGB span. Modulation changes only the
 colour decision, not the error that is propagated. Randomness is reproducible from
 the configured seed, independent of global RNG state.
 
+At high strengths, unreachable source colours would otherwise accumulate an
+unbounded error (integrator windup). Before diffusion, targets are projected to
+the assigned palette's convex hull in weighted RGB (2:4:1). Interior targets are
+unchanged. Point, line and planar palettes are handled explicitly. This affects
+only a private rendering copy, never the fitted palette or original image.
+Corrected samples are also bounded by that palette's channel ranges before
+computing feedback. The strength control still spans the full 0–100% range.
+
 A bounded 5-bit-per-channel lookup accelerates nearest-palette decisions using
 the Studio's weighted RGB distance. This is an approximation, not an exact full
 24-bit nearest-colour search or bit-for-bit reproduction of the greyscale C samples.

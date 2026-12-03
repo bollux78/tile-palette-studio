@@ -165,7 +165,7 @@ loadExample();
 if(typeof loadPyodide!=='function')throw Error('Biblioteca Pyodide indisponível. Verifique sua conexão.');
 py=await loadPyodide({indexURL:'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/'});
 $('engine').textContent='Carregando NumPy e Pillow…';await py.loadPackage(['numpy','pillow']);
-for(const name of ['advanced_dither.py','dither_tables.py','image_prepare.py','sms_quantizer.py','tile_optimizer.py','sms_rom.py','sms_scroll_rom.py','sms_scroll_loader.b64']){const r=await fetch('../'+name+'?v=four-dithers-20261203',{cache:'no-store'});if(!r.ok)throw Error('Falha ao carregar '+name);py.FS.writeFile('/home/pyodide/'+name,await r.text())}
+for(const name of ['advanced_dither.py','dither_tables.py','image_prepare.py','sms_quantizer.py','tile_optimizer.py','sms_rom.py','sms_scroll_rom.py','sms_scroll_loader.b64']){const r=await fetch('../'+name+'?v=diffusion-gamut-fix-20261203',{cache:'no-store'});if(!r.ok)throw Error('Falha ao carregar '+name);py.FS.writeFile('/home/pyodide/'+name,await r.text())}
 await py.runPythonAsync('import sms_quantizer, tile_optimizer, sms_rom, sms_scroll_rom');
 $('engine').textContent='Python pronto · Master System · processamento local';status('Motor Master System pronto.','ok');enable()
 }catch(e){$('engine').textContent='Falha ao iniciar';status('Erro na inicialização: '+e.message,'error')}})();

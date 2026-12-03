@@ -62,6 +62,27 @@ class AdvancedDitherTests(unittest.TestCase):
         freq=np.fft.fftfreq(32)*32;r=freq[:,None]**2+freq[None,:]**2;low=(r>0)&(r<=9)
         def energy(a):return np.mean(abs(np.fft.fft2(a-a.mean()))[low]**2)
         self.assertLess(energy(p),energy(random)*.5)
+    def test_gamut_projection_degenerate_and_full_palettes(self):
+        from advanced_dither import _palette_hull,_project_hull
+        for colors,source,expected in [
+            ([[34,68,102]],[[255,0,99]],[[34,68,102]]),
+            ([[0,0,0],[238,238,238]],[[255,255,255],[119,119,119]],[[238,238,238],[119,119,119]]),
+            ([[0,0,0],[238,0,0],[0,238,0],[238,238,0]],[[100,110,200]],[[100,110,0]]),
+            ([[0,0,0],[238,0,0],[0,238,0],[0,0,238]],[[34,34,34]],[[34,34,34]])]:
+            actual=_project_hull(np.array(source,np.float32),_palette_hull(np.array(colors)))
+            np.testing.assert_allclose(actual,expected,atol=1e-4)
+
+    def test_unattainable_bright_cyan_does_not_accumulate_colour_debt(self):
+        rgb=np.full((96,192,3),[218,255,255],np.float32);original=rgb.copy()
+        valid=np.ones(rgb.shape[:2],bool);pid=np.zeros(valid.shape,int)
+        palettes=np.array([[[0,0,0],[238,238,238],[136,136,170],[34,102,0]]],np.uint8)
+        for mode in ('ostromoukhov','zhou-fang'):
+            for strength in (.8,.95,1):
+                idx=np.zeros(valid.shape,np.uint8);preview=np.zeros((*valid.shape,4),np.uint8)
+                render(mode,rgb,valid,pid,palettes,strength,idx,preview)
+                self.assertGreater(np.mean(idx==1),.99)
+        np.testing.assert_array_equal(rgb,original)
+
     def test_author_tables_are_normalized_and_valid(self):
         self.assertEqual(len(OSTROMOUKHOV_COEFFICIENTS),256);self.assertEqual(len(ZHOU_FANG_COEFFICIENTS),128)
         for row in OSTROMOUKHOV_COEFFICIENTS:self.assertEqual(sum(row[:3]),row[3])

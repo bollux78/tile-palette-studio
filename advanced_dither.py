@@ -103,6 +103,113 @@ def _lookup(colors,first):
     return table
 
 
+def _polygon(points, ids, normal):
+    """Convex polygon on a plane, projected onto its two stable coordinates."""
+    axes=[i for i in range(3) if i!=int(np.argmax(np.abs(normal)))]
+    ordered=sorted(ids,key=lambda i:(points[i,axes[0]],points[i,axes[1]]))
+    def cross(o,a,b):
+        u=points[a,axes]-points[o,axes];v=points[b,axes]-points[o,axes]
+        return u[0]*v[1]-u[1]*v[0]
+    lower=[]
+    for i in ordered:
+        while len(lower)>=2 and cross(lower[-2],lower[-1],i)<=1e-8:lower.pop()
+        lower.append(i)
+    upper=[]
+    for i in reversed(ordered):
+        while len(upper)>=2 and cross(upper[-2],upper[-1],i)<=1e-8:upper.pop()
+        upper.append(i)
+    return lower[:-1]+upper[:-1]
+
+
+def _palette_hull(colors):
+    """Small exact hull (at most 16 vertices); no SciPy/runtime dependency."""
+    from itertools import combinations
+    points=np.unique(np.asarray(colors,np.float64),axis=0)*np.sqrt(_RGB_WEIGHT)
+    if len(points)==1:return points,[],[],[]
+    normal=None
+    for i,j,k in combinations(range(len(points)),3):
+        n=np.cross(points[j]-points[i],points[k]-points[i]);length=float(np.sqrt(n@n))
+        if length>1e-8:normal=n/length;break
+    if normal is None:
+        direction=points[-1]-points[0];distance=points@direction
+        return points,[],[],[(int(np.argmin(distance)),int(np.argmax(distance)))]
+    if np.max(np.abs((points-points[0])@normal))<1e-6:
+        polygon=_polygon(points,list(range(len(points))),normal)
+        triangles=[(polygon[0],polygon[i],polygon[i+1]) for i in range(1,len(polygon)-1)]
+        return points,[],triangles,[]
+    faces={}
+    for i,j,k in combinations(range(len(points)),3):
+        n=np.cross(points[j]-points[i],points[k]-points[i]);length=float(np.sqrt(n@n))
+        if length<1e-8:continue
+        n/=length;d=float(points[i]@n);side=points@n-d
+        if np.max(side)<=1e-6:pass
+        elif np.min(side)>=-1e-6:n=-n;d=-d
+        else:continue
+        key=tuple(np.round(n,7))+(round(d,5),)
+        faces[key]=(n,d,np.flatnonzero(np.abs(points@n-d)<1e-5).tolist())
+    planes=[];triangles=[]
+    for n,d,ids in faces.values():
+        planes.append((n,d));polygon=_polygon(points,ids,n)
+        triangles.extend((polygon[0],polygon[i],polygon[i+1]) for i in range(1,len(polygon)-1))
+    return points,planes,triangles,[]
+
+
+def _project_hull(source,hull):
+    """Weighted-RGB closest point in the colours' convex hull.
+
+    Only unattainable targets change. Interior colours stay byte-exact, and
+    degenerate palettes (point/line/plane) are handled without fake thickness.
+    """
+    points,planes,triangles,segments=hull
+    weighted=source.astype(np.float64)*np.sqrt(_RGB_WEIGHT)
+    result=weighted.copy()
+    if planes:
+        normals=np.array([x[0] for x in planes]);offsets=np.array([x[1] for x in planes])
+        outside=np.any(weighted@normals.T-offsets>1e-6,axis=1)
+    else:outside=np.ones(len(weighted),bool)
+    if not outside.any():return source.copy()
+    p=weighted[outside]
+    best=np.full(len(p),np.inf);nearest=np.zeros_like(p)
+    def keep(q):
+        distance=np.sum((p-q)**2,axis=1);mask=distance<best
+        best[mask]=distance[mask];nearest[mask]=q[mask]
+    if len(points)==1:keep(np.broadcast_to(points[0],p.shape))
+    for i,j in segments:
+        a=points[i];v=points[j]-a
+        t=((p-a)@v/(v@v)).clip(0,1);keep(a+t[:,None]*v)
+    for i,j,k in triangles:
+        a,b,c=points[[i,j,k]];u=b-a;v=c-a;n=np.cross(u,v);n/=np.sqrt(n@n)
+        q=p-((p-a)@n)[:,None]*n
+        uu=u@u;uv=u@v;vv=v@v;den=uu*vv-uv*uv
+        pu=(q-a)@u;pv=(q-a)@v
+        s=(vv*pu-uv*pv)/den;t=(uu*pv-uv*pu)/den
+        inside=(s>=-1e-8)&(t>=-1e-8)&(s+t<=1+1e-8)
+        candidate=q.copy();edge_best=np.full(len(p),np.inf)
+        for start,end in ((a,b),(b,c),(c,a)):
+            direction=end-start;ratio=((p-start)@direction/(direction@direction)).clip(0,1)
+            edge=start+ratio[:,None]*direction;distance=np.sum((p-edge)**2,axis=1)
+            mask=(~inside)&(distance<edge_best);edge_best[mask]=distance[mask];candidate[mask]=edge[mask]
+        keep(candidate)
+    result[outside]=nearest
+    return (result/np.sqrt(_RGB_WEIGHT)).astype(np.float32)
+
+
+def _attainable_source(rgb,valid,pix_palette,palettes,first):
+    """Project source targets once, before diffusion, in bounded unique batches."""
+    result=rgb.copy();flat=result.reshape(-1,3)
+    for p,colors in enumerate(palettes):
+        coords=np.flatnonzero(valid&(pix_palette==p))
+        if not len(coords):continue
+        source=rgb.reshape(-1,3)[coords].astype(np.uint32)
+        codes=(source[:,0]<<16)|(source[:,1]<<8)|source[:,2]
+        unique,inverse=np.unique(codes,return_inverse=True)
+        values=np.stack((unique>>16,(unique>>8)&255,unique&255),axis=1).astype(np.float32)
+        hull=_palette_hull(colors[first:]);projected=np.empty_like(values)
+        for start in range(0,len(values),2048):projected[start:start+2048]=_project_hull(values[start:start+2048],hull)
+        flat[coords]=projected[inverse]
+    return result
+
+
 def _diffuse(rgb,valid,pix_palette,palettes,strength,indices,preview,first,zhou,seed):
     """Vector-RGB adaptation of variable-coefficient serpentine diffusion.
 
@@ -111,6 +218,9 @@ def _diffuse(rgb,valid,pix_palette,palettes,strength,indices,preview,first,zhou,
     that modulation is NOT added to the propagated colour error.
     """
     h,w=valid.shape
+    # Anti-windup: do not integrate the unrepresentable component of a target.
+    rgb=_attainable_source(rgb,valid,pix_palette,palettes,first)
+    bounds=[(c[first:].min(axis=0).tolist(),c[first:].max(axis=0).tolist()) for c in palettes]
     tables=[_lookup(c,first) for c in palettes]
     colors=[c.astype(np.float32).tolist() for c in palettes]
     coeffs=ZHOU_FANG_COEFFICIENTS if zhou else OSTROMOUKHOV_COEFFICIENTS
@@ -131,6 +241,8 @@ def _diffuse(rgb,valid,pix_palette,palettes,strength,indices,preview,first,zhou,
             p=int(pix_palette[y,x]);level=int(tone[y,x]);fold=min(level,255-level)
             cr=curr[x+1];old=rgb[y,x]
             rr=float(old[0])+float(cr[0]);gg=float(old[1])+float(cr[1]);bb=float(old[2])+float(cr[2])
+            low,high=bounds[p]
+            rr=min(high[0],max(low[0],rr));gg=min(high[1],max(low[1],gg));bb=min(high[2],max(low[2],bb))
             r,g,b=rr,gg,bb
             if zhou:
                 # Original TMED raises its threshold by a positive, tone-dependent
