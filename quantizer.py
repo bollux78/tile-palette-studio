@@ -13,6 +13,7 @@ from typing import Callable
 
 import numpy as np
 from PIL import Image, ImageDraw
+from advanced_dither import MODES as ADVANCED_MODES, render as render_advanced
 
 
 @dataclass
@@ -342,7 +343,7 @@ def quantize(image: Image.Image, config: Settings,
         raise ValueError('Iterações: 1 a 40')
     if not 0 <= config.dither_strength <= 1:
         raise ValueError('Dithering: intensidade de 0 a 1')
-    if config.dither not in ('off', 'diagonal4', 'horizontal4', 'vertical4', 'diagonal2', 'horizontal2', 'vertical2', 'floyd', 'dbs'):
+    if config.dither not in ('off', 'diagonal4', 'horizontal4', 'vertical4', 'diagonal2', 'horizontal2', 'vertical2', 'floyd', 'dbs', 'blue-noise', 'ostromoukhov', 'zhou-fang', 'yliluoma'):
         raise ValueError('Padrão de dithering inválido')
 
     def update(percent: int, msg: str):
@@ -454,7 +455,9 @@ def quantize(image: Image.Image, config: Settings,
     preview_arr[..., 3] = 255
     if config.transparent:
         preview_arr[~valid, 3] = 0
-    if config.dither == 'floyd':
+    if config.dither in ADVANCED_MODES and config.dither_strength > 0:
+        render_advanced(config.dither,rgbfloat,dither_valid,pix_palette,palettes.astype(np.uint8)*34,config.dither_strength,indices,preview_arr,first_index=1,seed=config.seed)
+    elif config.dither == 'floyd':
         _floyd_steinberg(rgbfloat, dither_valid, pix_palette, palettes,
                          config.transparent, config.dither_strength,
                          indices, preview_arr)

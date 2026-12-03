@@ -13,6 +13,7 @@ from typing import Callable
 
 import numpy as np
 from PIL import Image, ImageDraw
+from advanced_dither import MODES as ADVANCED_MODES, render as render_advanced
 
 
 @dataclass
@@ -331,7 +332,7 @@ def quantize(image: Image.Image, config: Settings,
         raise ValueError('Iterações: 1 a 40')
     if not 0 <= config.dither_strength <= 1:
         raise ValueError('Dithering: intensidade de 0 a 1')
-    if config.dither not in ('off', 'diagonal4', 'horizontal4', 'vertical4', 'diagonal2', 'horizontal2', 'vertical2', 'floyd', 'dbs'):
+    if config.dither not in ('off', 'diagonal4', 'horizontal4', 'vertical4', 'diagonal2', 'horizontal2', 'vertical2', 'floyd', 'dbs', 'blue-noise', 'ostromoukhov', 'zhou-fang', 'yliluoma'):
         raise ValueError('Padrão de dithering inválido')
 
     def update(percent: int, msg: str):
@@ -455,7 +456,9 @@ def quantize(image: Image.Image, config: Settings,
     preview_arr[..., 3] = 255
     if config.transparent:
         preview_arr[~valid, 3] = 0
-    if config.dither == 'floyd':
+    if config.dither in ADVANCED_MODES and config.dither_strength > 0:
+        render_advanced(config.dither,rgbfloat,dither_valid,pix_palette,palettes.astype(np.uint8)*85,config.dither_strength,indices,preview_arr,first_index=int(config.transparent),seed=config.seed)
+    elif config.dither == 'floyd':
         _floyd_steinberg(rgbfloat, dither_valid, pix_palette, palettes,
                          config.transparent, config.dither_strength,
                          indices, preview_arr)
@@ -582,7 +585,7 @@ def export(result,destination,prefix='art'):
             draw.rectangle((c*24,p*24,c*24+23,p*24+23),fill=tuple(map(int,result.palettes_rgb[p,c])))
     p=output/(prefix+'_palettes.png');palette.save(p);files.append(p)
     tx,ty=result.tile_palettes.shape[1],result.tile_palettes.shape[0]
-    manifest={'no_dither_colors':result.settings.no_dither_colors,'format':'Sega Master System Mode 4','source_size':result.source_size,
+    manifest={'dither':result.settings.dither,'dither_strength':result.settings.dither_strength,'no_dither_colors':result.settings.no_dither_colors,'format':'Sega Master System Mode 4','source_size':result.source_size,
               'padded_size':result.padded_size,'tiles_x':tx,'tiles_y':ty,
               'unique_tiles':opt['unique_count'],'base_tile':result.settings.base_tile,
               'lossy_merges':opt['lossy_merges'],'palette_count':result.settings.palettes,
