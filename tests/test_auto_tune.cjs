@@ -1,0 +1,27 @@
+'use strict';
+const {chromium}=require('playwright'),{createServer}=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const root=path.resolve(__dirname,'..'),out=process.env.PALETTE_ARTIFACTS||'/tmp/auto-tune-artifacts';fs.mkdirSync(out,{recursive:true});
+const server=createServer((req,res)=>{try{let p=new URL(req.url,'http://localhost').pathname;if(p.endsWith('/'))p+='index.html';const f=path.join(root,p);res.setHeader('Content-Type',f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':f.endsWith('.html')?'text/html':'application/octet-stream');res.end(fs.readFileSync(f))}catch{res.writeHead(404);res.end()}});
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,args:['--no-sandbox']});try{
+for(const route of ['/','/master-system/']){
+ const page=await browser.newPage({viewport:{width:1800,height:1200}}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/cholirede.png*',r=>r.fulfill({status:404,body:''}));await page.goto('http://127.0.0.1:'+server.address().port+route);
+ await page.waitForFunction(()=>document.querySelector('#engine').textContent.includes('Python pronto'),null,{timeout:180000});
+ if(process.env.AUTO_TEST_IMAGE){await page.locator('#file').setInputFiles(process.env.AUTO_TEST_IMAGE);await page.waitForFunction(()=>document.querySelector('#fileinfo').textContent.includes('webp'));await page.fill('#width','320')}
+ else{const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=320;c.height=224;const x=c.getContext('2d');const g=x.createLinearGradient(0,0,320,224);g.addColorStop(0,'#132435');g.addColorStop(.5,'#da9b76');g.addColorStop(1,'#354a2a');x.fillStyle=g;x.fillRect(0,0,320,224);x.fillStyle='#111';x.fillRect(100,60,3,70);x.font='20px sans-serif';x.fillText('MEGA DRIVE',70,170);return c.toDataURL().split(',')[1]});await page.locator('#file').setInputFiles({name:'auto-test.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});await page.waitForFunction(()=>document.querySelector('#fileinfo').textContent.includes('auto-test.png'))}
+ const before=await page.evaluate(()=>JSON.stringify(validate()));await page.click('#autoTune');await page.waitForFunction(()=>!document.querySelector('#auto-results').hidden,null,{timeout:180000});
+ await page.waitForFunction(()=>!document.querySelector('#autoTune').disabled,null,{timeout:10000});
+ const report=await page.evaluate(()=>JSON.parse(py.globals.get('auto_tune_json')));assert.ok(report.evaluated>=1);assert.ok(report.candidates.length>=1&&report.candidates.length<=3);assert.equal(await page.evaluate(()=>JSON.stringify(validate())),before);
+ assert.equal(report.budget_seconds,3*report.reference_seconds);
+ assert.ok(report.elapsed_seconds<report.budget_seconds+Math.max(.75,report.reference_seconds*.5),JSON.stringify({elapsed:report.elapsed_seconds,budget:report.budget_seconds}));
+ console.log('AUTO BENCH',route,JSON.stringify({evaluated:report.evaluated,reference:report.reference_seconds,elapsed:report.elapsed_seconds,budget:report.budget_seconds,candidates:report.candidates.map(c=>({profile:c.profile,dither:c.dither,strength:c.strength,iterations:c.iterations}))}));
+ await page.locator('#auto-results').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(out,route==='/'?'auto-md.png':'auto-sms.png'),fullPage:true});
+ const recommended=report.candidates.find(c=>c.recommended);await page.locator('.auto-card').filter({hasText:'recomendada'}).getByRole('button').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Quantização concluída'),null,{timeout:120000});
+ assert.equal(await page.locator('#dither').inputValue(),recommended.dither);assert.equal(await page.locator('#iterations').inputValue(),String(recommended.iterations));assert.equal(await page.locator('#png').isDisabled(),false);
+ const settings=await page.evaluate(()=>JSON.stringify(validate()));await page.evaluate(()=>{document.getElementById('autoTune').click();const t=setInterval(()=>{const b=document.getElementById('cancelAuto');if(!b.hidden){b.click();clearInterval(t)}},5)});
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Busca cancelada'),null,{timeout:120000});await page.waitForFunction(()=>!document.querySelector('#autoTune').disabled);assert.equal(await page.evaluate(()=>JSON.stringify(validate())),settings);assert.equal(await page.locator('#png').isDisabled(),false);
+ await page.getByRole('button',{name:'English',exact:true}).click();assert.equal(await page.locator('#autoTune').innerText(),'Auto-adjust');await page.locator('[data-help-for="autoTune"]').hover();assert.match(await page.locator('#studio-help-popup').innerText(),/three times/);
+ await page.evaluate(()=>{document.getElementById('width').value='0';document.getElementById('autoTune').click()});await page.waitForFunction(()=>!document.querySelector('#autoTune').disabled&&document.querySelector('#status').classList.contains('error'));assert.equal(await page.locator('#cancelAuto').isVisible(),false);
+ assert.deepEqual(errors,[]);await page.close();
+}
+console.log('Real Pyodide auto tuning, apply, cancel and English help PASS: MD + SMS');
+}finally{await browser.close();server.close()}})().catch(e=>{console.error(e);server.close();process.exitCode=1});

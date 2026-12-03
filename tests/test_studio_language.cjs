@@ -22,7 +22,7 @@ try{for(const studio of ['','master-system/']){
  await page.locator('[data-help-for=freeze-palette]').first().hover();assert.match(await page.locator('[role=tooltip]').innerText(),/Locks all editable/);await page.keyboard.press('Escape');
  await page.evaluate(()=>{document.querySelector('#status').textContent=describeStudioError(new Error('ValueError: 900 tiles únicos excedem o orçamento de 448'),{action:'rom'}).message});await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('The ROM could not'));
  const [manual]=await Promise.all([page.waitForEvent('popup'),page.locator('.manual-link').click()]);await manual.waitForLoadState();await manual.waitForFunction(()=>window.studioLanguage?.current==='en');
- assert.equal(await manual.locator('h1').innerText(),'How to use Tile Palette Studio');assert.equal(await manual.locator('section').count(),13);
+ assert.equal(await manual.locator('h1').innerText(),'How to use Tile Palette Studio');assert.ok(await manual.locator('section').count()>=15);
  assert.deepEqual(await manual.evaluate(()=>[...document.querySelectorAll('a[href^="#"]')].map(a=>a.hash.slice(1)).filter(id=>!document.getElementById(id))),[]);
  await manual.locator('[data-language=pt]').click();await page.waitForFunction(()=>window.studioLanguage.current==='pt');assert.equal(await manual.locator('h1').innerText(),'Como usar o Tile Palette Studio');
  await manual.locator('[data-language=en]').click();await page.waitForFunction(()=>window.studioLanguage.current==='en');await manual.close();
