@@ -24,7 +24,8 @@ def _vdp_cmd(address, target='vram'):
     command = ((address & 0x3fff) << 16) | ((address >> 14) & 3)
     return command | (0xC0000000 if target == 'cram' else 0x40000000)
 
-def build_test_rom(result):
+def build_test_rom(result, compression="off"):
+    if compression not in ("off","auto"):raise ValueError("Compressão inválida")
     width, height = result.source_size
     if (width, height) not in ((256,224), (320,224)):
         raise ValueError('ROM de teste: selecione H32 256×224 ou H40 320×224.')
@@ -48,12 +49,20 @@ def build_test_rom(result):
     # Tile 0 must be blank: an unused plane B references pattern 0, and
     # VDP color index 0 in plane A is transparent to the underlying plane.
     packed = bytes(32) + ((tiled[:,:,::2] << 4) | tiled[:,:,1::2]).astype(np.uint8).tobytes()
+    optimized=None
+    if compression=="auto":
+        from tile_optimizer import optimize
+        optimized=optimize(result.indices,result.tile_palettes)
+        unique=optimized['tiles']
+        packed=bytes(32)+((unique[:,:,::2]<<4)|unique[:,:,1::2]).astype(np.uint8).tobytes()
     # Plane A is 64x32 in H40 or 32x32 in H32. The tile number is
     # the raster position + 1 (tile 0 blank), with no H/V flips.
     stride = 64 if width == 320 else 32
     plane = np.zeros((32,stride),dtype='>u2')
     attrs = (np.arange(1,count+1,dtype=np.uint16) |
              (result.tile_palettes.ravel().astype(np.uint16)<<13))
+    if optimized is not None:
+        attrs=(optimized['mapping'].astype(np.uint16)+1)|optimized['flips'].astype(np.uint16)|(result.tile_palettes.ravel().astype(np.uint16)<<13)
     plane[:ty,:tx] = attrs.reshape(ty,tx)
     map_bytes = plane.tobytes()
     cram = np.zeros((4,16),dtype='>u2')
@@ -180,4 +189,7 @@ def build_test_rom(result):
     rom[0x18e:0x190]=_be16(checksum)
     # Minimal sanity check on the hardware's reset-entry vectors.
     assert rom[0:4] == _be32(0x00ffff00) and rom[4:8] == _be32(0x00000200)
+    if compression=="auto":
+        from md_compression import compact_static
+        return compact_static(rom,data_start,cursor,patches,offsets,len(packed),count,width,height)
     return bytes(rom), {'tiles':count+1,'image_tiles':count,'width':width,'height':height,'size':ROM_SIZE}

@@ -30,6 +30,12 @@ on:
       - 'image_prepare.py'
       - 'quantizer.py'
       - 'sms_quantizer.py'
+      - 'md_compression.py'
+      - 'md_lz.b64'
+      - 'sms_compression.py'
+      - 'sms_lz_decoder.b64'
+      - 'sms_scroll_compressed_loader.b64'
+      - 'tests/test_rom_compression.cjs'
       - 'app.js'
       - 'index.html'
       - 'master-system/**'
@@ -63,6 +69,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_protected_dither.py
       - run: python -m unittest discover -s tests -p test_jpeg_cleanup.py
       - run: python -m unittest discover -s tests -p test_advanced_dither.py
+      - run: node tests/test_rom_compression.cjs
       - run: node tests/test_advanced_dither.cjs
         env:
           PALETTE_ARTIFACTS: palette-artifacts

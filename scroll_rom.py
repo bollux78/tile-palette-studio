@@ -17,7 +17,8 @@ TILE_DATA_ADDR = 0x2000
 ROM_LIMIT = 2 * 1024 * 1024
 MAX_EDGE = 1024
 
-def build_scroll_rom(result, screen_width=320):
+def build_scroll_rom(result, screen_width=320, compression="off"):
+    if compression not in ("off","auto"):raise ValueError("Compressão inválida")
     width, height = map(int, result.source_size)
     if screen_width not in (256, 320):
         raise ValueError('Tela da ROM deve ser H32 256×224 ou H40 320×224.')
@@ -93,4 +94,13 @@ def build_scroll_rom(result, screen_width=320):
         'graphics_ptr':graphics_ptr, 'attributes_ptr':attrs_ptr,
         'palette_ptr':cram_ptr, 'commands_ptr':commands_ptr,
     }
+    if compression=="auto":
+        from md_compression import compact_scroll
+        output,compact_info=compact_scroll(loader,packed,attrs,cram,commands,tx,ty,screen_width,size)
+        info.update(compact_info)
+        info.update(graphics_ptr=int.from_bytes(output[0x1d8:0x1dc],'big'),
+                    attributes_ptr=int.from_bytes(output[0x1dc:0x1e0],'big'),
+                    palette_ptr=int.from_bytes(output[0x1e0:0x1e4],'big'),
+                    commands_ptr=int.from_bytes(output[0x1e4:0x1e8],'big'))
+        return output,info
     return bytes(rom),info
