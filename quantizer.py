@@ -327,8 +327,7 @@ def _dbs(rgb, valid, pix_palette, palettes, strength, indices, preview_arr, pass
 
 
 def quantize(image: Image.Image, config: Settings,
-             on_progress: Callable[[int, str], None] | None = None,
-             *, _palette_reference: Result | None = None) -> Result:
+             on_progress: Callable[[int, str], None] | None = None) -> Result:
     if not 0 <= config.base_tile <= 2047:
         raise ValueError('Índice inicial VDP deve estar entre 0 e 2047')
     if not 1 <= config.vram_budget_tiles <= 2048:
@@ -389,65 +388,55 @@ def quantize(image: Image.Image, config: Settings,
     zero_rgb = _rgb_from_hex(config.background)
     zero = np.clip(np.rint(zero_rgb.astype(np.float32) / 34), 0, 7).astype(np.uint8)
 
+    update(5, 'Preparando histograma por tile…')
+    q3 = np.clip(np.rint(rgb.astype(np.float32) / 34), 0, 7).astype(np.uint16)
+    codes = (q3[:, :, 0] << 6) | (q3[:, :, 1] << 3) | q3[:, :, 2]
     tw, th = pw // 8, ph // 8
     tile_ids = np.repeat(np.arange(th) * tw, 8)[:, None] + np.repeat(np.arange(tw), 8)[None, :]
     tile_ids = np.broadcast_to(tile_ids, (ph, pw))
-    if _palette_reference is None:
-        update(5, 'Preparando histograma por tile…')
-        q3 = np.clip(np.rint(rgb.astype(np.float32) / 34), 0, 7).astype(np.uint16)
-        codes = (q3[:, :, 0] << 6) | (q3[:, :, 1] << 3) | q3[:, :, 2]
-        hist = np.zeros((tw * th, 512), np.float32)
-        np.add.at(hist, (tile_ids[valid], codes[valid]), 1)
-        active = hist.sum(axis=1)
-        # Compact 4x4x4 RGB bins (histogram shape of each tile) initializes tile grouping.
-        coarse = np.zeros((tw * th, 64), np.float32)
-        coarse_id = (((_RGB_CODES >> 7) & 3) * 16 + ((_RGB_CODES >> 4) & 3) * 4 + ((_RGB_CODES >> 1) & 3)).astype(np.intp)
-        for c in range(512):
-            coarse[:, coarse_id[c]] += hist[:, c]
-        coarse /= np.maximum(active[:, None], 1)
-        coarse = np.sqrt(coarse, out=coarse)
-        seed = np.random.default_rng(config.seed)
-        assignments = _seed_groups(coarse, config.palettes, seed)
-        zero_reserved = True  # Mega Drive: palette index 0 is always transparent on planes
-        history: list[float] = []
-        palettes = np.zeros((config.palettes, config.colors, 3), dtype=np.uint8)
-        update(14, 'Otimizando paletas compartilhadas entre tiles…')
-        all_colors = _RGB3
-        for iteration in range(config.iterations):
-            for p in range(config.palettes):
-                h = hist[assignments == p].sum(axis=0)
-                if not h.any():
-                    h = hist.sum(axis=0)
-                palettes[p] = _fit_palette(h, config.colors, zero, seed, zero_reserved, config.priority_colors, per_palette_locks[p])
-            costs = np.empty((512, config.palettes), np.float32)
-            for p in range(config.palettes):
-                costs[:, p] = _distance(all_colors, palettes[p, 1:]).min(axis=1)
-            tile_err = hist @ costs
-            # Avoid arbitrary thrash of identical tiles by stable argmin.
-            new_assignments = np.argmin(tile_err, axis=1).astype(np.int16)
-            total_error = float(np.sum(np.min(tile_err, axis=1)) / max(1, active.sum()))
-            history.append(total_error)
-            update(15 + int(65 * (iteration+1) / config.iterations),
-                   f'Iteração {iteration+1}/{config.iterations} · erro {total_error:.3f}')
-            if np.array_equal(new_assignments, assignments):
-                break
-            assignments = new_assignments
-        # Refit once after last assignment, otherwise palette colors may correspond
-        # to the penultimate assignment rather than the final one.
+    hist = np.zeros((tw * th, 512), np.float32)
+    np.add.at(hist, (tile_ids[valid], codes[valid]), 1)
+    active = hist.sum(axis=1)
+    # Compact 4x4x4 RGB bins (histogram shape of each tile) initializes tile grouping.
+    coarse = np.zeros((tw * th, 64), np.float32)
+    coarse_id = (((_RGB_CODES >> 7) & 3) * 16 + ((_RGB_CODES >> 4) & 3) * 4 + ((_RGB_CODES >> 1) & 3)).astype(np.intp)
+    for c in range(512):
+        coarse[:, coarse_id[c]] += hist[:, c]
+    coarse /= np.maximum(active[:, None], 1)
+    coarse = np.sqrt(coarse, out=coarse)
+    seed = np.random.default_rng(config.seed)
+    assignments = _seed_groups(coarse, config.palettes, seed)
+    zero_reserved = True  # Mega Drive: palette index 0 is always transparent on planes
+    history: list[float] = []
+    palettes = np.zeros((config.palettes, config.colors, 3), dtype=np.uint8)
+    update(14, 'Otimizando paletas compartilhadas entre tiles…')
+    all_colors = _RGB3
+    for iteration in range(config.iterations):
         for p in range(config.palettes):
             h = hist[assignments == p].sum(axis=0)
             if not h.any():
                 h = hist.sum(axis=0)
             palettes[p] = _fit_palette(h, config.colors, zero, seed, zero_reserved, config.priority_colors, per_palette_locks[p])
-    else:
-        # Internal render-only path: the same source and palette fitting settings
-        # must be used. Dither does not influence fitting or tile assignments.
-        ref = _palette_reference
-        if ref.source_size != (width, height) or ref.palettes_rgb.shape != (config.palettes, config.colors, 3):
-            raise ValueError('Referência de paletas incompatível')
-        assignments = ref.tile_palettes.reshape(-1).copy()
-        palettes = np.rint(ref.palettes_rgb.astype(np.float32)/34).astype(np.uint8)
-        history = list(ref.history)
+        costs = np.empty((512, config.palettes), np.float32)
+        for p in range(config.palettes):
+            costs[:, p] = _distance(all_colors, palettes[p, 1:]).min(axis=1)
+        tile_err = hist @ costs
+        # Avoid arbitrary thrash of identical tiles by stable argmin.
+        new_assignments = np.argmin(tile_err, axis=1).astype(np.int16)
+        total_error = float(np.sum(np.min(tile_err, axis=1)) / max(1, active.sum()))
+        history.append(total_error)
+        update(15 + int(65 * (iteration+1) / config.iterations),
+               f'Iteração {iteration+1}/{config.iterations} · erro {total_error:.3f}')
+        if np.array_equal(new_assignments, assignments):
+            break
+        assignments = new_assignments
+    # Refit once after last assignment, otherwise palette colors may correspond
+    # to the penultimate assignment rather than the final one.
+    for p in range(config.palettes):
+        h = hist[assignments == p].sum(axis=0)
+        if not h.any():
+            h = hist.sum(axis=0)
+        palettes[p] = _fit_palette(h, config.colors, zero, seed, zero_reserved, config.priority_colors, per_palette_locks[p])
     update(85, 'Aplicando cores finais e dithering…')
     pix_palette = assignments[tile_ids]
     rgbfloat = rgb.astype(np.float32)

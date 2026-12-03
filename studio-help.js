@@ -2,8 +2,6 @@
 (()=>{
  const sms=location.pathname.includes('/master-system/');
  const tips={
-  autoTune:['Autoajustar',"Compara combinações de dithering, intensidade e iterações. O limite aproximado é três vezes o tempo de uma conversão de referência com 40 iterações e intensidade de 100%, medido nesta máquina. Mostra até três resultados diferentes; nenhuma opção é aplicada até você escolher. Cores protegidas e cadeados são respeitados."],
-  cancelAuto:['Cancelar busca','Interrompe a busca entre conversões. Os ajustes e o resultado anteriores são mantidos. A conversão que já está em andamento pode terminar antes do cancelamento.'],
   file:['Abrir imagem','Selecione PNG, JPEG, BMP, GIF, WebP ou AVIF compatível com seu navegador. Também é possível arrastar um arquivo para esta área. O processamento é local; a imagem não é enviada ao site.'],
   paste:['Colar imagem','Cole uma imagem copiada com Ctrl+V ou use este botão. O navegador pode pedir permissão. Copiar apenas o endereço de uma imagem não equivale a copiar seus pixels.'],
   jpegcleanup:['Reduzir artefatos de JPEG',"Reduz ruído de cor e pequenas variações deixadas pela compressão JPEG, preservando bordas de maior contraste. A limpeza acontece antes do redimensionamento e da quantização e vale também para PNG e WebP com artefatos herdados. Não recupera detalhes perdidos nem corrige sozinha a escolha de paletas."],

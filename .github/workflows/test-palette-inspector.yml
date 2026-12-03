@@ -17,11 +17,6 @@ on:
       - 'preview-smoothing.js'
       - 'tests/test_dbs.py'
       - 'tests/test_protected_dither.py'
-      - 'auto_tune.py'
-      - 'auto-tune-ui.js'
-      - 'auto-tune.css'
-      - 'tests/test_auto_tune.py'
-      - 'tests/test_auto_tune.cjs'
       - 'tests/test_jpeg_cleanup.py'
       - 'tests/test_jpeg_cleanup.cjs'
       - 'tests/test_protected_dither.cjs'
@@ -42,7 +37,7 @@ on:
 jobs:
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -62,10 +57,6 @@ jobs:
       - run: python -m pip install numpy pillow
       - run: python -m unittest discover -s tests -p test_protected_dither.py
       - run: python -m unittest discover -s tests -p test_jpeg_cleanup.py
-      - run: python -m unittest discover -s tests -p test_auto_tune.py
-      - run: node tests/test_auto_tune.cjs
-        env:
-          PALETTE_ARTIFACTS: palette-artifacts
       - run: node tests/test_jpeg_cleanup.cjs
       - run: node tests/test_protected_dither.cjs
       - run: node tests/test_palette_inspector.cjs
