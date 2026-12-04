@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const html=fs.readFileSync(path.join(__dirname,'../mdread/index.html'),'utf8'),core=html.split('<script>')[1].split('const reference=')[0];
 const ctx=vm.createContext({document:{getElementById(){}},console,Uint8Array,Uint32Array,Int16Array,DataView,Buffer});
-vm.runInContext(core+';globalThis.api={Wad,inventory,quantGrid,orderedPlan,codebook,orient,unpack,preparedColors,imageAdjust};',ctx);
+vm.runInContext(core+html.slice(html.indexOf('function srcRGB('),html.indexOf('function mixStats('))+';globalThis.api={Wad,inventory,quantGrid,orderedPlan,codebook,orient,unpack,preparedColors,imageAdjust,rgbPage};',ctx);
 const api=ctx.api;
 function patch(){const a=Buffer.alloc(30);a.writeInt16LE(2);a.writeInt16LE(2,2);a.writeUInt32LE(16,8);a.writeUInt32LE(23,12);for(const p of [16,23]){a[p]=0;a[p+1]=2;a[p+3]=64;a[p+4]=128;a[p+6]=255}return a}
 function fixture(){
@@ -32,6 +32,8 @@ for(const dither of ['bayer2','bayer4']){
 const hashes={none:'8eb2a2f5d3858902729db1a1cf727bfb5c175a386398909ec07cb11246dd2679',fs:'90cb7452498723d1e385fae0e703948c4fe5444c877f62f1f79d401a78217dd8',dbs:'3c271248de8c9705b4d138425e90dee6d042b82e89992fb557d97a9136e83b20'};
 const compatibilityPalette=Array.from({length:16},(_,i)=>[i%8,(i*3)%8,(i*5)%8]),compatibilityTarget=(x,y)=>x===2&&y===3?null:[[x*29+y*3,y*23+x*2,(x+y)*13],[x*27,y*25,(x+y)*12],[x*31,y*21,(x+y)*14]];
 for(const [dither,hash] of Object.entries(hashes)){const out=api.quantGrid(8,8,compatibilityTarget,compatibilityPalette,{mix:75,max:5,dither,amount:65,order:'stripe',passes:2});assert.equal(require('node:crypto').createHash('sha256').update(Buffer.from(out.buffer)).digest('hex'),hash)}
+const stripeTexture={w:8,h:8,pix:Int16Array.from({length:64},(_,i)=>i%2?255:0)},stripeWad={rgb:Array.from({length:256},(_,i)=>[i,i,i]),cm:Uint8Array.from({length:8192},(_,i)=>i%256),texture:()=>stripeTexture};
+for(const dither of ['none','fs','bayer2','bayer4','dbs']){const out=api.rgbPage(stripeWad,'test',255,pal,8,8,{dither,amount:100,passes:2});for(const v of out){const [a,b]=api.unpack(v);assert.equal(pal[a][0],0);assert.equal(pal[b][0],7)}}
 if(process.env.HERETIC_TEST_WAD){const actual=new api.Wad(array(fs.readFileSync(process.env.HERETIC_TEST_WAD)));assert.equal(actual.sprites.length,791);assert.equal(api.inventory(actual).flats.length,42);assert.equal(actual.defs.size,58);assert.equal(actual.graphics.length,316);assert.equal(actual.assetWarnings.length,0);for(const n of [...actual.sprites,...actual.graphics]){const t=actual.graphic(n);assert.equal(t.pix.length,t.w*t.h)}console.log('Real Heretic1: 791 sprites / 42 flats / 58 textures / 316 graphics decoded')}
 console.log('Heretic namespaces, padded flats, graphics, brightness/contrast, pair-aware Bayer passed');
 module.exports={fixture};
@@ -50,5 +52,5 @@ const server=createServer((req,res)=>{res.setHeader('Content-Type','text/html');
  await page.selectOption('#mixcontrols [data-group=sprite] [data-param=dither]','bayer4');await settle();assert.match(await page.locator('#export').inputValue(),/"orderedPairs":2/);await page.locator('#mixcontrols [data-group=sprite] [data-param=amount]').fill('0');await settle();assert.ok((await page.locator('#cards canvas').last().evaluate(c=>c.toDataURL()))===before,'Zero Bayer strength must reproduce None');
  await page.click('[data-tab=graphics]');await page.fill('#search','TITLE');await settle();assert.match(await page.locator('#cards').innerText(),/TITLE · 320×200/);
  await page.click('[data-tab=flats]');await page.fill('#search','FLTLAVA1');await settle();assert.equal(await page.locator('#cards .card').count(),1);
- assert.deepEqual(errors,[]);const out=process.env.WAD_ARTIFACTS||'/tmp/wad-artifacts';fs.mkdirSync(out,{recursive:true});await page.screenshot({path:path.join(out,'heretic-assets.png')});console.log('Browser: complete sprite search, lazy batches, extra graphics, padded flats and adjustments passed');
+ await page.selectOption('#profile','rgb');await settle();assert.match(await page.locator('#export').inputValue(),/\"profile\":\"rgb\"/);await page.click('[data-tab=walls]');await page.fill('#search','WALL1');await settle();await page.selectOption('#mixcontrols [data-group=wall] [data-param=dither]','bayer4');await settle();assert.equal(await page.locator('#profile').inputValue(),'rgb');assert.deepEqual(errors,[]);const out=process.env.WAD_ARTIFACTS||'/tmp/wad-artifacts';fs.mkdirSync(out,{recursive:true});await page.screenshot({path:path.join(out,'heretic-assets.png')});console.log('Browser: complete sprite search, lazy batches, extra graphics, padded flats and adjustments passed');
 }finally{await browser.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1;server.close()});
