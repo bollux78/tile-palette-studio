@@ -2,6 +2,13 @@
 // English copy translated and reviewed for the Studio. No translation services are used.
 window.studioEnglish={
  "strings": {
+"Conversão de cores":"Colour conversion",
+"Original":"Original",
+"Força da mistura:":"Mixing strength:",
+"Distância máxima:":"Maximum distance:",
+"Centralizar na tela sem redimensionar":"Centre on canvas without resizing",
+"Força da mistura e força do dithering são independentes.":"Mixing strength and dithering strength are independent.",
+
 "Mistura de pares · MDread":"Pair mixing \u00b7 MDread","Distância entre cores (0–7)":"Colour distance (0\u20137)","Ordem dos pixels":"Pixel order","Listras verticais":"Vertical stripes","Preservar detalhes":"Preserve details","A intensidade controla a mistura dos pares.":"Strength controls pair mixing.","Ampliar tela · centralizar sem redimensionar":"Enlarge canvas \u00b7 centre without resizing","Centralizar em H40":"Centre on H40","Centralizar em H32":"Centre on H32",
 
 "Reduzir tamanho da ROM (sem perda)": "Reduce ROM size (lossless)",
