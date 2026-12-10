@@ -90,10 +90,13 @@ def resize_image(image, width, height, resample, keep_aspect=True,
     pixel_aspect=float(pixel_aspect)
     if not math.isfinite(pixel_aspect) or not .25<=pixel_aspect<=4:
         raise ValueError('Aspecto de pixel inválido.')
-    if fit not in ('contain','cover'):
+    if fit not in ('contain','cover','canvas'):
         raise ValueError('Ajuste ao quadro inválido.')
     image=image.convert('RGBA')
-    if keep_aspect and fit=='cover':
+    if fit=='canvas':
+        if image.width>width or image.height>height:raise ValueError('A tela deve ser maior que a imagem. Aumente largura/altura ou use Encaixar.')
+        fitted=image
+    elif keep_aspect and fit=='cover':
         # Crop the source rectangle before resizing. Extremely wide/tall inputs
         # must not allocate an enormous intermediate just to crop it away.
         ratio=width*pixel_aspect/height

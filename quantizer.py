@@ -23,6 +23,8 @@ class Settings:
     tile_size: int = 8
     iterations: int = 10
     dither: str = "diagonal2"  # Rilden patterns, Floyd–Steinberg or perceptual DBS
+    pair_distance: int = 7
+    pair_order: str = "stripe"
     dither_strength: float = 0.35
     transparent: bool = False
     alpha_threshold: int = 128
@@ -343,7 +345,7 @@ def quantize(image: Image.Image, config: Settings,
         raise ValueError('Iterações: 1 a 40')
     if not 0 <= config.dither_strength <= 1:
         raise ValueError('Dithering: intensidade de 0 a 1')
-    if config.dither not in ('off', 'diagonal4', 'horizontal4', 'vertical4', 'diagonal2', 'horizontal2', 'vertical2', 'floyd', 'dbs', 'blue-noise', 'ostromoukhov', 'zhou-fang', 'yliluoma'):
+    if config.dither not in ('mdread', 'off', 'diagonal4', 'horizontal4', 'vertical4', 'diagonal2', 'horizontal2', 'vertical2', 'floyd', 'dbs', 'blue-noise', 'ostromoukhov', 'zhou-fang', 'yliluoma'):
         raise ValueError('Padrão de dithering inválido')
 
     def update(percent: int, msg: str):
@@ -515,6 +517,10 @@ def quantize(image: Image.Image, config: Settings,
             chosen = np.argmin(distance, axis=1).astype(np.uint8)
             indices.reshape(-1)[ch] = chosen
             preview_arr.reshape(-1,4)[ch,:3] = colors[chosen].astype(np.uint8)
+    if config.dither=='mdread' and config.dither_strength>0:
+        from mdread_pairs import render as render_pairs
+        if config.pair_order not in ('stripe','detail') or not 0<=config.pair_distance<=7:raise ValueError('Mistura de pares inválida')
+        render_pairs(rgbfloat,dither_valid,pix_palette,palettes.astype(np.float32)*34,indices,preview_arr,config.dither_strength,config.pair_distance,config.pair_order)
     if config.dither == 'dbs':
         update(92, 'Busca perceptual DBS…')
         _dbs(rgbfloat, dither_valid, pix_palette, palettes, config.dither_strength, indices, preview_arr)
@@ -630,6 +636,7 @@ def export(result: Result, destination: str | Path, prefix: str = 'art') -> list
         'palette_zero_shared_rgb': settings.background,
         'alpha_reserved': settings.transparent, 'alpha_threshold': settings.alpha_threshold,
         'dither': settings.dither, 'dither_strength': settings.dither_strength,
+        'pair_distance': settings.pair_distance, 'pair_order': settings.pair_order,
         'no_dither_colors': settings.no_dither_colors,
         'iterations': settings.iterations, 'weighted_error_history': result.history,
         'rgb_mse': result.mean_squared_error,
