@@ -2,6 +2,8 @@
 // English copy translated and reviewed for the Studio. No translation services are used.
 window.studioEnglish={
  "strings": {
+"Mistura de pares · MDread":"Pair mixing \u00b7 MDread","Distância entre cores (0–7)":"Colour distance (0\u20137)","Ordem dos pixels":"Pixel order","Listras verticais":"Vertical stripes","Preservar detalhes":"Preserve details","A intensidade controla a mistura dos pares.":"Strength controls pair mixing.","Ampliar tela · centralizar sem redimensionar":"Enlarge canvas \u00b7 centre without resizing","Centralizar em H40":"Centre on H40","Centralizar em H32":"Centre on H32",
+
 "Reduzir tamanho da ROM (sem perda)": "Reduce ROM size (lossless)",
 "Compressão da ROM": "ROM compression",
 "Compara dados compactos e comprimidos e usa a menor ROM. A descompressão fica na abertura quando necessária; a rolagem preserva seu caminho de execução. Pode levar mais tempo para gerar. O tamanho da VRAM e os pixels da imagem não mudam.": "Compares compact raw and compressed data and uses the smallest ROM. Decompression runs during startup when needed; scrolling retains its execution path. Generation may take longer. VRAM use and image pixels stay the same.",
