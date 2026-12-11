@@ -216,6 +216,10 @@ def _floyd_steinberg(rgb: np.ndarray, valid: np.ndarray, pix_palette: np.ndarray
     Error only crosses into an opaque pixel using the same palette. Keeps
     tile/transparent boundaries from contaminating unrelated colors.
     """
+    from js_pixels import render as render_js
+    if render_js('floyd',rgb,valid,pix_palette,palettes.astype(np.float32)*85,
+                 indices,preview_arr,palettes.shape[1],int(transparent),strength):
+        return
     h, w = valid.shape
     pal = (palettes.astype(np.float32) * 85.0).tolist()
     start = 1 if transparent else 0
