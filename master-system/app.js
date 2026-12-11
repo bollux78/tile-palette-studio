@@ -165,7 +165,7 @@ loadExample();
 if(typeof loadPyodide!=='function')throw Error('Biblioteca Pyodide indisponível. Verifique sua conexão.');
 py=await loadPyodide({indexURL:'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/'});
 $('engine').textContent='Carregando NumPy e Pillow…';await py.loadPackage(['numpy','pillow']);
-for(const name of ['js_pixels.py','advanced_dither.py','dither_tables.py','mdread_pairs.py','sms_compression.py','sms_lz_decoder.b64','sms_scroll_compressed_loader.b64','image_prepare.py','sms_quantizer.py','tile_optimizer.py','sms_rom.py','sms_scroll_rom.py','sms_scroll_loader.b64']){const r=await fetch('../'+name+'?v=js-pixels-20261211',{cache:'no-store'});if(!r.ok)throw Error('Falha ao carregar '+name);py.FS.writeFile('/home/pyodide/'+name,await r.text())}
+for(const name of ['js_pixels.py','advanced_dither.py','dither_tables.py','mdread_pairs.py','sms_compression.py','sms_lz_decoder.b64','sms_scroll_compressed_loader.b64','image_prepare.py','sms_quantizer.py','tile_optimizer.py','sms_rom.py','sms_scroll_rom.py','sms_scroll_loader.b64']){const r=await fetch('../'+name+'?v=js-all-20261211',{cache:'no-store'});if(!r.ok)throw Error('Falha ao carregar '+name);py.FS.writeFile('/home/pyodide/'+name,await r.text())}
 await py.runPythonAsync('import sms_quantizer, tile_optimizer, sms_rom, sms_scroll_rom');
 $('engine').textContent='Python pronto · Master System · processamento local';status('Motor Master System pronto.','ok');enable()
 }catch(e){$('engine').textContent='Falha ao iniciar';status('Erro na inicialização: '+e.message,'error')}})();
