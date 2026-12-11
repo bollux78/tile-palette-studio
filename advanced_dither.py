@@ -64,6 +64,11 @@ def _plans(source,colors,first,exhaustive):
 
 
 def _ordered(rgb,valid,pix_palette,palettes,strength,indices,preview,first,exhaustive):
+    from js_pixels import available,render as render_js
+    if available():
+        render_js('advancedOrdered',rgb,valid,pix_palette,palettes,indices,preview,
+                  len(palettes),palettes.shape[1],first,strength,exhaustive)
+        return
     h,w=valid.shape;src=rgb.reshape(-1,3).astype(np.uint32)
     codes=(src[:,0]<<16)|(src[:,1]<<8)|src[:,2]
     for p,colors in enumerate(palettes):
@@ -221,7 +226,6 @@ def _diffuse(rgb,valid,pix_palette,palettes,strength,indices,preview,first,zhou,
     # Anti-windup: do not integrate the unrepresentable component of a target.
     rgb=_attainable_source(rgb,valid,pix_palette,palettes,first)
     bounds=[(c[first:].min(axis=0).tolist(),c[first:].max(axis=0).tolist()) for c in palettes]
-    tables=[_lookup(c,first) for c in palettes]
     colors=[c.astype(np.float32).tolist() for c in palettes]
     coeffs=ZHOU_FANG_COEFFICIENTS if zhou else OSTROMOUKHOV_COEFFICIENTS
     weights=[tuple(float(v)/sum(row[:3]) for v in row[:3]) for row in coeffs]
@@ -233,6 +237,16 @@ def _diffuse(rgb,valid,pix_palette,palettes,strength,indices,preview,first,zhou,
         mask=pix_palette==p;tone[mask]=np.rint((luminance[mask]-low)*255/span).clip(0,255).astype(np.uint8)
         spans.append((c[first:].max(axis=0).astype(float)-c[first:].min(axis=0)).tolist())
     random=(np.random.default_rng(seed).integers(0,128,(h,w),dtype=np.uint8) if zhou else None)
+    import js_pixels
+    if js_pixels.available():
+        js_pixels.call('diffuse',(np.ascontiguousarray(rgb,dtype=np.float32),
+            np.ascontiguousarray(valid,dtype=np.uint8),np.ascontiguousarray(pix_palette,dtype=np.int32),
+            np.ascontiguousarray(palettes,dtype=np.float32),indices,preview,
+            tone,np.ascontiguousarray(random if zhou else np.zeros((h,w),np.uint8)),
+            np.ascontiguousarray(weights,dtype=np.float64),np.array(ZHOU_FANG_MODULATION,dtype=np.float64)),
+            h,w,len(palettes),palettes.shape[1],first,strength,zhou)
+        return
+    tables=[_lookup(c,first) for c in palettes]
     curr=np.zeros((w+2,3),np.float32);nxt=np.zeros_like(curr)
     for y in range(h):
         direction=1 if y%2==0 else -1
