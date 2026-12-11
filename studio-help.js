@@ -42,7 +42,7 @@
   pairstrength:['Força da mistura','Controla a mistura entre duas cores. Independente da intensidade do dithering.'],
   canvasH40:['Centralizar em H40','Cria uma tela de 320 × 224 sem aumentar a imagem. Quantize novamente.'],
   canvasH32:['Centralizar em H32','Cria uma tela de 256 × 224 sem aumentar a imagem. Quantize novamente.'],
-  pairdistance:['Distância entre cores','Limita a diferença entre as duas cores do par, em passos do Mega Drive.'],
+  pairdistance:['Distância entre cores','Limita a diferença entre as duas cores do par, em passos do '+(sms?'Master System (0–3).':'Mega Drive (0–7).')],
   pairorder:['Ordem dos pixels','Listras fixa escuro/claro. Preservar detalhes procura a ordem mais próxima dos dois pixels originais.'],
   rommode:['Modo da ROM de teste','Automático escolhe ROM estática para as resoluções de tela suportadas e rolagem para as demais. Estática mostra uma tela; Rolagem usa o direcional para explorar uma imagem maior. A imagem e seus tiles precisam respeitar os limites do modo.'],
   romscreen:['Tela da ROM com rolagem','Escolhe a janela visível no Mega Drive: H40 de 320 × 224 ou H32 de 256 × 224. A imagem maior deve cobrir essa janela. Não muda sozinho o tamanho dos gráficos.'],
