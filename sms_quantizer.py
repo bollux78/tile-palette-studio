@@ -23,6 +23,10 @@ class Settings:
     tile_size: int = 8
     iterations: int = 10
     dither: str = "diagonal2"  # Rilden patterns, Floyd or perceptual DBS
+    conversion: str = "original"
+    pair_strength: float = 1.0
+    pair_distance: int = 3
+    pair_order: str = "stripe"
     dither_strength: float = 0.35
     transparent: bool = False
     alpha_threshold: int = 128
@@ -59,6 +63,8 @@ _BAYER4 = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]
 _BAYER8 = np.kron(_BAYER4, np.ones((2, 2), np.float32)) * 4 + np.tile(_BAYER2, (4, 4))
 # Exact 2x2 ordering matrices from rilden/tiledpalettequant worker.js (MIT).
 _RILDEN_PATTERNS = {
+    'bayer2': _BAYER2.astype(np.uint8),
+    'bayer4': _BAYER4.astype(np.uint8),
     'diagonal4': np.array([[0, 2], [3, 1]], dtype=np.uint8),
     'horizontal4': np.array([[0, 3], [1, 2]], dtype=np.uint8),
     'vertical4': np.array([[0, 1], [3, 2]], dtype=np.uint8),
@@ -330,9 +336,10 @@ def quantize(image: Image.Image, config: Settings,
         raise ValueError('Os tiles do Master System têm 8x8 pixels')
     if not 1 <= config.iterations <= 40:
         raise ValueError('Iterações: 1 a 40')
+    if config.conversion not in ('original','pairs') or not 0<=config.pair_strength<=1 or not 0<=config.pair_distance<=3 or config.pair_order not in ('stripe','detail'):raise ValueError('Conversão de cores inválida')
     if not 0 <= config.dither_strength <= 1:
         raise ValueError('Dithering: intensidade de 0 a 1')
-    if config.dither not in ('off', 'diagonal4', 'horizontal4', 'vertical4', 'diagonal2', 'horizontal2', 'vertical2', 'floyd', 'dbs', 'blue-noise', 'ostromoukhov', 'zhou-fang', 'yliluoma'):
+    if config.dither not in ('bayer2','bayer4','off', 'diagonal4', 'horizontal4', 'vertical4', 'diagonal2', 'horizontal2', 'vertical2', 'floyd', 'dbs', 'blue-noise', 'ostromoukhov', 'zhou-fang', 'yliluoma'):
         raise ValueError('Padrão de dithering inválido')
 
     def update(percent: int, msg: str):
@@ -458,7 +465,7 @@ def quantize(image: Image.Image, config: Settings,
         preview_arr[~valid, 3] = 0
     if config.dither in ADVANCED_MODES and config.dither_strength > 0:
         render_advanced(config.dither,rgbfloat,dither_valid,pix_palette,palettes.astype(np.uint8)*85,config.dither_strength,indices,preview_arr,first_index=int(config.transparent),seed=config.seed)
-    elif config.dither == 'floyd':
+    elif config.dither == 'floyd' and config.conversion!='pairs':
         _floyd_steinberg(rgbfloat, dither_valid, pix_palette, palettes,
                          config.transparent, config.dither_strength,
                          indices, preview_arr)
@@ -482,7 +489,7 @@ def quantize(image: Image.Image, config: Settings,
                 else:
                     # Rilden's iterative candidate generation in linear (squared RGB)
                     # space; sorted by brightness and selected via pattern[x][y].
-                    n = 2 if config.dither.endswith('2') else 4
+                    n = int(pattern.max())+1
                     linear = original*original
                     error = np.zeros_like(linear)
                     choices = []
@@ -502,7 +509,7 @@ def quantize(image: Image.Image, config: Settings,
                     ordered = np.take_along_axis(np.stack(choices,axis=1),order,axis=1)
                     x = ch % pw
                     y = ch // pw
-                    rank = pattern[x%2,y%2]
+                    rank = pattern[x%pattern.shape[0],y%pattern.shape[1]]
                     chosen = ordered[np.arange(len(ch)),rank]
                 ind_flat[ch] = chosen
                 dst_flat[ch,:3] = colors[chosen]
@@ -516,7 +523,12 @@ def quantize(image: Image.Image, config: Settings,
             chosen = np.argmin(distance, axis=1).astype(np.uint8)
             indices.reshape(-1)[ch] = chosen
             preview_arr.reshape(-1,4)[ch,:3] = colors[chosen].astype(np.uint8)
-    if config.dither == 'dbs':
+    if config.conversion=='pairs':
+        from mdread_pairs import render as render_pairs
+        render_pairs(rgbfloat,dither_valid,pix_palette,palettes.astype(np.float32)*85,indices,preview_arr,
+            config.pair_strength,config.pair_distance,config.pair_order,config.dither,config.dither_strength,
+            step=85,first_index=int(config.transparent),dbs_callback=lambda *args:_dbs(*args,first_index=1))
+    if config.dither == 'dbs' and config.conversion!='pairs':
         update(92, 'Busca perceptual DBS…')
         _dbs(rgbfloat,dither_valid,pix_palette,palettes,config.dither_strength,indices,preview_arr,first_index=int(config.transparent))
     # Outside the source rectangle, map to color zero for clean tile padding.
@@ -585,7 +597,7 @@ def export(result,destination,prefix='art'):
             draw.rectangle((c*24,p*24,c*24+23,p*24+23),fill=tuple(map(int,result.palettes_rgb[p,c])))
     p=output/(prefix+'_palettes.png');palette.save(p);files.append(p)
     tx,ty=result.tile_palettes.shape[1],result.tile_palettes.shape[0]
-    manifest={'dither':result.settings.dither,'dither_strength':result.settings.dither_strength,'no_dither_colors':result.settings.no_dither_colors,'format':'Sega Master System Mode 4','source_size':result.source_size,
+    manifest={'conversion':result.settings.conversion,'pair_strength':result.settings.pair_strength,'pair_distance':result.settings.pair_distance,'pair_order':result.settings.pair_order,'dither':result.settings.dither,'dither_strength':result.settings.dither_strength,'no_dither_colors':result.settings.no_dither_colors,'format':'Sega Master System Mode 4','source_size':result.source_size,
               'padded_size':result.padded_size,'tiles_x':tx,'tiles_y':ty,
               'unique_tiles':opt['unique_count'],'base_tile':result.settings.base_tile,
               'lossy_merges':opt['lossy_merges'],'palette_count':result.settings.palettes,
