@@ -3,7 +3,7 @@ import numpy as np
 _WEIGHT=np.array([2.,4.,1.])
 _MASKS={'bayer2':[[0,2],[3,1]],'bayer4':[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]],'diagonal2':[[0,1],[1,0]],'diagonal4':[[0,2],[3,1]],'vertical2':[[0,0],[1,1]],'vertical4':[[0,1],[3,2]]}
 
-def render(rgb,valid,pids,palettes,indices,preview,strength,distance,order,dither='off',dither_strength=0):
+def render(rgb,valid,pids,palettes,indices,preview,strength,distance,order,dither='off',dither_strength=0,step=34,first_index=1,dbs_callback=None):
     h,w=valid.shape;cols=w//2
     if not cols:return
     # Other advanced modes retain their existing pixel renderer as a first stage.
@@ -12,9 +12,9 @@ def render(rgb,valid,pids,palettes,indices,preview,strength,distance,order,dithe
         source=preview[...,:3].astype(np.float32)
     for p,colors in enumerate(palettes):
         colors=colors.astype(np.float32);pairs=[]
-        for a in range(1,len(colors)):
+        for a in range(first_index,len(colors)):
             for b in range(a,len(colors)):
-                if a==b or strength>0 and np.max(abs(colors[a]-colors[b]))<=distance*34:pairs.append((a,b))
+                if a==b or strength>0 and np.max(abs(colors[a]-colors[b]))<=distance*step:pairs.append((a,b))
         pairs=np.array(pairs);left=colors[pairs[:,0]];right=colors[pairs[:,1]];means=(left+right)/2
         penalty=np.sum((left-right)**2*_WEIGHT,axis=1)*(1-strength)*.25
         eligible=valid[:,:cols*2:2]&valid[:,1:cols*2:2]&(pids[:,:cols*2:2]==p)&(pids[:,1:cols*2:2]==p)
@@ -27,7 +27,7 @@ def render(rgb,valid,pids,palettes,indices,preview,strength,distance,order,dithe
             for x in (range(cols) if direction==1 else range(cols-1,-1,-1)):
                 if not eligible[y,x]:continue
                 value=target[y,x].copy()
-                if dither=='floyd':value=np.clip(value+curr[x+1],0,238)
+                if dither=='floyd':value=np.clip(value+curr[x+1],0,step*(3 if step==85 else 7))
                 key=tuple(value);plan=cache.get(key)
                 if plan is None:
                     scores=np.sum((means-value)**2*_WEIGHT,axis=1)+penalty;base=int(np.argmin(scores));alt=base;ratio=0.;best=float(scores[base])
@@ -55,8 +55,10 @@ def render(rgb,valid,pids,palettes,indices,preview,strength,distance,order,dithe
                             if 0<=xx<cols and eligible[y+1,xx]:nxt[xx+1]+=error*weight
             curr,nxt=nxt,curr;nxt.fill(0)
         if dither=='dbs' and dither_strength and eligible.any():
-            from quantizer import _dbs
-            virtual=np.concatenate((np.zeros((1,3)),means))[None,:,:]/34
+            if dbs_callback is None:
+                from quantizer import _dbs
+            else:_dbs=dbs_callback
+            virtual=np.concatenate((np.zeros((1,3)),means))[None,:,:]/step
             virtual_indices=chosen+1;virtual_preview=np.zeros((h,cols,4),np.uint8);virtual_preview[...,:3]=means[chosen]
             _dbs(target,eligible,np.zeros((h,cols),int),virtual,dither_strength,virtual_indices,virtual_preview)
             chosen=virtual_indices-1
