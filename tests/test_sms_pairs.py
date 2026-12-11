@@ -25,3 +25,12 @@ class SMSPairs(unittest.TestCase):
   rom,_=build_test_rom(r,compression='auto');offset={8192:0x1ff0,16384:0x3ff0}.get(len(rom),0x7ff0);self.assertEqual(rom[offset:offset+8],b'TMR SEGA')
   with tempfile.TemporaryDirectory() as folder:
    files=export(r,folder,'test');manifest=next(p for p in files if p.suffix=='.json');self.assertEqual(json.loads(manifest.read_text())['conversion'],'pairs')
+
+ def test_centered_sprite_uses_sms_static_screen(self):
+  from image_prepare import resize_image
+  from sms_rom import build_test_rom
+  sprite=Image.new('RGBA',(31,47),(170,85,0,255))
+  canvas=resize_image(sprite,256,192,Image.Resampling.NEAREST,fit='canvas',preserve_alpha=True)
+  self.assertEqual(canvas.getbbox(),(112,72,143,119))
+  r=quantize(canvas,Settings(conversion='pairs',dither='floyd',transparent=True,iterations=1,rom_border='#000000'))
+  self.assertEqual(r.preview.getbbox(),canvas.getbbox());rom,_=build_test_rom(r);self.assertEqual(rom[0x7ff0:0x7ff8],b'TMR SEGA')
