@@ -29,7 +29,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install numpy pillow==10.2.0 z80 pyz80 unicorn
+      - run: python -m pip install numpy pillow==10.2.0 z80 pyz80 unicorn pytest
       - run: pyz80 --obj=/tmp/sms-scroll.bin sms_scroll_loader.asm
       - run: python -c "import base64,pathlib; assert pathlib.Path('/tmp/sms-scroll.bin').read_bytes() == base64.b64decode(pathlib.Path('sms_scroll_loader.b64').read_text())"
       - run: pyz80 --obj=/tmp/sms-compressed.bin sms_scroll_compressed_loader.asm
