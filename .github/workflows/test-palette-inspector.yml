@@ -36,6 +36,8 @@ on:
       - 'sms_lz_decoder.b64'
       - 'sms_scroll_compressed_loader.b64'
       - 'tests/test_rom_compression.cjs'
+      - 'console-switcher.js'
+      - 'tests/test_console_switcher.cjs'
       - 'app.js'
       - 'index.html'
       - 'master-system/**'
@@ -57,6 +59,7 @@ jobs:
       - run: npm install --no-save playwright@1.62.1
       - run: npx playwright install --with-deps chromium
       - run: node --check studio-language.js && node --check studio-translations.js
+      - run: node tests/test_console_switcher.cjs
       - run: node tests/test_linked_dimensions.cjs
       - run: node tests/test_studio_language.cjs
         env:
