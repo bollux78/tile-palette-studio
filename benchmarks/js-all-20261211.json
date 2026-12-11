@@ -1,0 +1,258 @@
+{
+  "date": "2026-12-11",
+  "requested_iterations": 40,
+  "results": [
+    {
+      "conversion": "original",
+      "mode": "diagonal2",
+      "python_ms": 542.8,
+      "javascript_ms": 235.7,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "md"
+    },
+    {
+      "conversion": "original",
+      "mode": "bayer4",
+      "python_ms": 1173.3,
+      "javascript_ms": 341.1,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "md"
+    },
+    {
+      "conversion": "original",
+      "mode": "dbs",
+      "python_ms": 760.3,
+      "javascript_ms": 313.5,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "md"
+    },
+    {
+      "conversion": "original",
+      "mode": "blue-noise",
+      "python_ms": 487.7,
+      "javascript_ms": 298.5,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "md"
+    },
+    {
+      "conversion": "original",
+      "mode": "yliluoma",
+      "python_ms": 1295.1,
+      "javascript_ms": 474.9,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "md"
+    },
+    {
+      "conversion": "original",
+      "mode": "ostromoukhov",
+      "python_ms": 1227,
+      "javascript_ms": 438.2,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "md"
+    },
+    {
+      "conversion": "original",
+      "mode": "zhou-fang",
+      "python_ms": 1270.3,
+      "javascript_ms": 443.2,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "md"
+    },
+    {
+      "conversion": "pairs",
+      "mode": "diagonal2",
+      "python_ms": 33200.3,
+      "javascript_ms": 299.7,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "md"
+    },
+    {
+      "conversion": "pairs",
+      "mode": "bayer4",
+      "python_ms": 34092.6,
+      "javascript_ms": 510.1,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "md"
+    },
+    {
+      "conversion": "pairs",
+      "mode": "dbs",
+      "python_ms": 1958.4,
+      "javascript_ms": 376.3,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "md"
+    },
+    {
+      "conversion": "pairs",
+      "mode": "blue-noise",
+      "python_ms": 747.6,
+      "javascript_ms": 283.2,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "md"
+    },
+    {
+      "conversion": "pairs",
+      "mode": "yliluoma",
+      "python_ms": 1496.6,
+      "javascript_ms": 505.9,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "md"
+    },
+    {
+      "conversion": "pairs",
+      "mode": "ostromoukhov",
+      "python_ms": 1500.1,
+      "javascript_ms": 450.2,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "md"
+    },
+    {
+      "conversion": "pairs",
+      "mode": "zhou-fang",
+      "python_ms": 1527.2,
+      "javascript_ms": 455.9,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "md"
+    },
+    {
+      "conversion": "original",
+      "mode": "diagonal2",
+      "python_ms": 110.2,
+      "javascript_ms": 31.8,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "sms"
+    },
+    {
+      "conversion": "original",
+      "mode": "bayer4",
+      "python_ms": 568.6,
+      "javascript_ms": 118.1,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "sms"
+    },
+    {
+      "conversion": "original",
+      "mode": "dbs",
+      "python_ms": 156.9,
+      "javascript_ms": 97.5,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "sms"
+    },
+    {
+      "conversion": "original",
+      "mode": "blue-noise",
+      "python_ms": 63.6,
+      "javascript_ms": 42.4,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "sms"
+    },
+    {
+      "conversion": "original",
+      "mode": "yliluoma",
+      "python_ms": 311.9,
+      "javascript_ms": 113.5,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "sms"
+    },
+    {
+      "conversion": "original",
+      "mode": "ostromoukhov",
+      "python_ms": 275.1,
+      "javascript_ms": 85.4,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "sms"
+    },
+    {
+      "conversion": "original",
+      "mode": "zhou-fang",
+      "python_ms": 284.9,
+      "javascript_ms": 84.2,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "sms"
+    },
+    {
+      "conversion": "pairs",
+      "mode": "diagonal2",
+      "python_ms": 9358.8,
+      "javascript_ms": 50.8,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "sms"
+    },
+    {
+      "conversion": "pairs",
+      "mode": "bayer4",
+      "python_ms": 9963.1,
+      "javascript_ms": 140.5,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "sms"
+    },
+    {
+      "conversion": "pairs",
+      "mode": "dbs",
+      "python_ms": 494,
+      "javascript_ms": 112.6,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "sms"
+    },
+    {
+      "conversion": "pairs",
+      "mode": "blue-noise",
+      "python_ms": 142.7,
+      "javascript_ms": 59.2,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "sms"
+    },
+    {
+      "conversion": "pairs",
+      "mode": "yliluoma",
+      "python_ms": 382.6,
+      "javascript_ms": 107.6,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "sms"
+    },
+    {
+      "conversion": "pairs",
+      "mode": "ostromoukhov",
+      "python_ms": 350.7,
+      "javascript_ms": 86.9,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "sms"
+    },
+    {
+      "conversion": "pairs",
+      "mode": "zhou-fang",
+      "python_ms": 356.1,
+      "javascript_ms": 87.8,
+      "different_indices": 0,
+      "different_palette_channels": 0,
+      "console": "sms"
+    }
+  ]
+}
