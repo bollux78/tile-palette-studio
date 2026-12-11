@@ -226,6 +226,10 @@ def _floyd_steinberg(rgb: np.ndarray, valid: np.ndarray, pix_palette: np.ndarray
     Error only crosses into an opaque pixel using the same palette. Keeps
     tile/transparent boundaries from contaminating unrelated colors.
     """
+    from js_pixels import render as render_js
+    if render_js('floyd',rgb,valid,pix_palette,palettes.astype(np.float32)*34,
+                 indices,preview_arr,palettes.shape[1],1,strength):
+        return
     h, w = valid.shape
     pal = (palettes.astype(np.float32) * 34.0).tolist()
     start = 1  # color index 0 is never opaque on the Mega Drive
