@@ -2,6 +2,7 @@
 (()=>{
  const sms=location.pathname.includes('/master-system/');
  const tips={
+  console:['Console','Escolhe Mega Drive ou Master System na mesma interface. A imagem acompanha a troca; cada console mantém seus ajustes e resultado. Os limites de cores, paletas, tiles e ROM seguem o hardware.'],
   file:['Abrir imagem','Selecione PNG, JPEG, BMP, GIF, WebP ou AVIF compatível com seu navegador. Também é possível arrastar um arquivo para esta área. O processamento é local; a imagem não é enviada ao site.'],
   paste:['Colar imagem','Cole uma imagem copiada com Ctrl+V ou use este botão. O navegador pode pedir permissão. Copiar apenas o endereço de uma imagem não equivale a copiar seus pixels.'],
   jpegcleanup:['Reduzir artefatos de JPEG',"Reduz ruído de cor e pequenas variações deixadas pela compressão JPEG, preservando bordas de maior contraste. A limpeza acontece antes do redimensionamento e da quantização e vale também para PNG e WebP com artefatos herdados. Não recupera detalhes perdidos nem corrige sozinha a escolha de paletas."],
