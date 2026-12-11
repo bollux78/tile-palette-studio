@@ -5,6 +5,7 @@ on:
       - 'mdread/**'
       - 'tests/test_mdread_wad.cjs'
       - 'tests/test_mdread_heretic.cjs'
+      - 'tests/test_mdread_presets*.cjs'
       - '.github/workflows/test-mdread-wad.yml'
   workflow_dispatch:
 jobs:
@@ -18,6 +19,10 @@ jobs:
           node-version: '22'
       - run: npm install --no-save playwright@1.62.1
       - run: npx playwright install --with-deps chromium
+      - run: node tests/test_mdread_presets.cjs
+      - run: node tests/test_mdread_presets_browser.cjs
+        env:
+          WAD_ARTIFACTS: wad-artifacts
       - run: node tests/test_mdread_wad.cjs
         env:
           WAD_ARTIFACTS: wad-artifacts

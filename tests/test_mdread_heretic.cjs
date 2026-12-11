@@ -39,7 +39,7 @@ console.log('Heretic namespaces, padded flats, graphics, brightness/contrast, pa
 module.exports={fixture};
 if(process.env.CORE_ONLY==='1')return;
 const {chromium}=require('playwright'),{createServer}=require('node:http');
-const server=createServer((req,res)=>{res.setHeader('Content-Type','text/html');res.end(html)});
+const server=createServer((req,res)=>{if(new URL(req.url,'http://local').pathname.endsWith('/presets.js')){res.setHeader('Content-Type','text/javascript');res.end(fs.readFileSync(path.join(__dirname,'../mdread/presets.js')))}else{res.setHeader('Content-Type','text/html');res.end(html)}});
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,args:['--no-sandbox']});try{
  const page=await browser.newPage({viewport:{width:1600,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:'+server.address().port);
  const file=process.env.HERETIC_TEST_WAD;await page.locator('#wad').setInputFiles(file||{name:'heretic-fixture.wad',mimeType:'application/octet-stream',buffer:fixture()});await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('sprites'));

@@ -28,7 +28,7 @@ for(const sky of [true,false]){const b=fixture(sky),w=new context.api.Wad(b.buff
 console.log('WAD parser/inventory: TEXTURE2, complete flat namespace, no E1M1, sky/no sky passed');
 if(process.env.CORE_ONLY)process.exit(0);
 const {chromium}=require('playwright');const {createServer}=require('node:http');
-const server=createServer((req,res)=>{res.setHeader('Content-Type','text/html');res.end(html)});
+const server=createServer((req,res)=>{if(new URL(req.url,'http://local').pathname.endsWith('/presets.js')){res.setHeader('Content-Type','text/javascript');res.end(fs.readFileSync(path.join(__dirname,'../mdread/presets.js')))}else{res.setHeader('Content-Type','text/html');res.end(html)}});
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,args:['--no-sandbox']});try{const page=await browser.newPage({viewport:{width:1440,height:1000}});const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:'+server.address().port);await page.selectOption('#lights','representative');
  const upload=async sky=>{await page.locator('#wad').setInputFiles({name:'doom-registered-fixture.wad',mimeType:'application/octet-stream',buffer:fixture(sky)});await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('2 paredes'));};
  await upload(true);await page.waitForFunction(()=>document.querySelectorAll('#cards .card').length===2);assert.match(await page.locator('[data-tab=walls]').innerText(),/\(2\)/);assert.match(await page.locator('#cards').innerText(),/EP2WALL/);
