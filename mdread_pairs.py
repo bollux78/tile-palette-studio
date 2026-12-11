@@ -4,7 +4,8 @@ _WEIGHT=np.array([2.,4.,1.])
 _MASKS={'bayer2':[[0,2],[3,1]],'bayer4':[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]],'diagonal2':[[0,1],[1,0]],'diagonal4':[[0,2],[3,1]],'vertical2':[[0,0],[1,1]],'vertical4':[[0,1],[3,2]]}
 
 def render(rgb,valid,pids,palettes,indices,preview,strength,distance,order,dither='off',dither_strength=0,step=34,first_index=1,dbs_callback=None):
-    if dither in ('off','floyd'):
+    from js_pixels import available as js_available
+    if js_available():
         from js_pixels import render as render_js
         if render_js('pairs',rgb,valid,pids,palettes,indices,preview,
                      len(palettes),palettes.shape[1],strength,distance,order,dither,dither_strength,step,first_index):
