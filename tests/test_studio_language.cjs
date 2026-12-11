@@ -5,12 +5,12 @@ const server=createServer((req,res)=>{try{let p=new URL(req.url,'http://localhos
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
 try{for(const studio of ['','master-system/']){
  const context=await browser.newContext({hasTouch:true,viewport:{width:1920,height:1080}}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/pyodide.js',r=>r.fulfill({contentType:'text/javascript',body:'window.loadPyodide=async()=>({FS:{writeFile(){}},loadPackage:async()=>{},runPythonAsync:async()=>{},globals:{set(){},get(){}}});'}));
+
  await page.route('**/cholirede.png*',r=>r.fulfill({status:404,body:''}));
  await page.goto('http://127.0.0.1:'+server.address().port+'/'+studio);await page.waitForFunction(()=>window.studioLanguage);
  const pt=await page.locator('main').innerText();await page.locator('[data-language=en]').click();await page.waitForFunction(()=>document.documentElement.lang==='en');
  assert.equal(await page.locator('#quant').innerText(),'Quantize image');assert.equal(await page.locator('.manual-link').innerText(),'Help');
- assert.match(await page.locator('#engine').innerText(),/Python ready/);
+ assert.match(await page.locator('#engine').innerText(),/JavaScript ready/);
  await page.locator('[data-help-for=quant]').hover();assert.match(await page.locator('[role=tooltip]').innerText(),/Prepares the image/);await page.keyboard.press('Escape');
  const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=32;c.height=16;c.getContext('2d').fillRect(0,0,32,16);return c.toDataURL().split(',')[1]});
  await page.locator('#file').setInputFiles({name:'Imagem-original.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});await page.waitForFunction(()=>document.querySelector('#fileinfo').textContent.includes('Imagem-original.png'));

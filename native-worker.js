@@ -1,0 +1,3 @@
+'use strict';
+importScripts('pixel-renderer.js?v=native-20261211','studio-kernels.js?v=native-20261211','native-random.js?v=native-20261211','native-dither-tables.js?v=native-20261211','native-gamut.js?v=native-20261211','native-tiles.js?v=native-20261211','native-core.js?v=native-20261211');
+self.onmessage=({data})=>{try{const result=StudioCore.quantize(data.image,data.config,data.platform);delete result.prepared;const buffers=[result.indices,result.tilePalettes,result.palettes,result.preview,result.optimized.tiles,result.optimized.mapping,result.optimized.flips].map(a=>a.buffer);self.postMessage({id:data.id,result},[...new Set(buffers)]);}catch(error){self.postMessage({id:data.id,error:error.message});}};

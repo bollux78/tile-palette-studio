@@ -7,8 +7,8 @@ for(const id of ['conversion','dither','pairorder','fitmode','resize','smoothmod
 
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});try{for(const entry of ['/','/master-system/']){
  const native=entry==='/'?'md':'sms',other=native==='md'?'sms':'md',page=await browser.newPage({viewport:{width:1500,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/pyodide.js',r=>r.fulfill({contentType:'text/javascript',body:`window.loadPyodide=async()=>({FS:{writeFile(){}},loadPackage:async()=>{},runPythonAsync:async()=>{},globals:{set(){},get(){}}});`}));await page.route('**/cholirede.png*',r=>r.fulfill({status:404,body:''}));
- await page.goto('http://127.0.0.1:'+server.address().port+entry);const url=page.url();await page.waitForFunction(()=>document.querySelector('#engine').textContent.includes('Python pronto'));
+ await page.route('**/cholirede.png*',r=>r.fulfill({status:404,body:''}));
+ await page.goto('http://127.0.0.1:'+server.address().port+entry);const url=page.url();await page.waitForFunction(()=>document.querySelector('#engine').textContent.includes('JavaScript pronto'));
  const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=32;c.height=48;c.getContext('2d').fillRect(0,0,32,48);return c.toDataURL().split(',')[1]});const upload=name=>({name,mimeType:'image/png',buffer:Buffer.from(png,'base64')});
  await page.locator('#file').setInputFiles(upload('shared.png'));await page.waitForFunction(()=>document.querySelector('#fileinfo').textContent.includes('shared.png'));
  await page.selectOption('#console',other);assert.equal(page.url(),url);const frame=page.frameLocator('.studio-console-frame');await frame.locator('#fileinfo').filter({hasText:'shared.png'}).waitFor();await frame.locator('#centerCanvas').check();await frame.locator('#preset').selectOption(other==='sms'?'256x192':'320x224');

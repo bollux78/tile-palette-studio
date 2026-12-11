@@ -20,13 +20,13 @@ Converta imagens para as limitações gráficas do **Sega Mega Drive / Genesis**
 - **Dithering manual:** Diagonal 2/4 e Vertical 2/4, Floyd–Steinberg, DBS, Blue noise, Ostromoukhov, Zhou–Fang, Yliluoma e opção desligado. As quatro opções adicionais respeitam as paletas por tile; veja [algoritmos e adaptações](docs/DITHER-ALGORITHMS.md). Diagonal 2 continua sendo o padrão.
 - **Otimização de tiles:** reutilização de padrões idênticos e espelhamentos horizontais/verticais sem perda, seguida opcionalmente de redução por similaridade visual.
 - **Exportação SGDK:** tiles 4bpp, tilemap com atributos e flips, paletas CRAM e arquivos auxiliares.
-- **Formatos de entrada:** PNG, BMP, GIF (primeiro quadro), WebP, JPEG e AVIF quando suportado pelo navegador/Pillow.
+- **Formatos de entrada:** PNG, BMP, GIF (primeiro quadro), WebP, JPEG e AVIF quando suportado pelo navegador.
 - **Privacidade:** a imagem é processada localmente no navegador; não é enviada para um servidor.
 - **Segurança:** o original não é sobrescrito automaticamente.
 
 ## Tecnologias e limitações
 
-O processamento usa Python pelo **Pyodide**, com **NumPy** e **Pillow**. A primeira visita exige conexão para carregar essas bibliotecas. Imagens grandes podem consumir muita memória ou deixar a interface lenta.
+O Studio funciona inteiramente em **JavaScript**, com quantização em **Web Worker**, codecs PNG/ZIP e geração de ROMs locais. Não carrega Python, Pyodide, NumPy, Pillow ou WebAssembly. As imagens permanecem no navegador. Os módulos Python são mantidos apenas como referência e para os testes de regressão.
 
 O total de VRAM realmente disponível depende do jogo e dos recursos que já estejam carregados. A redução por similaridade pode introduzir alterações visuais; confira a prévia e valide os dados em uma ROM antes do uso definitivo.
 

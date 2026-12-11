@@ -4,9 +4,9 @@ const root=path.resolve(__dirname,'..'),out=process.env.PALETTE_ARTIFACTS||'/tmp
 const server=createServer((req,res)=>{try{let p=new URL(req.url,'http://localhost').pathname;if(p.endsWith('/'))p+='index.html';const f=path.join(root,p);res.setHeader('Content-Type',f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':f.endsWith('.html')?'text/html':'application/octet-stream');res.end(fs.readFileSync(f))}catch{res.writeHead(404);res.end()}});
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});try{for(const studio of ['','master-system/']){
  const page=await browser.newPage({viewport:{width:1920,height:1080},hasTouch:true}),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/pyodide.js',route=>route.fulfill({contentType:'text/javascript',body:`window.loadPyodide=async()=>({FS:{writeFile(){}},loadPackage:async()=>{},runPythonAsync:async()=>{},globals:{set(){},get(){}}});`}));
+
  await page.route('**/cholirede.png*',route=>route.fulfill({status:404,body:''}));
- await page.goto('http://127.0.0.1:'+server.address().port+'/'+studio);await page.waitForFunction(()=>document.getElementById('engine').textContent.includes('Python pronto'));
+ await page.goto('http://127.0.0.1:'+server.address().port+'/'+studio);await page.waitForFunction(()=>document.getElementById('engine').textContent.includes('JavaScript pronto'));
  await page.waitForFunction(()=>document.querySelectorAll('.help-dot').length>=45);
  const missing=await page.evaluate(()=>[...document.querySelectorAll('input[id],select[id],button[id]')].filter(c=>!c.dataset.helpReady).map(c=>c.id));assert.deepEqual(missing,[],'Every named control needs help');
  const quantHelp=page.locator('[data-help-for=quant]');assert.equal(await page.locator('#quant').isDisabled(),true);

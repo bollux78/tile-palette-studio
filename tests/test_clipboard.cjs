@@ -1,5 +1,4 @@
-/* Browser-level ingestion checks; the Python engine is mocked because the
-   feature under test is native browser clipboard/File/bitmap integration. */
+/* Browser-level ingestion checks using the native image decoder and clipboard flows. */
 'use strict';
 const {chromium}=require('playwright');
 const {createServer}=require('node:http');
@@ -32,11 +31,11 @@ const server=createServer(async(req,res)=>{
       const page=await context.newPage();const errors=[];
       page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR:',e.message)});
       page.on('requestfailed',r=>console.error('REQUEST FAILED:',r.url(),r.failure()));
-      await page.route('**/pyodide.js',route=>route.fulfill({contentType:'text/javascript',body:`window.loadPyodide=async()=>({FS:{writeFile(){}},loadPackage:async()=>{},runPythonAsync:async()=>{},globals:{set(){},get(){}}});`}));
+
       await page.route('**/cholirede.png*',route=>route.fulfill({status:404,body:''}));
       await page.goto(origin+'/'+studio);
-      await page.waitForFunction(()=>document.getElementById('engine').textContent.includes('Python pronto')).catch(async e=>{await page.screenshot({path:path.join(artifact,'failure.png'),fullPage:true});throw Error(e.message+'; engine='+await page.locator('#engine').innerText()+'; status='+await page.locator('#status').innerText()+'; errors='+errors.join(','))});
-      console.log('Engine ready',studio);
+      await page.waitForFunction(()=>document.getElementById('engine').textContent.includes('JavaScript pronto')).catch(async e=>{await page.screenshot({path:path.join(artifact,'failure.png'),fullPage:true});throw Error(e.message+'; engine='+await page.locator('#engine').innerText()+'; status='+await page.locator('#status').innerText()+'; errors='+errors.join(','))});
+      console.log('Native engine ready',studio);
       assert.match(await page.locator('#fileinfo').innerText(),/Nenhuma imagem/);
       // Create native PNG pixels in the browser, not a linked URL or HTML image.
       await page.evaluate(async()=>{

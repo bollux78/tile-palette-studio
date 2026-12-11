@@ -5,9 +5,9 @@ const server=createServer((req,res)=>{try{let p=new URL(req.url,'http://localhos
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
 try{for(const studio of ['','master-system/']){
  const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/pyodide.js',r=>r.fulfill({contentType:'text/javascript',body:'window.loadPyodide=async()=>({FS:{writeFile(){}},loadPackage:async()=>{},runPythonAsync:async()=>{},globals:{set(){},get(){}}});'}));
+
  await page.route('**/cholirede.png*',r=>r.fulfill({status:404,body:''}));await page.goto('http://127.0.0.1:'+server.address().port+'/'+studio);
- await page.waitForFunction(()=>document.querySelector('#engine').textContent.includes('Python pronto'));
+ await page.waitForFunction(()=>document.querySelector('#engine').textContent.includes('JavaScript pronto'));
  await page.locator('#width').fill('256'); // Safe before loading an image.
  const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=400;c.height=300;c.getContext('2d').fillRect(0,0,400,300);return c.toDataURL().split(',')[1]});
  await page.locator('#file').setInputFiles({name:'ratio.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
