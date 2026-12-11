@@ -86,6 +86,11 @@ def _distance(codes: np.ndarray, colors: np.ndarray) -> np.ndarray:
     """CIE-inspired weighted RGB distances in 3-bit channel space."""
     a = codes.astype(np.float32)
     b = colors.astype(np.float32)
+    import js_pixels
+    if js_pixels.available():
+        out=np.empty((len(a),len(b)),np.float32)
+        js_pixels.call('distance',(np.ascontiguousarray(a),np.ascontiguousarray(b),out),len(a),len(b))
+        return out
     return np.sum((a[:, None, :] - b[None, :, :]) ** 2 * _WEIGHT, axis=2)
 
 
@@ -157,23 +162,25 @@ def _fit_palette(hist: np.ndarray, num_colors: int, zero: np.ndarray,
         else:
             centers[j] = colors[int(rng.choice(len(codes), p=prob/prob.sum()))]
         best_dist = np.minimum(best_dist, _distance(colors, centers[j:j+1])[:, 0])
-    for _ in range(15):
-        dist = _distance(colors, centers)
-        labels = np.argmin(dist, axis=1)
-        changed = False
-        for j in range(locked, slots):
-            m = labels == j
-            if np.any(m):
-                center = np.average(colors[m], axis=0, weights=weights[m])
-                if np.max(np.abs(center - centers[j])) > 0.04:
+    from js_pixels import refine as refine_js
+    if not refine_js(colors,weights,centers,locked):
+        for _ in range(15):
+            dist = _distance(colors, centers)
+            labels = np.argmin(dist, axis=1)
+            changed = False
+            for j in range(locked, slots):
+                m = labels == j
+                if np.any(m):
+                    center = np.average(colors[m], axis=0, weights=weights[m])
+                    if np.max(np.abs(center - centers[j])) > 0.04:
+                        changed = True
+                    centers[j] = center
+                else:
+                    err = weights * np.min(dist, axis=1)
+                    centers[j] = colors[int(np.argmax(err))]
                     changed = True
-                centers[j] = center
-            else:
-                err = weights * np.min(dist, axis=1)
-                centers[j] = colors[int(np.argmax(err))]
-                changed = True
-        if not changed:
-            break
+            if not changed:
+                break
     picks = np.rint(centers).clip(0, 7).astype(np.uint8)
     # Repair quantization duplicates with the colors carrying the most error.
     used: set[tuple[int, int, int]] = {tuple(map(int, zero))} if zero_reserved else set()
@@ -289,6 +296,12 @@ def _dbs(rgb, valid, pix_palette, palettes, strength, indices, preview_arr, pass
     """
     if strength <= 0 or not valid.any():
         return []
+    import js_pixels
+    if js_pixels.available():
+        return js_pixels.call('dbs',(np.ascontiguousarray(rgb,dtype=np.float32),
+            np.ascontiguousarray(valid,dtype=np.uint8),np.ascontiguousarray(pix_palette,dtype=np.int32),
+            np.ascontiguousarray(palettes,dtype=np.float32),indices,preview_arr),
+            *valid.shape,len(palettes),palettes.shape[1],1,strength,34,passes)
     h, w = valid.shape
     colors = (palettes.astype(np.float32) * (34.0 / 255.0)) ** 2
     current = (preview_arr[..., :3].astype(np.float32) / 255.0) ** 2
@@ -466,12 +479,16 @@ def quantize(image: Image.Image, config: Settings,
     preview_arr[..., 3] = 255
     if config.transparent:
         preview_arr[~valid, 3] = 0
+    from js_pixels import render as render_js, available as js_available
     if config.dither in ADVANCED_MODES and config.dither_strength > 0:
         render_advanced(config.dither,rgbfloat,dither_valid,pix_palette,palettes.astype(np.uint8)*34,config.dither_strength,indices,preview_arr,first_index=1,seed=config.seed)
     elif config.dither == 'floyd' and config.conversion!='pairs':
         _floyd_steinberg(rgbfloat, dither_valid, pix_palette, palettes,
                          config.transparent, config.dither_strength,
                          indices, preview_arr)
+    elif js_available():
+        render_js('ordered',rgbfloat,valid,pix_palette,palettes.astype(np.float32)*34,indices,preview_arr,
+                  len(palettes),palettes.shape[1],1,config.dither,config.dither_strength)
     else:
         for p in range(config.palettes):
             mask = valid & (pix_palette == p)
@@ -517,15 +534,19 @@ def quantize(image: Image.Image, config: Settings,
                 ind_flat[ch] = chosen
                 dst_flat[ch,:3] = colors[chosen]
     # Closest single palette colour, with no diffusion into or out of protected pixels.
-    for p in range(config.palettes):
-        coords = np.flatnonzero(protected & (pix_palette == p))
-        colors = palettes[p].astype(np.float32) * 34
-        for ch in np.array_split(coords, max(1, (len(coords)+4095)//4096)):
-            distance = np.sum((rgbfloat.reshape(-1,3)[ch,None,:]-colors[None,:,:])**2 * np.array([2,4,1],np.float32), axis=2)
-            distance[:, :1] = np.inf
-            chosen = np.argmin(distance, axis=1).astype(np.uint8)
-            indices.reshape(-1)[ch] = chosen
-            preview_arr.reshape(-1,4)[ch,:3] = colors[chosen].astype(np.uint8)
+    if js_available():
+        render_js('ordered',rgbfloat,protected,pix_palette,palettes.astype(np.float32)*34,indices,preview_arr,
+                  len(palettes),palettes.shape[1],1,'off',0)
+    else:
+        for p in range(config.palettes):
+            coords = np.flatnonzero(protected & (pix_palette == p))
+            colors = palettes[p].astype(np.float32) * 34
+            for ch in np.array_split(coords, max(1, (len(coords)+4095)//4096)):
+                distance = np.sum((rgbfloat.reshape(-1,3)[ch,None,:]-colors[None,:,:])**2 * np.array([2,4,1],np.float32), axis=2)
+                distance[:, :1] = np.inf
+                chosen = np.argmin(distance, axis=1).astype(np.uint8)
+                indices.reshape(-1)[ch] = chosen
+                preview_arr.reshape(-1,4)[ch,:3] = colors[chosen].astype(np.uint8)
     if config.conversion=='pairs' or config.dither=='mdread':
         from mdread_pairs import render as render_pairs
         if config.pair_order not in ('stripe','detail') or not 0<=config.pair_distance<=7:raise ValueError('Mistura de pares inválida')
