@@ -8,6 +8,35 @@ const sum3=(a,b,c)=>f(f(a+b)+c);
 const wdist=(a,b,c)=>sum3(f(f(a*a)*2),f(f(b*b)*4),f(c*c));
 const pdist=(a,b,c)=>sum3(f(a*a),f(f(b*b)*f(1.28)),f(f(c*c)*f(.72)));
 const patterns={bayer2:[[0,2],[3,1]],bayer4:[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]],diagonal2:[[0,1],[1,0]],diagonal4:[[0,2],[3,1]],horizontal2:[[0,1],[0,1]],horizontal4:[[0,3],[1,2]],vertical2:[[0,0],[1,1]],vertical4:[[0,1],[3,2]]};
+// Independent experimental reconstruction from the shared description, not the original program.
+function emerson(rgb,valid,pids,pal,indices,out,h,w,np,nc,first,strength,quarters,protectFlat){
+ const linear=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;};
+ const lab=v=>{const [r,g,b]=v,l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b),m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b),s=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);return [.2104542553*l+.793617785*m-.0040720468*s,1.9779984951*l-2.428592205*m+.4505937099*s,.0259040371*l+.7827717662*m-.808675766*s];};
+ const distance=(a,b)=> (a[0]-b[0])**2+2*(a[1]-b[1])**2+2*(a[2]-b[2])**2;
+ const candidates=[],caches=[];
+ for(let p=0;p<np;p++){
+  const colors=Array.from({length:nc},(_,j)=>Array.from(pal.slice((p*nc+j)*3,(p*nc+j+1)*3),linear)),labs=colors.map(lab),list=[];
+  for(let a=first;a<nc;a++)list.push({a,b:a,t:0,lab:labs[a],cost:0});
+  for(let a=first;a<nc;a++)for(let b=a+1;b<nc;b++){
+   const delta=distance(labs[a],labs[b]);
+   for(const t of quarters?[.25,.5,.75]:[.5])list.push({a,b,t,lab:lab(colors[a].map((v,c)=>v*(1-t)+colors[b][c]*t)),cost:delta*(.02+.3*(1-strength))*(t===.5?1:1.3)});
+  }candidates.push(list);caches.push(new Map());
+ }
+ const bayer=[[0,2],[3,1]];
+ for(let i=0;i<h*w;i++){
+  if(!valid[i])continue;const p=pids[i],x=i%w,y=Math.floor(i/w),key=rgb[i*3]*65536+rgb[i*3+1]*256+rgb[i*3+2];
+  let flat=protectFlat;
+  if(flat){for(const j of [x?i-1:i,x+1<w?i+1:i,y?i-w:i,y+1<h?i+w:i]){if(!valid[j]||pids[j]!==p){flat=false;break;}for(let c=0;c<3;c++)if(Math.abs(rgb[i*3+c]-rgb[j*3+c])>4)flat=false;}}
+  const cacheKey=key*2+Number(flat);let q=caches[p].get(cacheKey);
+  if(!q){const target=lab([linear(rgb[i*3]),linear(rgb[i*3+1]),linear(rgb[i*3+2])]);let best=Infinity;
+   for(const c of candidates[p]){if(c.t&&(flat||strength<=0))continue;const error=distance(target,c.lab)+c.cost;if(error<best){best=error;q=c;}}
+   if(caches[p].size<32768)caches[p].set(cacheKey,q);
+  }
+  const index=q.t>(bayer[y&1][x&1]+.5)/4?q.b:q.a;indices[i]=index;
+  for(let c=0;c<3;c++)out[i*4+c]=pal[(p*nc+index)*3+c];
+ }
+}
+api.emersonKernel=emerson;
 function borrow(arrays,types,fn){const leases=[];try{return fn(...arrays.map((a,i)=>{const b=a.getBuffer(types[i]);leases.push(b);return b.data;}));}finally{for(const b of leases)b.release();}}
 function bind(name,fn,types){api[name+'Kernel']=fn;api[name]=(...args)=>borrow(args.slice(0,types.length),types,(...data)=>fn(...data,...args.slice(types.length)));}
 function ordered(rgb,valid,pids,pal,indices,out,h,w,np,nc,first,mode,strength){

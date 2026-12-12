@@ -2,6 +2,8 @@
 (()=>{
  const sms=location.pathname.includes('/master-system/');
  const tips={
+  emersonpattern:['Padrão Emerson','Xadrez usa duas cores em partes iguais. Bayer 2×2 também permite 25% e 75%. Misturas são escolhidas dentro da paleta do tile em RGB linear/Oklab.'],
+  emersonflat:['Proteger áreas lisas','Evita pontilhado quando os quatro vizinhos têm cores quase iguais. Desative para pontilhar também regiões uniformes.'],
   console:['Console','Escolhe Mega Drive ou Master System na mesma interface. A imagem acompanha a troca; cada console mantém seus ajustes e resultado. Os limites de cores, paletas, tiles e ROM seguem o hardware.'],
   file:['Abrir imagem','Selecione PNG, JPEG, BMP, GIF, WebP ou AVIF compatível com seu navegador. Também é possível arrastar um arquivo para esta área. O processamento é local; a imagem não é enviada ao site.'],
   paste:['Colar imagem','Cole uma imagem copiada com Ctrl+V ou use este botão. O navegador pode pedir permissão. Copiar apenas o endereço de uma imagem não equivale a copiar seus pixels.'],

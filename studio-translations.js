@@ -2,6 +2,12 @@
 // English copy translated and reviewed for the Studio. No translation services are used.
 window.studioEnglish={
  "strings": {
+"Emerson · experimental":"Emerson · experimental",
+"Padrão Emerson":"Emerson pattern",
+"Xadrez · 50%":"Checkerboard · 50%",
+"Bayer 2×2 · 25 / 50 / 75%":"Bayer 2×2 · 25 / 50 / 75%",
+"Proteger áreas lisas":"Protect flat areas",
+"Mistura perceptual de duas cores por tile. Use o padrão acima e a intensidade abaixo; zero desliga a mistura. Reconstrução experimental independente.":"Perceptual two-colour mixing within each tile palette. Use the pattern above and the strength below; zero disables mixing. Independent experimental reconstruction.",
 "Escolhe Mega Drive ou Master System na mesma interface. A imagem acompanha a troca; cada console mantém seus ajustes e resultado. Os limites de cores, paletas, tiles e ROM seguem o hardware.":"Selects Mega Drive or Master System in the same interface. The image follows the switch; each console retains its settings and result. Colour, palette, tile and ROM limits follow the hardware.",
 
 "Conversão de cores":"Colour conversion",

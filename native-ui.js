@@ -3,7 +3,7 @@
 const base=new URL('.',document.currentScript.src);
 root.setupNativeStudio=function(platform){
  let decodedSource=null,decoded=null,preparedKey=null,prepared=null,previewPNG=null,worker=null,workerId=0;const pending=new Map();
- function startWorker(){try{worker=new Worker(new URL('native-worker.js?v=native-20261211',base));worker.onmessage=({data})=>{const entry=pending.get(data.id);if(!entry)return;pending.delete(data.id);data.error?entry.reject(Error(data.error)):entry.resolve(data.result);};worker.onerror=()=>{worker?.terminate();worker=null;for(const entry of pending.values())entry.reject(Error('WORKER_UNAVAILABLE'));pending.clear();};}catch{worker=null;}}
+ function startWorker(){try{worker=new Worker(new URL('native-worker.js?v=emerson-20261212',base));worker.onmessage=({data})=>{const entry=pending.get(data.id);if(!entry)return;pending.delete(data.id);data.error?entry.reject(Error(data.error)):entry.resolve(data.result);};worker.onerror=()=>{worker?.terminate();worker=null;for(const entry of pending.values())entry.reject(Error('WORKER_UNAVAILABLE'));pending.clear();};}catch{worker=null;}}
  startWorker();
  async function quantize(image,config){if(!worker)return root.StudioCore.quantize(image,config,platform);try{return await new Promise((resolve,reject)=>{const id=++workerId;pending.set(id,{resolve,reject});worker.postMessage({id,image,config,platform});});}catch(error){if(error.message!=='WORKER_UNAVAILABLE')throw error;return root.StudioCore.quantize(image,config,platform);}}
  async function prepareSource(options=resizeOptions(),edits=editOptions()){

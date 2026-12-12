@@ -51,7 +51,7 @@ function quantize(image,options={},platform='md'){
  const sms=platform==='sms',max=sms?3:7,step=sms?85:34,limit=sms?448:2048;
  const cfg={palettes:sms?2:4,colors:16,iterations:10,dither:'diagonal2',conversion:'original',pair_strength:1,pair_distance:max,pair_order:'stripe',dither_strength:.35,transparent:false,alpha_threshold:128,background:'#000000',base_tile:0,seed:42,vram_budget_tiles:sms?448:1024,allow_lossy_tiles:false,priority_colors:[],no_dither_colors:[],palette_locks:{},rom_border:sms?'#000000':null,...options};
  for(const [key,lo,hi] of [['palettes',1,sms?2:4],['colors',2,16],['iterations',1,40],['base_tile',0,limit-1],['vram_budget_tiles',1,limit]])if(!Number.isInteger(cfg[key])||cfg[key]<lo||cfg[key]>hi)throw Error('Configuração inválida: '+key);
- if(!['original','pairs'].includes(cfg.conversion)||!['stripe','detail'].includes(cfg.pair_order)||!Number.isInteger(cfg.pair_distance)||cfg.pair_distance<0||cfg.pair_distance>max)throw Error('Conversão de cores inválida');
+ if(!['original','pairs','emerson'].includes(cfg.conversion)||!['stripe','detail'].includes(cfg.pair_order)||!Number.isInteger(cfg.pair_distance)||cfg.pair_distance<0||cfg.pair_distance>max)throw Error('Conversão de cores inválida');
  if(!Number.isFinite(cfg.dither_strength)||cfg.dither_strength<0||cfg.dither_strength>1||!Number.isFinite(cfg.pair_strength)||cfg.pair_strength<0||cfg.pair_strength>1)throw Error('Intensidade inválida');
  const modes=['off','diagonal2','diagonal4','horizontal2','horizontal4','vertical2','vertical4','bayer2','bayer4','floyd','dbs','blue-noise','yliluoma','ostromoukhov','zhou-fang'];if(!modes.includes(cfg.dither))throw Error('Padrão de dithering inválido');
  const {width,height,data}=image;if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width>8192||height>8192||width*height>16000000||data.length!==width*height*4)throw Error('Dimensões inválidas (máximo 8192 por eixo e 16 MP).');
@@ -82,13 +82,14 @@ function quantize(image,options={},platform='md'){
  const protectedColors=cfg.no_dither_colors.map(c=>grid(c,step,max).map(v=>v*step));
  for(let i=0;i<pw*ph;i++){previewFull[i*4+3]=cfg.transparent&&!valid[i]?0:255;if(valid[i]&&protectedColors.some(c=>{let sum=0;for(let j=0;j<3;j++){const d=f(rgb[i*3+j]-c[j]);sum=f(sum+f(d*d));}return f(sum/3)<=step*step;})){protectedMask[i]=1;ditherValid[i]=0;}}
  const px=root.StudioPixels,args=[rgb,ditherValid,pids,paletteFloat,indices,previewFull,ph,pw,cfg.palettes,cfg.colors,first];
- if(['blue-noise','yliluoma'].includes(cfg.dither)&&cfg.dither_strength>0)px.advancedOrderedKernel(...args,cfg.dither_strength,cfg.dither==='yliluoma');
+ if(cfg.conversion==='emerson')px.emersonKernel(...args,cfg.dither_strength,cfg.emerson_pattern==='quarters',cfg.emerson_flat!==false);
+ else if(['blue-noise','yliluoma'].includes(cfg.dither)&&cfg.dither_strength>0)px.advancedOrderedKernel(...args,cfg.dither_strength,cfg.dither==='yliluoma');
  else if(['ostromoukhov','zhou-fang'].includes(cfg.dither)&&cfg.dither_strength>0)advancedDiffuse(rgb,ditherValid,pids,paletteFloat,indices,previewFull,ph,pw,cfg.palettes,cfg.colors,first,cfg.dither_strength,cfg.dither==='zhou-fang');
  else if(cfg.dither==='floyd'&&cfg.conversion!=='pairs')px.floydKernel(rgb,ditherValid,pids,paletteFloat,indices,previewFull,ph,pw,cfg.colors,first,cfg.dither_strength);
  else px.orderedKernel(rgb,valid,pids,paletteFloat,indices,previewFull,ph,pw,cfg.palettes,cfg.colors,first,cfg.dither,cfg.dither_strength);
  px.orderedKernel(rgb,protectedMask,pids,paletteFloat,indices,previewFull,ph,pw,cfg.palettes,cfg.colors,first,'off',0);
  if(cfg.conversion==='pairs')px.pairsKernel(rgb,ditherValid,pids,paletteFloat,indices,previewFull,ph,pw,cfg.palettes,cfg.colors,cfg.pair_strength,cfg.pair_distance,cfg.pair_order,cfg.dither,cfg.dither_strength,step,first);
- else if(cfg.dither==='dbs')px.dbsKernel(rgb,ditherValid,pids,Float32Array.from(pal),indices,previewFull,ph,pw,cfg.palettes,cfg.colors,first,cfg.dither_strength,step,3);
+ else if(cfg.conversion!=='emerson'&&cfg.dither==='dbs')px.dbsKernel(rgb,ditherValid,pids,Float32Array.from(pal),indices,previewFull,ph,pw,cfg.palettes,cfg.colors,first,cfg.dither_strength,step,3);
  const result={width,height,pw,ph,settings:cfg,palettes,tilePalettes:Uint16Array.from(assignments),indices,history,prepared:image,platform};
  const optimized=root.StudioTiles.optimize(indices,result.tilePalettes,pw,ph,{budget:Math.min(cfg.vram_budget_tiles,limit-cfg.base_tile),allow_lossy:cfg.allow_lossy_tiles,palettes_rgb:palettes,palettes:cfg.palettes,colors:cfg.colors,reserve_zero:reserved});result.optimized=optimized;
  if(optimized.lossy_merges)for(let t=0;t<nt;t++)for(let k=0;k<64;k++){const y=Math.floor(t/tw)*8+(k>>3),x=(t%tw)*8+(k&7),i=y*pw+x,index=optimized.tiles[optimized.mapping[t]*64+root.StudioTiles.flipIndex(k,optimized.flips[t])];indices[i]=index;for(let c=0;c<3;c++)previewFull[i*4+c]=palettes[(pids[i]*cfg.colors+index)*3+c];}
