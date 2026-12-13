@@ -2,6 +2,7 @@
 (()=>{
  const sms=location.pathname.includes('/master-system/');
  const tips={
+  previewpixels:['Visualização','Pixels 1:1 mostra cada pixel do PNG como um quadrado, multiplicado apenas pelo zoom. TV aplica o aspecto de exibição. Esta opção não altera o redimensionamento, o dither, o PNG ou a ROM. Em 448i, o dither é calculado em todas as 448 linhas antes da exibição dos campos.'],
   videomode:['Modo de vídeo','448i usa o Interlace Mode 2 do Mega Drive: tiles 8×16 com uma paleta por bloco. A ROM alterna linhas pares e ímpares; a prévia e o PNG mostram as 448 linhas juntas. ROM estática somente.'],
   emersonpattern:['Padrão Emerson','Xadrez usa duas cores em partes iguais. Bayer 2×2 também permite 25% e 75%. Misturas são escolhidas dentro da paleta do tile em RGB linear/Oklab.'],
   emersonflat:['Proteger áreas lisas','Evita pontilhado quando os quatro vizinhos têm cores quase iguais. Desative para pontilhar também regiões uniformes.'],

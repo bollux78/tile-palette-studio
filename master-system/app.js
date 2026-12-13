@@ -4,7 +4,8 @@ const status=(s,kind='')=>{$('status').textContent=s;$('status').className='stat
 const basename=s=>s.replace(/\.[^.]+$/,'').replace(/[^\w-]/g,'_')||'art';
 function dataUrl(bytes,type='image/png'){const b=new Blob([bytes],{type});return URL.createObjectURL(b)}
 function setImg(id,url){const img=$(id);if(img.dataset.url?.startsWith('blob:'))URL.revokeObjectURL(img.dataset.url);img.src=url;img.dataset.url=url;applyZoom()}
-function applyZoom(){const z=Number($('zoom').value);$('zoomlabel').textContent=z+'×';for(const id of ['before','after']){const im=$(id);im.style.width=im.dataset.w?Number(im.dataset.w)*z*Number(im.dataset.par||1)+'px':'auto';im.style.height=im.dataset.h?Number(im.dataset.h)*z+'px':'auto';const view=im.closest('.viewport');if(view){const imageHeight=Number(im.dataset.h)||224;view.style.height=Math.min(imageHeight*z,Math.max(240,Math.floor(window.innerHeight*.70)))+'px'}}window.dispatchEvent(new Event('preview-zoom'));}
+function applyZoom(){const z=Number($('zoom').value);$('zoomlabel').textContent=z+'×';for(const id of ['before','after']){const im=$(id),fieldScale=$('previewpixels').value==='native'?1:Number(im.dataset.fieldScale||1);im.style.width=im.dataset.w?Number(im.dataset.w)*z*fieldScale*($('previewpixels').value==='native'?1:Number(im.dataset.par||1))+'px':'auto';im.style.height=im.dataset.h?Number(im.dataset.h)*z*fieldScale+'px':'auto';const view=im.closest('.viewport');if(view){const imageHeight=Number(im.dataset.h)||224;view.style.height=Math.min(imageHeight*z*fieldScale,Math.max(240,Math.floor(window.innerHeight*.70)))+'px'}}window.dispatchEvent(new Event('preview-zoom'));}
+$('previewpixels').onchange=()=>applyZoom();
 // Both previews show the same image coordinates when zooming or panning.
 const viewports=[...document.querySelectorAll('.viewport')];
 let syncingScroll=false,previousZoom=Number($('zoom').value);
@@ -100,7 +101,7 @@ for(const id of ['brightness','contrast','sharpness'])$(id).oninput=()=>{$(id+'l
 for(const id of ['crop','cropx','cropy','cropw','croph'])$(id).onchange=()=>{if($('preset').value==='original'&&source){try{const e=editOptions();setDims(e.crop?e.crop[2]-e.crop[0]:origW,e.crop?e.crop[3]-e.crop[1]:origH)}catch{}}invalidateEdits()};
 $('jpegcleanup').onchange=()=>invalidateEdits();
 $('jpegstrength').oninput=()=>{$('jpegstrengthlabel').textContent=$('jpegstrength').value;invalidateEdits()};
-$('resetEdits').onclick=()=>{if(busy)return;resetEdits();if(source){if($('preset').value==='original')setDims(origW,origH);$('before').dataset.par=1;setImg('before',dataUrl(source));$('before').dataset.w=origW;$('before').dataset.h=origH;applyZoom();invalidateEdits()}};
+$('resetEdits').onclick=()=>{if(busy)return;resetEdits();if(source){if($('preset').value==='original')setDims(origW,origH);$('before').dataset.par=1;$('before').dataset.fieldScale=1;setImg('before',dataUrl(source));$('before').dataset.w=origW;$('before').dataset.h=origH;applyZoom();invalidateEdits()}};
 function setDims(w,h){adjusting=true;$('width').value=w;$('height').value=h;adjusting=false}
 // Manual dimensions follow the source/crop ratio, never the rounded output ratio.
 function linkDimensions(changed){
@@ -126,7 +127,7 @@ async function loadFile(file,isExample=false){
  const revision=++loadRevision;
  try{const bytes=new Uint8Array(await file.arrayBuffer());if(revision!==loadRevision)return false;const decoded=await StudioImage.decode(bytes);if(revision!==loadRevision)return false;
  source=bytes;sourceName=basename(file.name);paletteInspector.clear();result=false;$('memorial').hidden=!isExample;origW=decoded.width;origH=decoded.height;window.StudioNativeState?.setDecoded(source,decoded);resetEdits();setDims(origW,origH);$('preset').value='original';$('fileinfo').textContent=`${file.name} · ${origW} × ${origH} · ${(file.size/1024).toFixed(1)} KiB`;
- const url=URL.createObjectURL(file);$('before').dataset.par=1;setImg('before',url);$('before').dataset.w=origW;$('before').dataset.h=origH;$('after').removeAttribute('src');$('after').dataset.w='';$('after').dataset.h='';applyZoom();window.studioSourceFile=file;window.dispatchEvent(new CustomEvent('studio-source-loaded',{detail:{file,isExample}}));status('Imagem carregada. Ajuste as opções e clique em Quantizar.');enable();return true;
+ const url=URL.createObjectURL(file);$('before').dataset.par=1;$('before').dataset.fieldScale=1;setImg('before',url);$('before').dataset.w=origW;$('before').dataset.h=origH;$('after').removeAttribute('src');$('after').dataset.w='';$('after').dataset.h='';applyZoom();window.studioSourceFile=file;window.dispatchEvent(new CustomEvent('studio-source-loaded',{detail:{file,isExample}}));status('Imagem carregada. Ajuste as opções e clique em Quantizar.');enable();return true;
  }catch(e){if(revision!==loadRevision)return false;source=null;status('Não foi possível decodificar a imagem: '+e.message,'error');enable();return false;}
 }
 $('file').onchange=e=>loadFile(e.target.files[0]);const drop=$('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');loadFile(e.dataTransfer.files[0])};

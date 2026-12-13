@@ -2,6 +2,11 @@
 // English copy translated and reviewed for the Studio. No translation services are used.
 window.studioEnglish={
  "strings": {
+"Visualização":"View",
+"TV · aspecto corrigido":"TV · corrected aspect",
+"Pixels 1:1 · inspecionar dither":"1:1 pixels · inspect dithering",
+"Pixels 1:1 mostra cada pixel do PNG como um quadrado, multiplicado apenas pelo zoom. TV aplica o aspecto de exibição. Esta opção não altera o redimensionamento, o dither, o PNG ou a ROM. Em 448i, o dither é calculado em todas as 448 linhas antes da exibição dos campos.":"1:1 pixels shows each PNG pixel as a square, scaled only by zoom. TV applies the display aspect ratio. This option does not change resizing, dithering, PNG or ROM output. In 448i, dithering is calculated on all 448 lines before the fields are displayed.",
+
 "H40 · 320 × 448i · entrelaçado":"H40 · 320 × 448i · interlaced",
 "H32 · 256 × 448i · entrelaçado":"H32 · 256 × 448i · interlaced",
 "Modo de vídeo":"Video mode",

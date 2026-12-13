@@ -12,7 +12,7 @@ class Variable(C.Structure):_fields_=[('key',C.c_char_p),('value',C.c_char_p)]
 # Independently execute the 68000 loader and reconstruct every pixel from VRAM/CRAM.
 from md_emulator import MDViewer
 machine=MDViewer(rom).run();assert machine.regs[12]&6==6
-expected_pixels=np.array(Image.open(rompath.parent/(rompath.name.split('-')[0]+'-expected.png')).convert('RGB'))
+expected_pixels=np.array(Image.open(rompath.parent/(('320-dither' if 'dither' in rompath.name else rompath.name.split('-')[0])+'-expected.png')).convert('RGB'))
 width=expected_pixels.shape[1];stride=64 if width==320 else 32
 actual=np.zeros_like(expected_pixels)
 for y in range(28):
@@ -59,10 +59,10 @@ if fmt==1:
 else:
  a=np.frombuffer(data,'<u2').reshape(h,w)
  rgb=np.stack((((a>>11)&31)*255//31,((a>>5)&63)*255//63,(a&31)*255//31),axis=-1).astype(np.uint8)
-expected=np.array(Image.open(rompath.parent/(rompath.name.split('-')[0]+'-expected.png')).convert('RGB'))
+expected=np.array(Image.open(rompath.parent/(('320-dither' if 'dither' in rompath.name else rompath.name.split('-')[0])+'-expected.png')).convert('RGB'))
 assert rgb.shape==expected.shape,(rgb.shape,expected.shape)
 # Native MD RGB values and emulator DAC scaling differ; compare channel classes.
 assert np.all(rgb.argmax(axis=2)==expected.argmax(axis=2)),f'{np.count_nonzero(rgb.argmax(axis=2)!=expected.argmax(axis=2))} misplaced pixels'
-assert np.all(rgb.max(axis=2)>100),'Blank pixels'
+assert np.array_equal(rgb.max(axis=2)>100,expected.max(axis=2)>100),'Black/bright pixel mismatch'
 Image.fromarray(rgb).save(rompath.with_suffix('.gpgx.png'))
 lib.retro_unload_game();lib.retro_deinit();print('GPGX 448i pixel/field PASS',rompath.name,w,h)

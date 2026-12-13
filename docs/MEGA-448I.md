@@ -57,3 +57,22 @@ output. Both widths and both compression settings were checked locally.
 
 Hardware reference: Sega Genesis Technical Overview, Interlace Mode 2:
 https://www.aidanlawrence.com/other/Misc/SEGA2/Sega2.pdf
+
+## Inspecting 448-line dithering
+
+The View selector beside Zoom separates TV display aspect from pixel
+inspection. **Pixels 1:1 · inspecionar dither** displays square source pixels
+at the chosen integer zoom. It does not change preparation, quantization,
+PNG or ROM bytes. TV retains the non-square pixel display aspect.
+
+The pipeline already dithers the final 448-row prepared buffer; this update
+does not replace a 224-row dither path. A constant-tone Bayer fixture checks
+that all 224 adjacent row pairs have different Bayer phases. The fixture ROM
+and reference PNG are saved as 320-dither-auto.bin and 320-dither-expected.png;
+the same CPU/VDP and double-field emulator verifier accepts this diagnostic.
+No post-dither row doubling or automatic vertical smoothing is used.
+
+TV preview normalizes the interlaced display size: at a given zoom, 448
+rows occupy the same height as 224 progressive rows. Each interlaced line
+is half the height. 1:1 inspection instead shows the full 448-row pixel grid.
+The ROM and PNG keep all rows in either view.
