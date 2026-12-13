@@ -33,7 +33,8 @@ instead of 240 here. Square-pixel viewing remains available by disabling
 aspect correction. The console sends the interlaced signal regardless of
 that image-preparation choice.
 
-The data ZIP contains `.tiles8x16.4bpp.bin`, a packed name table, CRAM and
+The data ZIP contains `.tiles8x16.4bpp.bin`, a packed name table (omitted if
+the image exceeds VRAM), CRAM and
 metadata with the VDP settings. It is not a normal SGDK 8×8 resource.
 Upload 64 blank bytes at VRAM zero, tile data at byte 64 and expand the
 packed map to 64 columns in H40 or 32 columns in H32 at VRAM 0xC000.

@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{createServer}=require('node:http'),{chromium}=require('playwright');
 const root=path.resolve(__dirname,'..'),server=createServer((req,res)=>{try{let p=new URL(req.url,'http://local').pathname;if(p.endsWith('/'))p+='index.html';const f=path.join(root,p);res.setHeader('Content-Type',f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':f.endsWith('.html')?'text/html':'application/octet-stream');res.end(fs.readFileSync(f))}catch{res.writeHead(404);res.end()}});
-const ids=f=>new Set([...fs.readFileSync(path.join(root,f),'utf8').matchAll(/id="([^"]+)"/g)].map(m=>m[1]));const md=ids('index.html'),sms=ids('master-system/index.html');assert.deepEqual([...md].filter(id=>!sms.has(id)),['romscreen']);assert.deepEqual([...sms].filter(id=>!md.has(id)),[]);
+const ids=f=>new Set([...fs.readFileSync(path.join(root,f),'utf8').matchAll(/id="([^"]+)"/g)].map(m=>m[1]));const md=ids('index.html'),sms=ids('master-system/index.html');assert.deepEqual([...md].filter(id=>!sms.has(id)),['videomode','romscreen']);assert.deepEqual([...sms].filter(id=>!md.has(id)),[]);
 function options(file,id){const html=fs.readFileSync(path.join(root,file),'utf8'),select=html.match(new RegExp('<select[^>]*id="'+id+'"[^>]*>([\\s\\S]*?)</select>'))[1];return [...select.matchAll(/<option[^>]*value="([^"]+)"/g)].map(m=>m[1])}
 for(const id of ['conversion','dither','pairorder','fitmode','resize','smoothmode','rommode'])assert.deepEqual(options('index.html',id),options('master-system/index.html',id),'Console feature options differ: '+id);
 
