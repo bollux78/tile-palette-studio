@@ -27,7 +27,11 @@ Scrolling is not supported in this first version. 480i/PAL 240-line fields
 are not enabled. No vertical anti-flicker filter is applied automatically.
 Fine horizontal lines can flicker on a CRT or on bob deinterlacing.
 
-Enable aspect correction for a TV-shaped preview/preparation: active-area
+Selecting a 448i preset or entering interlaced video mode enables aspect
+correction and proportional fitting automatically, and disables raw canvas
+centring. When correction was off, it selects the 240-line frame reference.
+You can explicitly change the profile or disable correction afterwards. For
+a TV-shaped preview/preparation: active-area
 4:3 uses PAR (4/3)*448/width; the existing 240-line frame option uses 480
 instead of 240 here. Square-pixel viewing remains available by disabling
 aspect correction. The console sends the interlaced signal regardless of

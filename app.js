@@ -118,8 +118,9 @@ for(const id of ['width','height']){
  const change=()=>{if(adjusting)return;$('preset').value='original';linkDimensions(id);invalidateEdits()};
  $(id).oninput=change;$(id).onchange=change;
 }
-$('preset').onchange=()=>{if(!origW)return;const v=$('preset').value;if(v==='original'){const e=editOptions();setDims(e.crop?e.crop[2]-e.crop[0]:origW,e.crop?e.crop[3]-e.crop[1]:origH)}else {const il=v.endsWith('i');$('videomode').value=il?'interlace':'progressive';const [w,h]=v.replace(/i$/,'').split('x').map(Number);if(il)$('rommode').value='auto';setDims(w,h)}};
-$('videomode').onchange=()=>{const il=$('videomode').value==='interlace';if([256,320].includes(Number($('width').value)))setDims(Number($('width').value),il?448:224);$('preset').value='original';if(il)$('rommode').value='auto';invalidateEdits();};
+function enableInterlaceAspect(){if(!$('aspect').checked)$('aspectprofile').value='frame240';$('aspect').checked=true;$('ratio').checked=true;$('centerCanvas').checked=false;$('rommode').value='auto';}
+$('preset').onchange=()=>{if(!origW)return;const v=$('preset').value;if(v==='original'){const e=editOptions();setDims(e.crop?e.crop[2]-e.crop[0]:origW,e.crop?e.crop[3]-e.crop[1]:origH)}else {const il=v.endsWith('i');$('videomode').value=il?'interlace':'progressive';const [w,h]=v.replace(/i$/,'').split('x').map(Number);if(il)enableInterlaceAspect();setDims(w,h)}};
+$('videomode').onchange=()=>{const il=$('videomode').value==='interlace';if([256,320].includes(Number($('width').value)))setDims(Number($('width').value),il?448:224);$('preset').value='original';if(il)enableInterlaceAspect();invalidateEdits();};
 for(const id of ['preset','romscreen','rommode'])$(id).addEventListener('change',()=>invalidateEdits());
 const enable=()=>{$('jpegcleanup').disabled=busy;$('jpegstrength').disabled=busy||!$('jpegcleanup').checked;$('paste').disabled=busy;$('quant').disabled=!engineReady||!source||busy;for(const id of ['export','png','rom'])$(id).disabled=!result||busy;$('resized').disabled=!source||!engineReady||busy;$('previewEdits').disabled=!source||!engineReady||busy;$('openCrop').disabled=!source||busy;for(const id of ['brightness','contrast','sharpness','crop','cropx','cropy','cropw','croph','resetEdits','aspect','ratio'])$(id).disabled=busy;updateAspectControls()};
 async function loadFile(file,isExample=false){
