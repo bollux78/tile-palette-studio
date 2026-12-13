@@ -2,6 +2,14 @@
 // English copy translated and reviewed for the Studio. No translation services are used.
 window.studioEnglish={
  "strings": {
+"H40 · 320 × 448i · entrelaçado":"H40 · 320 × 448i · interlaced",
+"H32 · 256 × 448i · entrelaçado":"H32 · 256 × 448i · interlaced",
+"Modo de vídeo":"Video mode",
+"Progressivo · tiles 8×8":"Progressive · 8×8 tiles",
+"Entrelaçado 448i · tiles 8×16":"Interlaced 448i · 8×16 tiles",
+"448i: ROM estática H32/H40, até 767 tiles 8×16 únicos. Se necessário, ative Substituir tiles similares. A TV alterna as linhas entre dois campos.":"448i: static H32/H40 ROM, up to 767 unique 8×16 tiles. Enable similar-tile replacement if needed. The TV alternates lines between two fields.",
+"448i usa o Interlace Mode 2 do Mega Drive: tiles 8×16 com uma paleta por bloco. A ROM alterna linhas pares e ímpares; a prévia e o PNG mostram as 448 linhas juntas. ROM estática somente.":"448i uses Mega Drive Interlace Mode 2: 8×16 tiles with one palette per block. The ROM alternates even and odd lines; the preview and PNG show all 448 lines together. Static ROM only.",
+
 "Emerson · experimental":"Emerson · experimental",
 "Padrão Emerson":"Emerson pattern",
 "Xadrez · 50%":"Checkerboard · 50%",

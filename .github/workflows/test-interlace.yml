@@ -1,0 +1,17 @@
+name: Test Mega Drive 448i
+on:
+  push:
+    paths: ['native-*.js', 'app.js', 'index.html', 'tests/test_interlace.cjs', 'tests/interlace_execute.py', '.github/workflows/test-interlace.yml']
+  workflow_dispatch:
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/test_interlace.cjs

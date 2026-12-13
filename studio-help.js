@@ -2,6 +2,7 @@
 (()=>{
  const sms=location.pathname.includes('/master-system/');
  const tips={
+  videomode:['Modo de vídeo','448i usa o Interlace Mode 2 do Mega Drive: tiles 8×16 com uma paleta por bloco. A ROM alterna linhas pares e ímpares; a prévia e o PNG mostram as 448 linhas juntas. ROM estática somente.'],
   emersonpattern:['Padrão Emerson','Xadrez usa duas cores em partes iguais. Bayer 2×2 também permite 25% e 75%. Misturas são escolhidas dentro da paleta do tile em RGB linear/Oklab.'],
   emersonflat:['Proteger áreas lisas','Evita pontilhado quando os quatro vizinhos têm cores quase iguais. Desative para pontilhar também regiões uniformes.'],
   console:['Console','Escolhe Mega Drive ou Master System na mesma interface. A imagem acompanha a troca; cada console mantém seus ajustes e resultado. Os limites de cores, paletas, tiles e ROM seguem o hardware.'],

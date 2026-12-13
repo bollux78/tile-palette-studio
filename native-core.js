@@ -55,13 +55,15 @@ function quantize(image,options={},platform='md'){
  if(!Number.isFinite(cfg.dither_strength)||cfg.dither_strength<0||cfg.dither_strength>1||!Number.isFinite(cfg.pair_strength)||cfg.pair_strength<0||cfg.pair_strength>1)throw Error('Intensidade inválida');
  const modes=['off','diagonal2','diagonal4','horizontal2','horizontal4','vertical2','vertical4','bayer2','bayer4','floyd','dbs','blue-noise','yliluoma','ostromoukhov','zhou-fang'];if(!modes.includes(cfg.dither))throw Error('Padrão de dithering inválido');
  const {width,height,data}=image;if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width>8192||height>8192||width*height>16000000||data.length!==width*height*4)throw Error('Dimensões inválidas (máximo 8192 por eixo e 16 MP).');
- const first=sms?Number(cfg.transparent):1,reserved=Boolean(first),pw=(width+7)&~7,ph=(height+7)&~7,tw=pw/8,th=ph/8,nt=tw*th,ncodes=sms?64:512;
+ if(cfg.interlace!==undefined&&typeof cfg.interlace!=='boolean')throw Error('Modo de vídeo inválido');
+ const il=cfg.interlace===true;if(il&&(sms||![256,320].includes(width)||height!==448))throw Error('Entrelaçado requer Mega Drive 256×448 ou 320×448.');const tileHeight=il?16:8;
+ const first=sms?Number(cfg.transparent):1,reserved=Boolean(first),pw=(width+7)&~7,ph=(height+7)&~7,tw=pw/8,th=ph/tileHeight,nt=tw*th,ncodes=sms?64:512;
  if(cfg.priority_colors.length>cfg.colors-first)throw Error('Cores prioritárias excedem as vagas opacas por paleta');cfg.priority_colors.forEach(hex);cfg.no_dither_colors.forEach(hex);
  const locks=Array.from({length:cfg.palettes},()=>({}));for(const [key,c] of Object.entries(cfg.palette_locks)){const match=/^(\d+):(\d+)$/.exec(key);if(!match||key!==Number(match[1])+':'+Number(match[2])||Number(match[1])>=cfg.palettes||Number(match[2])<first||Number(match[2])>=cfg.colors)throw Error('Posição travada fora das paletas/cores selecionadas.');if(sms&&Number(match[1])===1&&Number(match[2])===15&&cfg.colors===16&&cfg.rom_border!==null)throw Error('Paleta 1, índice 15 está reservado à borda da ROM');hex(c);locks[Number(match[1])][Number(match[2])]=c;}
  const zero=grid(cfg.background,step,max),all=new Float32Array(ncodes*3);for(let code=0;code<ncodes;code++)all.set(sms?[(code>>4)&3,(code>>2)&3,code&3]:[(code>>6)&7,(code>>3)&7,code&7],code*3);
  const rgb=new Float32Array(pw*ph*3),valid=new Uint8Array(pw*ph),pids=new Int32Array(pw*ph),hist=new Uint8Array(nt*ncodes),active=new Uint8Array(nt),coarse=new Float32Array(nt*64),totals=new Float32Array(ncodes);
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-  const src=(y*width+x)*4,i=y*pw+x,t=Math.floor(y/8)*tw+Math.floor(x/8);for(let c=0;c<3;c++)rgb[i*3+c]=data[src+c];if(cfg.transparent&&data[src+3]<cfg.alpha_threshold)continue;valid[i]=1;active[t]++;
+  const src=(y*width+x)*4,i=y*pw+x,t=Math.floor(y/tileHeight)*tw+Math.floor(x/8);for(let c=0;c<3;c++)rgb[i*3+c]=data[src+c];if(cfg.transparent&&data[src+3]<cfg.alpha_threshold)continue;valid[i]=1;active[t]++;
   const r=Math.min(max,round(f(data[src]/step))),g=Math.min(max,round(f(data[src+1]/step))),b=Math.min(max,round(f(data[src+2]/step))),code=sms?(r<<4)|(g<<2)|b:(r<<6)|(g<<3)|b;hist[t*ncodes+code]++;totals[code]++;
  }
  for(let t=0;t<nt;t++){for(let c=0;c<ncodes;c++){const k=sms?c:(((c>>7)&3)*16+((c>>4)&3)*4+((c>>1)&3));coarse[t*64+k]+=hist[t*ncodes+c];}for(let c=0;c<64;c++)coarse[t*64+c]=f(Math.sqrt(f(coarse[t*64+c]/Math.max(1,active[t]))));}
@@ -77,7 +79,7 @@ function quantize(image,options={},platform='md'){
   for(let t=0;t<nt;t++){let best=Infinity,choice=0;for(let p=0;p<cfg.palettes;p++){let error=0;for(let c=0;c<ncodes;c++)error+=hist[t*ncodes+c]*costs[c*cfg.palettes+p];error=f(error);if(error<best){best=error;choice=p;}}errors[t]=best;next[t]=choice;if(choice!==assignments[t])changed=true;}
   let count=0;for(const v of active)count+=v;history.push(fsum(errors)/Math.max(1,count));if(!changed)break;assignments=next;
  }fitAll();
- for(let y=0;y<ph;y++)for(let x=0;x<pw;x++)pids[y*pw+x]=assignments[Math.floor(y/8)*tw+Math.floor(x/8)];
+ for(let y=0;y<ph;y++)for(let x=0;x<pw;x++)pids[y*pw+x]=assignments[Math.floor(y/tileHeight)*tw+Math.floor(x/8)];
  const palettes=Uint8Array.from(pal,v=>v*step),paletteFloat=Float32Array.from(palettes),protectedMask=new Uint8Array(pw*ph),ditherValid=valid.slice(),indices=new Uint8Array(pw*ph),previewFull=new Uint8Array(pw*ph*4);
  const protectedColors=cfg.no_dither_colors.map(c=>grid(c,step,max).map(v=>v*step));
  for(let i=0;i<pw*ph;i++){previewFull[i*4+3]=cfg.transparent&&!valid[i]?0:255;if(valid[i]&&protectedColors.some(c=>{let sum=0;for(let j=0;j<3;j++){const d=f(rgb[i*3+j]-c[j]);sum=f(sum+f(d*d));}return f(sum/3)<=step*step;})){protectedMask[i]=1;ditherValid[i]=0;}}
@@ -90,9 +92,9 @@ function quantize(image,options={},platform='md'){
  px.orderedKernel(rgb,protectedMask,pids,paletteFloat,indices,previewFull,ph,pw,cfg.palettes,cfg.colors,first,'off',0);
  if(cfg.conversion==='pairs')px.pairsKernel(rgb,ditherValid,pids,paletteFloat,indices,previewFull,ph,pw,cfg.palettes,cfg.colors,cfg.pair_strength,cfg.pair_distance,cfg.pair_order,cfg.dither,cfg.dither_strength,step,first);
  else if(cfg.conversion!=='emerson'&&cfg.dither==='dbs')px.dbsKernel(rgb,ditherValid,pids,Float32Array.from(pal),indices,previewFull,ph,pw,cfg.palettes,cfg.colors,first,cfg.dither_strength,step,3);
- const result={width,height,pw,ph,settings:cfg,palettes,tilePalettes:Uint16Array.from(assignments),indices,history,prepared:image,platform};
- const optimized=root.StudioTiles.optimize(indices,result.tilePalettes,pw,ph,{budget:Math.min(cfg.vram_budget_tiles,limit-cfg.base_tile),allow_lossy:cfg.allow_lossy_tiles,palettes_rgb:palettes,palettes:cfg.palettes,colors:cfg.colors,reserve_zero:reserved});result.optimized=optimized;
- if(optimized.lossy_merges)for(let t=0;t<nt;t++)for(let k=0;k<64;k++){const y=Math.floor(t/tw)*8+(k>>3),x=(t%tw)*8+(k&7),i=y*pw+x,index=optimized.tiles[optimized.mapping[t]*64+root.StudioTiles.flipIndex(k,optimized.flips[t])];indices[i]=index;for(let c=0;c<3;c++)previewFull[i*4+c]=palettes[(pids[i]*cfg.colors+index)*3+c];}
+ const result={width,height,pw,ph,settings:cfg,palettes,tilePalettes:Uint16Array.from({length:tw*ph/8},(_,i)=>assignments[Math.floor(Math.floor(i/tw)*8/tileHeight)*tw+i%tw]),indices,history,prepared:image,platform};
+ const optimized=root.StudioTiles.optimize(indices,il?assignments:result.tilePalettes,pw,ph,{tile_height:tileHeight,budget:il?Math.min(cfg.vram_budget_tiles,767):Math.min(cfg.vram_budget_tiles,limit-cfg.base_tile),allow_lossy:cfg.allow_lossy_tiles,palettes_rgb:palettes,palettes:cfg.palettes,colors:cfg.colors,reserve_zero:reserved});result.optimized=optimized;
+ if(optimized.lossy_merges)for(let t=0;t<nt;t++)for(let k=0;k<8*tileHeight;k++){const y=Math.floor(t/tw)*tileHeight+(k>>3),x=(t%tw)*8+(k&7),i=y*pw+x,index=optimized.tiles[optimized.mapping[t]*8*tileHeight+root.StudioTiles.flipIndex(k,optimized.flips[t],tileHeight)];indices[i]=index;for(let c=0;c<3;c++)previewFull[i*4+c]=palettes[(pids[i]*cfg.colors+index)*3+c];}
  const preview=new Uint8ClampedArray(width*height*4);let error=0,visible=0;for(let y=0;y<height;y++)for(let x=0;x<width;x++){const i=y*pw+x,j=y*width+x;preview.set(previewFull.subarray(i*4,i*4+4),j*4);if(valid[i]){visible++;for(let c=0;c<3;c++)error+=(previewFull[i*4+c]-rgb[i*3+c])**2;}}
  result.preview=preview;result.mean_squared_error=visible?error/(visible*3):0;result.transparent_pixels=width*height-visible;return result;
 }
