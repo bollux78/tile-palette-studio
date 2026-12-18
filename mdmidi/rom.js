@@ -14,8 +14,8 @@ function midiInfo(b){
 }
 function variant(b){const v=ascii(b,CFG,4);return v==='MDMS'&&b.length===BASE?4:v==='MDHQ'&&b.length===2*BASE?5:0;}
 function validPCM2(d){if(ascii(d,1,4)!=='MDP2'||d[0]!==0||d.length<1056||u32(d,24)!==d.length||d[28]>1||(d[5]>127&&d[5]!==255))throw Error('Banco MDP2 inválido.');for(let i=32;i<1056;i+=4){const a=u32(d,i);if(!a)continue;if(a<1060||a>=d.length)throw Error('Endereço PCM inválido.');const n=u16(d,a-4);if(!n||a+n>d.length||d[a+n-1]!==0||d.subarray(a,a+n-1).includes(0))throw Error('Amostra MDP2 inválida.');}}
-function version(b){return variant(b)===4?'04E':ascii(b,288,48).includes('MULTI 06A')?'06A':ascii(b,288,48).includes('05C')?'05C':'05B';}
-function bankEnd(b){return version(b)==='06A'?0x1a0000:0x1f0000;}
+function version(b){return variant(b)===4?'04E':ascii(b,288,48).includes('MULTI 06B')?'06B':ascii(b,288,48).includes('MULTI 06A')?'06A':ascii(b,288,48).includes('05C')?'05C':'05B';}
+function bankEnd(b){return version(b).startsWith('06')?0x1a0000:0x1f0000;}
 function slots(b){return version(b)==='04E'?16:version(b)==='05C'?48:32;}
 function checkRate(b,d){if(version(b)!=='05C'&&d[28])throw Error('14,7 kHz requer 05C.');}
 function checkStub(b){const v=variant(b);if(!v||b[CFG+4]<1||b[CFG+4]>18||b[CFG+5]<1||b[CFG+5]>(slots(b)))throw Error('Stub incompatível com MDMidi Studio 04/05.');if(v===5)for(let i=0;i<b[CFG+5];i++){const p=u32(b,CFG+64+4*i);if(p<0x40000||p+1056>bankEnd(b))throw Error('Endereço de banco inválido.');const n=u32(b,p+24);if(n<1056||p+n>bankEnd(b))throw Error('Tamanho de banco inválido.');validPCM2(b.subarray(p,p+n));checkRate(b,b.subarray(p));}return v;}
