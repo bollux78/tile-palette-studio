@@ -12,23 +12,30 @@ function midiInfo(b){
  if(p!==b.length)throw Error('Dados extras após o último MTrk.');
  return {format:f,tracks:n};
 }
-function checkStub(b){if(b.length!==BASE||ascii(b,CFG,4)!=='MDMS'||b[CFG+4]<1||b[CFG+4]>18||b[CFG+5]<1||b[CFG+5]>16)throw Error('Stub incompatível com MDMidi Studio 04D.');}
+function variant(b){const v=ascii(b,CFG,4);return v==='MDMS'&&b.length===BASE?4:v==='MDHQ'&&b.length===2*BASE?5:0;}
+function validPCM2(d){if(ascii(d,1,4)!=='MDP2'||d[0]!==0||d.length<1056||u32(d,24)!==d.length||d[28]>1||(d[5]>127&&d[5]!==255))throw Error('Banco MDP2 inválido.');for(let i=32;i<1056;i+=4){const a=u32(d,i);if(!a)continue;if(a<1060||a>=d.length)throw Error('Endereço PCM inválido.');const n=u16(d,a-4);if(!n||a+n>d.length||d[a+n-1]!==0||d.subarray(a,a+n-1).includes(0))throw Error('Amostra MDP2 inválida.');}}
+function checkStub(b){const v=variant(b);if(!v||b[CFG+4]<1||b[CFG+4]>18||b[CFG+5]<1||b[CFG+5]>(v===4?16:48))throw Error('Stub incompatível com MDMidi Studio 04/05.');if(v===5)for(let i=0;i<b[CFG+5];i++){const p=u32(b,CFG+64+4*i);if(p<0x40000||p+1056>0x1f0000)throw Error('Endereço de banco inválido.');const n=u32(b,p+24);if(n<1056||p+n>0x1f0000)throw Error('Tamanho de banco inválido.');validPCM2(b.subarray(p,p+n));}return v;}
+function baseOf(b){return b.length;}
 function checksum(b){let c=0;for(let i=512;i<b.length;i+=2)c=(c+b[i]*256+(b[i+1]||0))&65535;new DataView(b.buffer).setUint16(398,c);}
 function name(s){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^ -~]/g,'?').toUpperCase().slice(0,23);}
 function generate(stub,tracks,settings){
- checkStub(stub);if(tracks.length>MAX)throw Error('Limite de 128 faixas.');let total=BASE;
+ checkStub(stub);if(tracks.length>MAX)throw Error('Limite de 128 faixas.');let total=baseOf(stub);
  for(const t of tracks){midiInfo(t.bytes);total+=t.bytes.length;}
- if(total>LIMIT)throw Error('A ROM ultrapassa 4 MiB.');
+ if(total+(total&1)>LIMIT)throw Error('A ROM ultrapassa 4 MiB.');
  const b=new Uint8Array(total+(total&1));b.set(stub);b.fill(0,CFG+256,CFG+256+24*MAX);
- let p=BASE;
+ let p=baseOf(stub);
  tracks.forEach((t,i)=>{b.set(t.bytes,p);p+=t.bytes.length;b.set(new TextEncoder().encode(name(t.name.replace(/\.(mid|midi|smf)$/i,''))),CFG+256+24*i);});
  if(settings){b.set([settings.fm,settings.pcm,settings.fv/5,settings.pv/5,settings.mode],CFG+6);}
  new DataView(b.buffer).setUint32(420,b.length-1);checksum(b);return b;
 }
 function crc32(bytes){let c=0xffffffff;for(const x of bytes){c^=x;for(let k=0;k<8;k++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;}
-function banks(b,kind){const fm=kind==='fm',size=fm?4128:32768,base=fm?0x20000:0x40000;return Array.from({length:b[CFG+(fm?4:5)]},(_,i)=>ascii(b,base+i*size+(fm?4:6),fm?20:18).split('\0')[0]);}
-function install(b,data,slot){checkStub(b);const fm=data.length===4128&&ascii(data,0,4)==='MDF1',pcm=data.length===32768&&ascii(data,1,4)==='MDP1'&&data[0]===0;if(!fm&&!pcm)throw Error('Banco MDF1/MDP1 inválido.');if(crc32(data.subarray(32))!==u32(data,24))throw Error('CRC inválido no banco.');
- if(pcm){if(data[5]>127&&data[5]!==255)throw Error('Programa PCM inválido.');for(let i=32;i<544;i+=2){const a=u16(data,i);if(a&&(a<33312||!data[a-32768]||data.indexOf(0,a-32768)<0))throw Error('Endereço de amostra inválido.');}}
- const c=CFG+(fm?4:5),max=fm?18:16;if(slot==null)slot=b[c];if(slot<0||slot>b[c]||slot>=max)throw Error('Não há slots disponíveis.');b.set(data,(fm?0x20000:0x40000)+slot*data.length);if(slot===b[c])b[c]++;return fm?'fm':'pcm';}
-root.MDMidi={BASE,LIMIT,MAX,CFG,midiInfo,checkStub,generate,banks,install};
+function banks(b,kind){const fm=kind==='fm';return Array.from({length:b[CFG+(fm?4:5)]},(_,i)=>{const p=fm?0x20000+i*4128:variant(b)===5?u32(b,CFG+64+4*i):0x40000+i*32768;const n=ascii(b,p+(fm?4:6),fm?20:18).split('\0')[0];return !fm&&variant(b)===5?n+' · '+(b[p+28]?'14.7':'7.35')+' kHz':n;});}
+function install(b,data,slot){const v=checkStub(b);const fm=data.length===4128&&ascii(data,0,4)==='MDF1',pcm=data.length===32768&&ascii(data,1,4)==='MDP1'&&data[0]===0,pcm2=ascii(data,1,4)==='MDP2';if(!fm&&!pcm&&!pcm2)throw Error('Banco MDF1/MDP1/MDP2 inválido.');
+ if(fm||pcm){if(crc32(data.subarray(32))!==u32(data,24))throw Error('CRC inválido no banco.');}
+ if(pcm){if(v===5)throw Error('Use banco MDP2 no motor 05, ou MDP1 no motor 04.');if(data[5]>127&&data[5]!==255)throw Error('Programa PCM inválido.');for(let i=32;i<544;i+=2){const a=u16(data,i);if(a&&(a<33312||!data[a-32768]||data.indexOf(0,a-32768)<0))throw Error('Endereço de amostra inválido.');}}
+ if(pcm2){if(v!==5)throw Error('MDP2 requer motor 05.');validPCM2(data);}
+ const c=CFG+(fm?4:5),max=fm?18:v===4?16:48;if(slot==null)slot=b[c];if(slot<0||slot>b[c]||slot>=max)throw Error('Não há slots disponíveis.');
+ if(pcm2){const list=Array.from({length:b[c]},(_,i)=>{const p=u32(b,CFG+64+4*i);return b.slice(p,p+u32(b,p+24));});list[slot]=data;let p=0x40000;for(const d of list)p+=d.length;if(p>0x1f0000)throw Error('Não há espaço para este banco PCM.');b.fill(0,0x40000,0x1f0000);p=0x40000;const view=new DataView(b.buffer,b.byteOffset,b.byteLength);list.forEach((d,i)=>{view.setUint32(CFG+64+4*i,p);b.set(d,p);p+=d.length;});}
+ else b.set(data,(fm?0x20000:0x40000)+slot*data.length);if(slot===b[c])b[c]++;return fm?'fm':'pcm';}
+root.MDMidi={BASE,LIMIT,MAX,CFG,variant,baseOf,midiInfo,checkStub,generate,banks,install};
 })(typeof globalThis==='object'?globalThis:this);
