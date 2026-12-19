@@ -49,11 +49,11 @@ function sf2(bytes){
  return sample;
 }
 const GROUP={0:0,1:0,2:0,14:14,24:24,25:25,45:45,47:47,55:55,106:106,107:107,116:116,30:30,29:29};
-function plan(t,sample,allowed,exclude=new Set){
+function plan(t,sample,allowed,exclude=new Set,levels=4,trim=false){
  const {notes,end}=events(t.bytes),chosen=new Set(notes.filter(x=>x[1]!==9&&allowed.has(x[2])&&!exclude.has(x[2])).map(x=>x[2]));
  const starts=new Set([0,end]),N=Math.round(end*F)+R,lanes=[new Float32Array(N),new Float32Array(N)];
- for(const [f,c,g,n,v] of notes){if(c!==9&&!chosen.has(g))continue;const y=sample(c===9?128:GROUP[g]??g,n),at=Math.round(f*F),gain=Math.max(1,Math.round(v/32))/4,lane=lanes[c===9?0:1];starts.add(f);for(let j=0;j<y.length&&at+j<N;j++)lane[at+j]+=y[j]*gain;}
- function enc(l,a,z){let b=new Uint8Array(z-a+1),active=false;for(let i=a;i<z;i++){const v=100*Math.tanh(l[i]/120);active ||= Math.abs(v)>=.5;b[i-a]=Math.max(1,Math.min(255,Math.round(v+128)));}return active?b:Uint8Array.of(0);}
+ for(const [f,c,g,n,v] of notes){if(c!==9&&!chosen.has(g))continue;const y=sample(c===9?128:GROUP[g]??g,n),at=Math.round(f*F),gain=levels===1?.75:levels===2?(v<81?.5:1):Math.max(1,Math.round(v/32))/4,lane=lanes[c===9?0:1];starts.add(f);for(let j=0;j<y.length&&at+j<N;j++)lane[at+j]+=y[j]*gain;}
+ function enc(l,a,z){let b=new Uint8Array(z-a+1),active=false;for(let i=a;i<z;i++){const v=100*Math.tanh(l[i]/120);active ||= Math.abs(v)>=.5;b[i-a]=Math.max(1,Math.min(255,Math.round(v+128)));}if(!active)return Uint8Array.of(0);if(trim){let n=b.length-1;while(n&&b[n-1]===128)n--;b[n]=0;return b.slice(0,n+1);}return b;}
  const seq=[...starts].sort((a,b)=>a-b),seg=[];for(let i=0;i+1<seq.length;i++)for(let f=seq[i];f<seq[i+1];f+=29){let a=Math.round(f*F),z=Math.round(Math.min(f+29,seq[i+1])*F),x=enc(lanes[0],a,z),y=enc(lanes[1],a,z);seg.push(x.length===1&&y.length>1?[f,y,x,1]:[f,x,y,y.length>1?2:0]);}
  return {t,chosen,seg,end};
 }
@@ -70,7 +70,7 @@ function pack(stub,plans,settings){
  let p=BASE;for(let i=0;i<plans.length;i++){let t=plans[i].t;if(p+t.bytes.length>LIMIT)throw Error('ROM cheia');b.set(t.bytes,p);p+=t.bytes.length;b.set(new TextEncoder().encode(t.name.replace(/\.(mid|midi|smf)$/i,'').normalize('NFD').replace(/[^ -~]/g,'').toUpperCase().slice(0,23)),CFG+256+i*24);}
  p+=p&1;p+=2;const offsets=[];for(let i=0;i<plans.length;i++){let q=plans[i];offsets.push(p);v.setUint32(0x18000+i*40,p);v.setUint16(0x18004+i*40,q.seg.length);for(const g of q.chosen)b[0x18008+i*40+(g>>3)]|=1<<(g&7);p+=8*q.seg.length;}
  p=Math.ceil(p/32768)*32768;if(p>LIMIT)throw Error('ROM cheia');
- const banks=[],baseBank=p/32768,key=x=>{let s='';for(let i=0;i<x.length;i++)s+=String.fromCharCode(x[i]);return s;};
+ const banks=[],baseBank=p/32768,key=x=>String.fromCharCode(...x);
  for(let i=0;i<plans.length;i++)for(let j=0;j<plans[i].seg.length;j++){let [f,a,c,mask]=plans[i].seg[j],ka=key(a),kc=key(c),best=-1,bestNeed=Infinity;
   for(let k=0;k<banks.length;k++){const d=banks[k],n=(d.m.has(ka)?0:a.length)+(ka===kc||d.m.has(kc)?0:c.length);if(d.len+n<=32768&&n<bestNeed){best=k;bestNeed=n;if(!n)break;}}
   if(best<0){best=banks.length;if(p+(best+1)*32768>LIMIT)throw Error('ROM cheia');banks.push({len:1,m:new Map([['\0',0]])});}
@@ -86,5 +86,60 @@ function generate(stub,tracks,settings,sound,allowed){
   batch.push(q);
  }if(batch.length)out.push(pack(stub,batch,settings));return out;
 }
-root.MDMidi06={events,sf2,plan,pack,generate};
+// Each pass retains the original SMF timeline. Only PCM routing and tails change.
+async function fitOne(stub,tracks,settings,sound,allowed,progress=()=>{}){
+ const sample=typeof sound==='function'?sound:sf2(sound);
+ if(!tracks.length||tracks.length>128)throw Error('Selecione de 1 a 128 faixas.');
+ if(tracks.reduce((n,t)=>n+t.bytes.length,BASE+2)>LIMIT)throw Error('Os próprios MIDIs excedem o espaço disponível. Use várias ROMs.');
+ const rank={55:0,0:1,1:1,2:1,24:1,25:1,29:1,30:1,47:2,106:3,107:3,14:4,45:4,116:4};
+ const info=tracks.map(t=>{const counts=new Map();for(const [,c,g] of events(t.bytes).notes)if(c!==9&&allowed.has(g))counts.set(g,(counts.get(g)||0)+1);return counts});
+ const candidates=info.flatMap((m,i)=>Array.from(m,([g,n])=>({i,g,n}))).sort((a,b)=>(rank[b.g]??5)-(rank[a.g]??5)||b.n-a.n);
+ const programs=tracks.map(()=>new Set()),cache=new Map();
+ let profile=0;
+ const profiles=[[1,4],[.85,4],[.7,2],[.5,2],[.35,1]];
+ function voice(g,n){
+  const key=g*128+n;if(cache.has(key))return cache.get(key);
+  const y=sample(g,n);if(!profile)return y;
+  const core=g===128&&[35,36,38,40].includes(n);
+  const fraction=core?Math.max(.7,profiles[profile][0]):profiles[profile][0];
+  const len=Math.min(y.length,Math.max(64,Math.round(y.length*fraction)));
+  const x=y.slice(0,len),fade=Math.min(len,160);
+  if(len<y.length)for(let j=0;j<fade;j++)x[len-1-j]*=j/fade;
+  cache.set(key,x);return x;
+ }
+ const saved=new Map();
+ async function attempt(){
+  const plans=[];let held=0;
+  for(let i=0;i<tracks.length;i++){
+   const t=tracks[i];progress('Ajustando ROM única · faixa '+(i+1)+' de '+tracks.length);
+   await new Promise(r=>setTimeout(r,0));
+   let q=saved.get(i);
+   if(!q){q=plan(t,voice,allowed,programs[i],profiles[profile][1],true);
+    if(saved.size<5)saved.set(i,q);}
+   plans.push(q);held+=q.seg.reduce((n,s)=>n+s[1].length+s[2].length,0);
+   if(held>LIMIT||i===tracks.length-1){
+    try{const rom=pack(stub,plans,settings);if(i===tracks.length-1)return rom;}
+    catch(e){if(e.message==='ROM cheia')return null;throw e;}
+    held=0;
+   }
+  }
+ }
+ function result(rom){
+  const changes=programs.flatMap((p,i)=>p.size?[(i+1)+' → FM ('+[...p].join(', ')+')']:[]);
+  return {rom,report:[changes.length?'Faixas e programas em FM: '+changes.join(' · '):'Seleção PCM preservada.',profile?'Caudas reduzidas · '+profiles[profile][1]+' níveis de intensidade.':''].join(' ')};
+ }
+ let rom=await attempt();if(rom)return result(rom);
+ // Try lower-priority melodic programs first. For large lists bound the number of passes.
+ for(let j=0;j<candidates.length;){
+  const step=Math.ceil(candidates.length/10);
+  for(const {i,g} of candidates.slice(j,j+step)){programs[i].add(g);saved.delete(i);}
+  j+=step;rom=await attempt();if(rom)return result(rom);
+ }
+ for(profile=1;profile<profiles.length;profile++){
+  cache.clear();saved.clear();rom=await attempt();if(rom)return result(rom);
+ }
+ throw Error('A playlist não coube em 4 MiB mesmo com só a bateria em PCM e caudas reduzidas. Use Qualidade máxima para dividir em ROMs ou remova faixas.');
+}
+root.MDMidi06={fitOne,events,sf2,plan,pack,generate};
 })(globalThis);
+

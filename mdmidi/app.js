@@ -13,10 +13,11 @@ function volumes(){for(const k of ['f','p'])$(k+'val').textContent=$(k+'v').valu
 function render(){if(stub&&M.version(stub)==="06E")renderGM();const list=$('tracks');list.replaceChildren();if(!tracks.length){const p=document.createElement('p');p.className='empty';p.textContent='Nenhuma música adicionada.';list.append(p);}
  tracks.forEach((t,i)=>{const row=document.createElement('div');row.className='track';const num=document.createElement('span');num.className='num';num.textContent=String(i+1).padStart(2,'0');const title=document.createElement('div');title.className='title';title.textContent=t.name;const meta=document.createElement('div');meta.className='meta';meta.textContent=(t.bytes.length/1024).toFixed(1)+' KiB · SMF '+t.info.format+' · '+t.info.tracks+' trilhas';title.append(meta);row.append(num,title);
  for(const [sym,desc,delta] of [['↑','Subir',-1],['↓','Descer',1],['×','Remover',0]]){const b=document.createElement('button');b.textContent=sym;b.title=desc;b.setAttribute('aria-label',desc+' '+t.name);b.disabled=delta!==0&&(i+delta<0||i+delta>=tracks.length);b.onclick=()=>{if(!delta)tracks.splice(i,1);else [tracks[i],tracks[i+delta]]=[tracks[i+delta],tracks[i]];render();};row.append(b);}list.append(row);});
- const plan=stub&&M.version(stub)==='06E';const n=(stub?M.baseOf(stub):M.BASE)+tracks.reduce((a,t)=>a+t.bytes.length,0);$('count').textContent=tracks.length+' / 128 faixas';$('size').textContent=fmt(n)+' / 4 MiB'+(plan?' (sem PCM; divide em ROMs)':'');$('usage').value=n/1048576;$('export').disabled=loading||!stub||!tracks.length||(!plan&&n>M.LIMIT)||(plan&&$('source06').value==='local'&&!$('sf2').files.length);$('stub').disabled=loading||!stub;$('clear').disabled=!tracks.length;}
+ const plan=stub&&M.version(stub)==='06E';const n=(stub?M.baseOf(stub):M.BASE)+tracks.reduce((a,t)=>a+t.bytes.length,0);$('count').textContent=tracks.length+' / 128 faixas';$('size').textContent=fmt(n)+' / 4 MiB'+(plan?($('fitMode').value==='one'?' (antes do PCM)':' (sem PCM; divide em ROMs)'):'');$('usage').value=n/1048576;$('export').disabled=loading||!stub||!tracks.length||(!plan&&n>M.LIMIT)||(plan&&$('source06').value==='local'&&!$('sf2').files.length);$('stub').disabled=loading||!stub;$('clear').disabled=!tracks.length;}
 async function add(files){let messages=[];for(const f of files){try{if(tracks.length>=128)throw Error('Limite de faixas.');if((stub&&M.version(stub)==='06E'?f.size+0x40000:f.size+(stub?M.baseOf(stub):M.BASE)+tracks.reduce((a,t)=>a+t.bytes.length,0))>M.LIMIT)throw Error('Limite de 4 MiB.');const bytes=new Uint8Array(await f.arrayBuffer()),info=M.midiInfo(bytes);tracks.push({name:f.name,bytes,info});}catch(e){messages.push(f.name+': '+e.message);}}render();status(messages.length?messages.join(' | '):'Arquivos adicionados.',!!messages.length);}
 function download(b,name){const url=URL.createObjectURL(new Blob([b],{type:'application/octet-stream'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}
 $('midi').onchange=e=>{add([...e.target.files]);e.target.value='';};$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('drag');};$('drop').ondragleave=()=>$('drop').classList.remove('drag');$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('drag');add([...e.dataTransfer.files]);};$('clear').onclick=()=>{tracks.length=0;render();status('Playlist limpa.');};$('fv').oninput=$('pv').oninput=volumes;
+$('fitMode').onchange=()=>{$('fitHint').hidden=$('fitMode').value!=='one';render();};
 $('sf2').onchange=render;
 $('source06').onchange=()=>{const local=$('source06').value==='local';$('local06').hidden=!local;$('fluidHint').hidden=local;render();};
 
@@ -28,9 +29,10 @@ $('export').onclick=async()=>{if(loading)return;try{
  if(!local)status('Carregando bancos FluidR3 GM da playlist…');
  opts.sfName=local?$('sf2').files[0].name:'FLUID R3 GM';
  const sf=local?new Uint8Array(await $('sf2').files[0].arrayBuffer()):await defaultFluid(songs,allowed);
- const roms=MDMidi06.generate(base,songs,opts,sf,allowed);
+ const fitted=$('fitMode').value==='one'?await MDMidi06.fitOne(base,songs,opts,sf,allowed,status):null;
+ const roms=fitted?[fitted.rom]:MDMidi06.generate(base,songs,opts,sf,allowed);
  // Each ROM gets its own explicit download button to avoid browser multi-download blocking.
- const el=$('status');el.replaceChildren(document.createTextNode(roms.length+' ROM(s) gerada(s). '));roms.forEach((b,i)=>{const a=document.createElement('button');a.className='secondary';a.textContent='Baixar ROM '+(i+1)+' · '+fmt(b.length)+' MiB';a.onclick=()=>download(b,title+'-'+(i+1)+'.bin');el.append(a);});el.classList.remove('error');
+ const el=$('status');el.replaceChildren(document.createTextNode(fitted?'ROM única gerada. '+fitted.report+' ':roms.length+' ROM(s) gerada(s). '));roms.forEach((b,i)=>{const a=document.createElement('button');a.className='secondary';a.textContent='Baixar ROM '+(i+1)+' · '+fmt(b.length)+' MiB';a.onclick=()=>download(b,title+'-'+(i+1)+'.bin');el.append(a);});el.classList.remove('error');
  }else{download(M.generate(stub,tracks,settings()),title+'.bin');status('ROM gerada com '+tracks.length+' faixa(s).');}
  }catch(e){status(e.message,true);}finally{loading=false;render();}};
 $('stub').onclick=()=>{try{download(M.generate(stub,[],settings()),'MDMIDI-'+(M.version(stub))+'-STUB.bin');status(M.version(stub)==='06E'?'Template 06E: use o planejador PCM, não concatene MIDI.':'Stub sem músicas gerado.');}catch(e){status(e.message,true);}};
@@ -85,3 +87,4 @@ function renderGM(){
 $('drumsOnly').onclick=()=>{chosenGM.clear();renderGM();};
 $('gmReset').onclick=()=>{chosenGM=new Set(defaults);renderGM();};
 selectEngine('04E');
+
