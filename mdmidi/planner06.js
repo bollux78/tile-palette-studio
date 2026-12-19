@@ -57,9 +57,16 @@ function plan(t,sample,allowed,exclude=new Set){
  const seq=[...starts].sort((a,b)=>a-b),seg=[];for(let i=0;i+1<seq.length;i++)for(let f=seq[i];f<seq[i+1];f+=29){let a=Math.round(f*F),z=Math.round(Math.min(f+29,seq[i+1])*F),x=enc(lanes[0],a,z),y=enc(lanes[1],a,z);seg.push(x.length===1&&y.length>1?[f,y,x,1]:[f,x,y,y.length>1?2:0]);}
  return {t,chosen,seg,end};
 }
+function kitLabel(b,filename){
+ // 06E legacy PEA absolute.l "FLUID R3" for line(14,13,2,...).
+ const view=dv(b),ptr=0x103e,slot=CFG+32;
+ if(view.getUint16(ptr-2)!==0x4879||view.getUint32(ptr)!==0x3c16||txt(b,0x3c16,8)!=='FLUID R3')return;
+ const name=(filename||'FLUID R3 GM').replace(/\.sf2$/i,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^ -~]/g,'?').trim().slice(0,23)||'SF2 LOCAL';
+ b.fill(0,slot,slot+24);b.set(new TextEncoder().encode(name),slot);view.setUint32(ptr,slot);
+}
 function pack(stub,plans,settings){
  if(plans.length>128)throw Error('Limite de faixas.');
- let b=new Uint8Array(LIMIT),v=dv(b);b.set(stub);b.fill(0,CFG+256,CFG+256+24*128);b.fill(0,0x18000,0x19400);
+ let b=new Uint8Array(LIMIT),v=dv(b);b.set(stub);kitLabel(b,settings.sfName);b.fill(0,CFG+256,CFG+256+24*128);b.fill(0,0x18000,0x19400);
  let p=BASE;for(let i=0;i<plans.length;i++){let t=plans[i].t;if(p+t.bytes.length>LIMIT)throw Error('ROM cheia');b.set(t.bytes,p);p+=t.bytes.length;b.set(new TextEncoder().encode(t.name.replace(/\.(mid|midi|smf)$/i,'').normalize('NFD').replace(/[^ -~]/g,'').toUpperCase().slice(0,23)),CFG+256+i*24);}
  p+=p&1;p+=2;const offsets=[];for(let i=0;i<plans.length;i++){let q=plans[i];offsets.push(p);v.setUint32(0x18000+i*40,p);v.setUint16(0x18004+i*40,q.seg.length);for(const g of q.chosen)b[0x18008+i*40+(g>>3)]|=1<<(g&7);p+=8*q.seg.length;}
  p=Math.ceil(p/32768)*32768;if(p>LIMIT)throw Error('ROM cheia');
@@ -73,7 +80,7 @@ function pack(stub,plans,settings){
  p+=banks.length*32768;b=b.slice(0,p);b.set([settings.fm,0,settings.fv/5,settings.pv/5,settings.mode],CFG+6);v=dv(b);v.setUint32(420,b.length-1);let sum=0;for(let i=512;i<b.length;i+=2)sum=(sum+(b[i]<<8)+b[i+1])&65535;v.setUint16(398,sum);return b;
 }
 function generate(stub,tracks,settings,sound,allowed){
- const sample=sf2(sound),out=[],rank={55:0,0:1,1:1,2:1,24:1,25:1,29:1,30:1,47:2,106:3,107:3,14:4,45:4,116:4};let batch=[];
+ const sample=typeof sound==="function"?sound:sf2(sound),out=[],rank={55:0,0:1,1:1,2:1,24:1,25:1,29:1,30:1,47:2,106:3,107:3,14:4,45:4,116:4};let batch=[];
  for(const t of tracks){let excluded=new Set(),q=plan(t,sample,allowed,excluded);if(batch.length){try{pack(stub,[...batch,q],settings);batch.push(q);continue;}catch(e){if(e.message!=='ROM cheia')throw e;out.push(pack(stub,batch,settings));batch=[];}}
   for(;;){try{pack(stub,[q],settings);break;}catch(e){if(e.message!=='ROM cheia'||!q.chosen.size)throw e;let drop=[...q.chosen].sort((a,b)=>(rank[b]??5)-(rank[a]??5)||b-a)[0];excluded.add(drop);q=plan(t,sample,allowed,excluded);}}
   batch.push(q);
