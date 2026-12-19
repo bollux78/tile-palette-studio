@@ -4,7 +4,17 @@ const fmt=n=>(n/1048576).toLocaleString('pt-BR',{minimumFractionDigits:2,maximum
 function status(s,err=false){$('status').textContent=s;$('status').classList.toggle('error',err);}
 function settings(){return {fm:+$('fm').value,pcm:+$('pcm').value,fv:+$('fv').value,pv:+$('pv').value,mode:+$('mode').value};}
 function refreshBanks(){for(const k of ['fm','pcm']){const before=+$(k).value;$(k).replaceChildren(...M.banks(stub,k).map((name,i)=>new Option(String(i+1).padStart(2,'0')+' · '+name,i)));$(k).value=Math.min(before,M.banks(stub,k).length-1);}}
-function loadStub(b){M.checkStub(b);if(M.version(b).startsWith('05'))throw Error('A série 05 foi descontinuada. Selecione 04E ou 06E.');stub=b.slice();
+// MC68000: CC121 must preserve program and cannot store longs at odd addresses.
+// Match only the known instruction sequence in 04E/04G and 06E.
+function fixCC121(b){
+ const offset=M.version(b)==='06E'?0x280e:0x2906;
+ const old=[0x21,0x7c,0x64,0x7f,0x40,0x00,0x02,0x43,0x21,0x7c,0x7f,0x7f,0x02,0x00,0x02,0x47,0x42,0x28,0x02,0x4b];
+ if(old.every((x,i)=>b[offset+i]===x)){
+  // lea 0x243(a0),a0; move.b #100,(a0)+; two aligned move.l stores
+  b.set([0x41,0xe8,0x02,0x43,0x10,0xfc,0x00,0x64,0x20,0xfc,0x7f,0x40,0x00,0x7f,0x20,0xfc,0x7f,0x02,0x00,0x00],offset);
+ }
+}
+function loadStub(b){M.checkStub(b);if(M.version(b).startsWith('05'))throw Error('A série 05 foi descontinuada. Selecione 04E ou 06E.');stub=b.slice();fixCC121(stub);
  const engine=$('engine'),local=M.version(stub).startsWith('06');
  engine.querySelector('option[data-local]')?.remove();
  if(local&&M.version(stub)!=='06E'){const opt=new Option(M.version(stub)==='06B'?'06B · One Shot (local)':'06A · Multi PCM (local)',M.version(stub));opt.disabled=true;opt.dataset.local='1';engine.add(opt);}
