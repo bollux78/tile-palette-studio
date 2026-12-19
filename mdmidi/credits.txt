@@ -148,3 +148,7 @@ is licensed under the GPL; either version 2 of the License, or (at your
 option) any later version, see `/usr/share/common-licenses/GPL-2'.
 
 05C experimental: additional FluidR3 GM 128 KiB nominal bank at 14.7 kHz, derived directly from the MIT-licensed FluidR3 GM soundfont (same attribution above). All other public banks unchanged from 05B public selection. No Alice, TimGM or private PCM banks are distributed by this page. Local custom full stubs remain in the browser.
+
+06E FM 03 — GS by Papiezak and Sneakernets (converted from gs-by-papiezak-and-sneakernets.wopn). MIT, Copyright (c) 2017 Shannon Freeman. Full DMXOPN2 license above.
+https://github.com/papiezak/DMXOPN2
+https://github.com/sneakernets/DMXOPN2
