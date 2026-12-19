@@ -10,7 +10,7 @@ function loadStub(b){M.checkStub(b);stub=b.slice();
  if(local&&M.version(stub)!=='06E'){const opt=new Option(M.version(stub)==='06B'?'06B · One Shot (local)':'06A · Multi PCM (local)',M.version(stub));opt.disabled=true;opt.dataset.local='1';engine.add(opt);}
  engine.value=M.version(stub);$('planOptions').hidden=M.version(stub)!=='06E';$('pcm').disabled=M.version(stub)==='06E';$('chipmode').textContent='PLAYER NATIVO · '+M.version(stub)+(M.version(stub)==='05C'?' EXPERIMENTAL':'');refreshBanks();const is06=M.version(stub)==='06E';$('pcm').hidden=is06;document.querySelector('label[for="pcm"]').hidden=is06;const c=M.CFG;$('fm').value=stub[c+6];$('pcm').value=stub[c+7];$('fv').value=stub[c+8]*5;$('pv').value=stub[c+9]*5;$('mode').value=stub[c+10];volumes();render();}
 function volumes(){for(const k of ['f','p'])$(k+'val').textContent=$(k+'v').value+'%';}
-function render(){const list=$('tracks');list.replaceChildren();if(!tracks.length){const p=document.createElement('p');p.className='empty';p.textContent='Nenhuma música adicionada.';list.append(p);}
+function render(){if(stub&&M.version(stub)==="06E")renderGM();const list=$('tracks');list.replaceChildren();if(!tracks.length){const p=document.createElement('p');p.className='empty';p.textContent='Nenhuma música adicionada.';list.append(p);}
  tracks.forEach((t,i)=>{const row=document.createElement('div');row.className='track';const num=document.createElement('span');num.className='num';num.textContent=String(i+1).padStart(2,'0');const title=document.createElement('div');title.className='title';title.textContent=t.name;const meta=document.createElement('div');meta.className='meta';meta.textContent=(t.bytes.length/1024).toFixed(1)+' KiB · SMF '+t.info.format+' · '+t.info.tracks+' trilhas';title.append(meta);row.append(num,title);
  for(const [sym,desc,delta] of [['↑','Subir',-1],['↓','Descer',1],['×','Remover',0]]){const b=document.createElement('button');b.textContent=sym;b.title=desc;b.setAttribute('aria-label',desc+' '+t.name);b.disabled=delta!==0&&(i+delta<0||i+delta>=tracks.length);b.onclick=()=>{if(!delta)tracks.splice(i,1);else [tracks[i],tracks[i+delta]]=[tracks[i+delta],tracks[i]];render();};row.append(b);}list.append(row);});
  const plan=stub&&M.version(stub)==='06E';const n=(stub?M.baseOf(stub):M.BASE)+tracks.reduce((a,t)=>a+t.bytes.length,0);$('count').textContent=tracks.length+' / 128 faixas';$('size').textContent=fmt(n)+' / 4 MiB'+(plan?' (sem PCM; divide em ROMs)':'');$('usage').value=n/1048576;$('export').disabled=loading||!stub||!tracks.length||(!plan&&n>M.LIMIT)||(plan&&$('source06').value==='local'&&!$('sf2').files.length);$('stub').disabled=loading||!stub;$('clear').disabled=!tracks.length;}
@@ -23,7 +23,7 @@ $('source06').onchange=()=>{const local=$('source06').value==='local';$('local06
 $('export').onclick=async()=>{if(loading)return;try{
  const title=$('name').value.trim().replace(/[\\/:*?"<>|]/g,'_').replace(/\.bin$/i,'')||'MDMidi-Album';
  if(M.version(stub)==='06E'){loading=true;render();status('Planejando PCM localmente. Aguarde...');await new Promise(r=>setTimeout(r,50));
- const allowed=new Set($('programs').value.split(',').map(x=>x.trim()).filter(Boolean).map(Number));if([...allowed].some(x=>!Number.isInteger(x)||x<0||x>127))throw Error('Programas GM inválidos.');
+ const allowed=selectedGM();
  const songs=tracks.slice(),base=stub.slice(),opts=settings(),local=$('source06').value==='local';
  if(!local)status('Carregando bancos FluidR3 GM da playlist…');
  opts.sfName=local?$('sf2').files[0].name:'FLUID R3 GM';
@@ -40,5 +40,48 @@ async function selectEngine(v){if(loading)return;if(v.startsWith('06')&&v!=='06E
  loadStub(publicStubs[v]);status(v==='05C'?'05C experimental · verifique a sincronia e o aviso de underrun.':'Player '+v+' pronto.');}catch(e){if(stub)$('engine').value=M.version(stub);status('Não foi possível carregar o player. '+e.message,true);}finally{loading=false;$('custom').disabled=false;$('bank').disabled=false;$('engine').disabled=false;render();}}
 $('engine').onchange=()=>selectEngine($('engine').value);
 $('reset').onclick=()=>selectEngine($('engine').value);
-selectEngine('04E');
 
+
+const gmNames=`Piano acústico|Piano brilhante|Piano elétrico de cauda|Piano honky-tonk|Piano elétrico 1|Piano elétrico 2|Cravo|Clavinete
+Celesta|Glockenspiel|Caixa de música|Vibrafone|Marimba|Xilofone|Sinos tubulares|Dulcimer
+Órgão de barras|Órgão percussivo|Órgão de rock|Órgão de igreja|Harmônio|Acordeão|Gaita|Bandoneon
+Violão de náilon|Violão de aço|Guitarra jazz|Guitarra limpa|Guitarra abafada|Guitarra overdrive|Guitarra distorcida|Harmônicos de guitarra
+Baixo acústico|Baixo dedilhado|Baixo com palheta|Baixo fretless|Slap bass 1|Slap bass 2|Baixo sintetizado 1|Baixo sintetizado 2
+Violino|Viola|Violoncelo|Contrabaixo|Cordas em tremolo|Cordas pizzicato|Harpa|Tímpanos
+Cordas 1|Cordas 2|Cordas sintéticas 1|Cordas sintéticas 2|Coro Ah|Voz Oh|Voz sintetizada|Orchestra Hit
+Trompete|Trombone|Tuba|Trompete com surdina|Trompa|Metais|Metais sintéticos 1|Metais sintéticos 2
+Sax soprano|Sax alto|Sax tenor|Sax barítono|Oboé|Corne inglês|Fagote|Clarinete
+Flautim|Flauta|Flauta doce|Flauta de Pã|Garrafa soprada|Shakuhachi|Assobio|Ocarina
+Lead quadrado|Lead dente de serra|Lead calliope|Lead chiff|Lead charang|Lead de voz|Lead de quintas|Lead baixo
+Pad new age|Pad quente|Pad polissintético|Pad coral|Pad cordas friccionadas|Pad metálico|Pad halo|Pad varredura
+Chuva|Trilha sonora|Cristal|Atmosfera|Brilho|Duendes|Ecos|Ficção científica
+Sitar|Banjo|Shamisen|Koto|Kalimba|Gaita de foles|Rabeca|Shanai
+Sino agudo|Agogô|Steel drums|Bloco de madeira|Taiko|Tom melódico|Tambor sintético|Prato invertido
+Ruído de cordas|Respiração|Mar|Pássaro|Telefone|Helicóptero|Aplausos|Disparo`.split(/[|\n]/);
+const defaults=[0,1,2,14,24,25,45,47,55,106,107,116],fluidGM=new Set([...defaults,29,30]),countsCache=new WeakMap();
+let chosenGM=new Set(defaults);
+function selectedGM(){return new Set([...chosenGM].filter(g=>$('source06').value==='local'||fluidGM.has(g)));}
+function renderGM(){
+ const counts=new Uint32Array(128),local=$('source06').value==='local';let errors=0;
+ for(const t of tracks){
+  if(!countsCache.has(t)){
+   try{const a=new Uint32Array(128);for(const [,c,g] of MDMidi06.events(t.bytes).notes)if(c!==9)a[g]++;countsCache.set(t,a);}
+   catch{countsCache.set(t,null);}
+  }
+  const a=countsCache.get(t);if(!a){errors++;continue;}a.forEach((x,i)=>counts[i]+=x);
+ }
+ const order=gmNames.map((_,g)=>g).sort((a,b)=>counts[b]-counts[a]||a-b);
+ $('usedGM').replaceChildren();$('otherGM').replaceChildren();
+ $('pcmStats').textContent=(counts.some(Boolean)?'Mais tocados na playlist · notas':tracks.length?'Nenhum instrumento melódico identificado.':'Adicione um MIDI para ver os mais tocados.')+(errors?' Análise incompleta em '+errors+' faixa(s).':'');
+ for(const g of order){
+  const ready=local||fluidGM.has(g);if(!counts[g]&&!ready)continue;
+  const row=document.createElement('label'),cb=document.createElement('input'),name=document.createElement('span'),meta=document.createElement('small');
+  row.className='gmItem';cb.type='checkbox';cb.value=g;cb.checked=ready&&chosenGM.has(g);cb.disabled=!ready;
+  cb.onchange=()=>{if(cb.checked)chosenGM.add(g);else chosenGM.delete(g);};
+  name.textContent=g+' · '+gmNames[g];meta.textContent=counts[g]?counts[g].toLocaleString('pt-BR')+(ready?'':' · só com SF2'):'';
+  row.append(cb,name,meta);$(counts[g]?'usedGM':'otherGM').append(row);
+ }
+}
+$('drumsOnly').onclick=()=>{chosenGM.clear();renderGM();};
+$('gmReset').onclick=()=>{chosenGM=new Set(defaults);renderGM();};
+selectEngine('04E');
