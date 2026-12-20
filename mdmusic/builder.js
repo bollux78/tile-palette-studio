@@ -1,7 +1,7 @@
 const MiB=1048576,align=(n,k)=>Math.ceil(n/k)*k,enc=new TextEncoder()
 const clean=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^ -~]/g,'?').toUpperCase()
 // The format shown in the playlist comes from the original filename.
-const sourceFormat=t=>(t.name.match(/\.(mid|midi|smf|vgm|vgz|xgc|xg2|mod|wav)$/i)?.[1].toUpperCase()||['','MID','XGC','XG2','MOD','WAV'][t.kind])
+const sourceFormat=t=>(t.name.match(/\.(mid|midi|smf|vgm|vgz|xgc|xg2|mod|mp3|ogg|wav)$/i)?.[1].toUpperCase()||['','MID','XGC','XG2','MOD','WAV'][t.kind])
 const assets=new Map()
 async function loadAsset(name){
  const fluid=name.startsWith('fluid/')
@@ -26,7 +26,8 @@ async function parseFile(name,bytes,rate=14700){
   bytes=new Uint8Array(await new Blob(parts).arrayBuffer());ext='vgm'
  }
  if(ext==='vgm'){
-  bytes=await convertVGM(bytes);ext='xg2'
+  const cd=segaCD(bytes)
+  if(cd){bytes=cd;ext='xgc'}else{bytes=await convertVGM(bytes);ext='xg2'}
  }
  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length),le=i=>v.getUint16(i,true)
  if(['mid','midi','smf'].includes(ext)){
@@ -46,6 +47,8 @@ async function parseFile(name,bytes,rate=14700){
   let n=1084+1024*(1+Math.max(...bytes.subarray(952,952+bytes[950])))
   for(let j=42;j<950;j+=30){let l=v.getUint16(j)*2;if(l>65535)throw Error('Amostra MOD acima de 64 KiB');n+=l}
   if(n>bytes.length)throw Error('MOD truncado')
+ }else if(ext==='mp3'||ext==='ogg'){
+  kind=5;bytes=await compressedPCM(bytes,rate)
  }else if(ext==='wav'){
   kind=5
   if(v.getUint32(0)!==0x52494646||v.getUint32(8)!==0x57415645)throw Error('WAV RIFF inválido')

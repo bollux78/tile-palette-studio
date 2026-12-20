@@ -22,12 +22,31 @@ function wavPCM(b,rate){
  }
  const frames=Math.floor(len/step),n=Math.floor(frames*rate/sr)
  if(n<2||n>15*MiB)throw Error('Duração WAV fora do limite')
- const src=new Float32Array(frames),dst=new Uint8Array(align(n,2)).fill(128)
+ const src=new Float32Array(frames)
  for(let i=0,p=offset;i<frames;i++){
   let s=0
   for(let j=0;j<channels;j++,p+=bits/8)s+=fmt===3?v.getFloat32(p,true):bits===8?(b[p]-128)/128:bits===16?v.getInt16(p,true)/32768:bits===24?((b[p]<<8)|(b[p+1]<<16)|(b[p+2]<<24))/2147483648:v.getInt32(p,true)/2147483648
   src[i]=Number.isFinite(s)?s/channels:0
  }
+ return monoPCM(src,sr,rate)
+}
+async function compressedPCM(bytes,rate){
+ const ctx=new OfflineAudioContext(1,1,44100)
+ let data
+ try{data=await ctx.decodeAudioData(bytes.slice().buffer)}
+ catch{throw Error('Áudio inválido ou codec não suportado pelo navegador')}
+ if(data.duration*rate>15*MiB)throw Error('Áudio maior que 15 MiB após conversão')
+ const src=new Float32Array(data.length)
+ for(let c=0;c<data.numberOfChannels;c++){
+  const channel=data.getChannelData(c)
+  for(let i=0;i<src.length;i++)src[i]+=channel[i]/data.numberOfChannels
+ }
+ return monoPCM(src,data.sampleRate,rate)
+}
+function monoPCM(src,sr,rate){
+ const frames=src.length,n=Math.floor(frames*rate/sr)
+ if(n<2||n>15*MiB)throw Error('Duração de áudio fora do limite')
+ const dst=new Uint8Array(align(n,2)).fill(128)
  const cutoff=.94*Math.min(1,rate/sr),radius=Math.min(96,Math.ceil(9/cutoff)),phases=[]
  for(let j=0;j<256;j++){
   const k=new Float32Array(radius*2);let sum=0

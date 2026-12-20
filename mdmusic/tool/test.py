@@ -1,6 +1,6 @@
 from playwright.sync_api import sync_playwright
 from pathlib import Path
-import struct,gzip,sys,math,io,wave,hashlib
+import base64,struct,gzip,sys,math,io,wave,hashlib
 base=sys.argv[1]
 smf=bytes.fromhex('4d546864000000060000000100604d54726b0000000c00993c6360893c0000ff2f00')
 s=bytes(128+int(67*math.sin(x/4)) for x in range(7350))
@@ -25,11 +25,18 @@ with sync_playwright() as pw:
  assert page.locator('h1 em').evaluate("(el) => getComputedStyle(el).fontStyle")=='italic'
  xg2=bytes(page.evaluate("async v => Array.from(await convertVGM(new Uint8Array(v)))",list(v+cmd)))
  xgc=gzip.decompress(__import__('base64').b64decode((Path(__file__).parent/'tone.b64').read_text()))
- page.locator('#files').set_input_files([file('track.mid',smf),file('beat.vgz',gzip.compress(v+cmd)),file('audio.wav',a.getvalue()),file('resampled.wav',a16.getvalue()),file('beat.vgm',bytes(v+cmd)),file('beat.xg2',xg2),file('tone.xgc',xgc)])
+ rf=bytearray(128);rf[:4]=b'Vgm '
+ for off,x in [(8,0x151),(52,76),(108,12500000)]:struct.pack_into('<I',rf,off,x)
+ rf+=bytes.fromhex('6766c1')+struct.pack('<IH',259,0)+bytes(range(128))*2+b'\xff'
+ rf+=bytes.fromhex('b107c0b100ffb101ffb10304b108fe6144acb108ff66')
+ struct.pack_into('<I',rf,4,len(rf)-4)
+ extra=[file('test.'+ext,base64.b64decode((Path(__file__).parent/('test-'+ext+'.b64')).read_text())) for ext in ['mp3','ogg']]
+ extra.append(file('cd.vgz',gzip.compress(rf)))
+ page.locator('#files').set_input_files([file('track.mid',smf),file('beat.vgz',gzip.compress(v+cmd)),file('audio.wav',a.getvalue()),file('resampled.wav',a16.getvalue()),file('beat.vgm',bytes(v+cmd)),file('beat.xg2',xg2),file('tone.xgc',xgc)]+extra)
  page.wait_for_function('!busy')
  print('RESULT',page.locator('#msg').inner_text(),page.locator('#list').inner_text()[:140],errors)
- assert page.locator('.song').count()==7
- assert [label.split()[0] for label in page.locator('.song small').all_text_contents()]==['MID','VGZ','WAV','WAV','VGM','XG2','XGC']
+ assert page.locator('.song').count()==10
+ assert [label.split()[0] for label in page.locator('.song small').all_text_contents()]==['MID','VGZ','WAV','WAV','VGM','XG2','XGC','MP3','OGG','VGZ']
  for engine,size in [('4','4'),('6','8'),('6','15')]:
   page.select_option('#engine',engine);page.select_option('#limit',size)
   with page.expect_download(timeout=20000) as result:
@@ -38,8 +45,11 @@ with sync_playwright() as pw:
   assert len(r)==int.from_bytes(r[420:424],'big')+1 and len(r)<=int(size)*1048576
   assert r[256:264]==(b'SEGA MEG' if size=='4' else b'SEGA SSF')
   assert sum(x[0] for x in struct.iter_unpack('>H',r[512:]))%65536==int.from_bytes(r[398:400],'big')
-  assert [r[0x1101d+i*64] for i in range(7)]==[1,3,5,5,3,3,2]
-  assert [r[0x11020+i*64:0x11020+i*64+36].split()[1] for i in range(7)]==[b'MID',b'VGZ',b'WAV',b'WAV',b'VGM',b'XG2',b'XGC']
+  assert [r[0x1101d+i*64] for i in range(10)]==[1,3,5,5,3,3,2,5,5,2]
+  assert [r[0x11020+i*64:0x11020+i*64+36].split()[1] for i in range(10)]==[b'MID',b'VGZ',b'WAV',b'WAV',b'VGM',b'XG2',b'XGC',b'MP3',b'OGG',b'VGZ']
+  for k in (7,8):
+   off,n=struct.unpack_from('>II',r,0x11010+k*64)
+   assert n>4000 and len(set(r[off:off+n]))>40
   assert r[0x10004]==3
   assert r[288:305]==b'MDMUSIC STUDIO 04'
   f=0x2e8c if engine=='4' else 0x2d94
