@@ -74,6 +74,40 @@ with sync_playwright() as pw:
  page.set_viewport_size({'width':375,'height':812})
  print('RESULT viewport',page.evaluate('document.documentElement.scrollWidth'))
  assert not errors
+ # Native Master System PSG: NTSC/PAL waits, all four channels and loop.
+ page.click('#clear')
+ psg=bytearray(64);psg[:4]=b'Vgm '
+ # version 1.50, Sega VDP PSG, no YM2413/YM2612.
+ struct.pack_into('<III',psg,8,0x150,3579545,0)
+ struct.pack_into('<HBB',psg,40,9,16,0)
+ commands=bytes.fromhex('50845010509050a8500850b250c0502050d350e750f4626361030072509f50bf50df50ff66')
+ psg+=commands
+ struct.pack_into('<I',psg,4,len(psg)-4)
+ struct.pack_into('<I',psg,28,64-28)
+ page.locator('#files').set_input_files([file('sms.vgm',bytes(psg)),file('sms.vgz',gzip.compress(psg))])
+ page.wait_for_function('!busy')
+ assert page.locator('.song').count()==2
+ assert page.locator('.song small').all_text_contents()==['VGM → XGC · 1 KiB','VGZ → XGC · 1 KiB']
+ x=bytes(page.evaluate('Array.from(tracks[0].bytes)'))
+ assert len(x)<512 and x[252:256]==bytes([0,0,1,0])
+ assert x[260:263]==bytes([1,1,1])
+ assert x[-4:]==bytes([252,3,0,0])
+ assert bytes(page.evaluate('Array.from(tracks[1].bytes)'))==x
+ page.select_option('#engine','4');page.select_option('#limit','4')
+ with page.expect_download(timeout=20000) as download:
+  page.click('#go');page.wait_for_function('!busy')
+ r=download.value.path().read_bytes()
+ assert [r[0x1101d+i*64] for i in range(2)]==[2,2]
+ addr,n=struct.unpack_from('>II',r,0x11010)
+ assert r[addr:addr+n]==x
+ # FM files cannot silently lose their YM2413 part.
+ page.click('#clear')
+ fm=bytearray(psg);struct.pack_into('<I',fm,16,3579545)
+ page.locator('#files').set_input_files(file('sms-fm.vgm',fm))
+ page.wait_for_function('!busy')
+ assert page.locator('.song').count()==0 and 'YM2413' in page.locator('#msg').inner_text()
+ assert not errors
+ print('RESULT Master System PSG VGM/VGZ OK')
  # Exercise repeated directory reads, nested paths and ignored files.
  page.click('#clear')
  page.evaluate("""async () => {

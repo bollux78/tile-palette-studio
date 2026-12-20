@@ -27,7 +27,8 @@ async function parseFile(name,bytes,rate=14700,hq=false){
  }
  if(ext==='vgm'){
   const cd=segaCD(bytes)
-  if(cd){bytes=cd;ext='xgc'}else{bytes=await convertVGM(bytes);ext='xg2'}
+  const psg=cd?null:segaPSG(bytes)
+  if(cd||psg){bytes=cd||psg;ext='xgc'}else{bytes=await convertVGM(bytes);ext='xg2'}
  }
  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length),le=i=>v.getUint16(i,true)
  if(['mid','midi','smf'].includes(ext)){
