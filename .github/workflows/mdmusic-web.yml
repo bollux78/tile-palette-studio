@@ -1,0 +1,26 @@
+name: MDMusic Web
+on:
+  push:
+    branches: [exp/mdmusic-web02]
+permissions:
+  contents: read
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - run: |
+          cd mdmusic/tool
+          curl -fsSL https://raw.githubusercontent.com/Stephane-D/SGDK/d63c5bd24088bf4ef0cdb8ff371e0399ad6023fb/bin/xgm2tool.jar -o tool.jar
+          test "$(git hash-object tool.jar)" = cb7f84ab27512f2e38f7fb40f635ad35a4100f6f
+          mkdir -p target/classes
+          unzip -q tool.jar '*.class' -d target/classes
+          mvn -B -q package
+          wc -c target/sgdk.js
+          gzip -nc target/sgdk.js | base64 -w0 | fold -w6000 | sed 's/^/SGDKJS /'

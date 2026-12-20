@@ -1,0 +1,11 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+<modelVersion>4.0.0</modelVersion><groupId>mdmusic</groupId><artifactId>web</artifactId><version>1</version>
+<properties><maven.compiler.source>11</maven.compiler.source><maven.compiler.target>11</maven.compiler.target><teavm>0.12.3</teavm></properties>
+<dependencies>
+<dependency><groupId>org.teavm</groupId><artifactId>teavm-classlib</artifactId><version>${teavm}</version></dependency>
+<dependency><groupId>org.teavm</groupId><artifactId>teavm-jso</artifactId><version>${teavm}</version></dependency>
+</dependencies>
+<build><plugins><plugin><groupId>org.teavm</groupId><artifactId>teavm-maven-plugin</artifactId><version>${teavm}</version>
+<executions><execution><goals><goal>compile</goal></goals><phase>package</phase></execution></executions>
+<configuration><mainClass>Web</mainClass><targetDirectory>target</targetDirectory><targetFileName>sgdk.js</targetFileName><optimizationLevel>SIMPLE</optimizationLevel><minifying>true</minifying></configuration></plugin></plugins></build>
+</project>
