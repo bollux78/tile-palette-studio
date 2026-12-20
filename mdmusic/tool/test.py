@@ -298,7 +298,7 @@ with sync_playwright() as pw:
  page.locator('#stubOptions').evaluate('(el)=>el.open=true')
  for engine,capacity in [(4,'4'),(6,'8')]:
   page.click('#clear')
-  stub=bytearray(gzip.decompress(page.request.get(base.rstrip('/')+'/midi'+str(engine)+'.gz').body()))
+  stub=bytearray(gzip.decompress((Path(__file__).parent.parent/('midi'+str(engine)+'.gz')).read_bytes()))
   off=0x20000+3*4128
   stub[off:off+4128]=stub[0x20000:0x20000+4128]
   stub[off+4:off+24]=b'PRIVATE TEST'.ljust(20,b'\0')
