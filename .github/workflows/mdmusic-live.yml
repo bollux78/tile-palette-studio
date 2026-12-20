@@ -11,11 +11,13 @@ jobs:
     timeout-minutes: 7
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: e9ae20069e970ac572417b1ee9390ff442cab5f4
       - run: |
           pip install -q playwright
           url=https://bollux78.github.io/tile-palette-studio/mdmusic/
-          for i in {1..24}; do
-            if curl -fsSL "$url" | grep -q "MDMusic Studio 02"; then break; fi
+          for i in {1..3}; do
+            if curl -fsSL "$url" | grep -q "MDMusic Studio 05A"; then break; fi
             sleep 8
           done
           python3 -u mdmusic/tool/test.py "$url"
