@@ -21,6 +21,8 @@ jobs:
           test "$(git hash-object tool.jar)" = cb7f84ab27512f2e38f7fb40f635ad35a4100f6f
           mkdir -p target/classes
           unzip -q tool.jar '*.class' -d target/classes
+          curl -fsSL https://raw.githubusercontent.com/Stephane-D/SGDK/d63c5bd24088bf4ef0cdb8ff371e0399ad6023fb/tools/xgm2tool/src/sgdk/xgm2tool/tool/Util.java -o src/main/java/Util.java
+          python3 adapt.py
           mvn -B -q package
           wc -c target/sgdk.js
           node -e "global.self=global;require('./target/sgdk.js')" || true

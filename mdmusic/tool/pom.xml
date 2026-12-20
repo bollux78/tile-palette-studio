@@ -7,5 +7,5 @@
 </dependencies>
 <build><plugins><plugin><groupId>org.teavm</groupId><artifactId>teavm-maven-plugin</artifactId><version>${teavm}</version>
 <executions><execution><goals><goal>compile</goal></goals><phase>package</phase></execution></executions>
-<configuration><mainClass>Web</mainClass><targetDirectory>target</targetDirectory><targetFileName>sgdk.js</targetFileName><optimizationLevel>ADVANCED</optimizationLevel><minifying>false</minifying></configuration></plugin></plugins></build>
+<configuration><mainClass>Web</mainClass><targetDirectory>target</targetDirectory><targetFileName>sgdk.js</targetFileName><optimizationLevel>ADVANCED</optimizationLevel><minifying>true</minifying></configuration></plugin></plugins></build>
 </project>
