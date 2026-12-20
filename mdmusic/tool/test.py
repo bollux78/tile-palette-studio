@@ -293,3 +293,34 @@ with sync_playwright() as pw:
   page.click('#go');page.wait_for_function('!busy')
  assert download.value.suggested_filename=='Meu Album.bin'
  assert download.value.path().read_bytes()[288:297]==b'MEU ALBUM'
+
+ # Local custom stubs: preserve extra FM bank on both engines and show its name.
+ page.locator('#stubOptions').evaluate('(el)=>el.open=true')
+ for engine,capacity in [(4,'4'),(6,'8')]:
+  page.click('#clear')
+  stub=bytearray(gzip.decompress(page.request.get(base.rstrip('/')+'/midi'+str(engine)+'.gz').body()))
+  off=0x20000+3*4128
+  stub[off:off+4128]=stub[0x20000:0x20000+4128]
+  stub[off+4:off+24]=b'PRIVATE TEST'.ljust(20,b'\0')
+  stub[0x10004]=4
+  page.locator('#customStub').set_input_files(file('custom-'+str(engine)+'.bin',stub))
+  page.wait_for_function('!busy')
+  assert page.locator('#engine').input_value()==str(engine)
+  assert page.locator('#fm option').all_text_contents()[-1]=='PRIVATE TEST'
+  assert '4 bancos FM' in page.locator('#stubStatus').inner_text()
+  page.select_option('#fm',index=3)
+  page.select_option('#limit',capacity)
+  page.locator('#files').set_input_files(file('private.mid',smf))
+  page.wait_for_function('!busy')
+  with page.expect_download(timeout=30000) as download:
+   page.click('#go');page.wait_for_function('!busy',timeout=30000)
+  r=download.value.path().read_bytes()
+  assert r[off:off+4128]==stub[off:off+4128]
+  assert r[0x10004]==4 and r[0x10006]==3
+  page.click('#resetStub')
+  assert page.locator('#fm option').count()==3
+ page.locator('#customStub').set_input_files(file('bad.bin',bytes(256)))
+ page.wait_for_function('!busy')
+ assert 'incompatível' in page.locator('#stubStatus').inner_text()
+ assert not errors
+ print('RESULT private 04G and 06E stubs OK')

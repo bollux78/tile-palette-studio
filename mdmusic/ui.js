@@ -6,6 +6,16 @@ function rates(){
 }
 $('codec').addEventListener('change',rates);rates()
 let busy=false
+const customStubs=new Map(),publicFM=['DMXOPN2','Wohlstand XG','GS Papiezak']
+function refreshStub(){
+ const stub=customStubs.get(+$('engine').value),names=stub?customFMNames(stub.bytes):publicFM
+ const old=$('fm').selectedIndex
+ $('fm').replaceChildren(...names.map(n=>new Option(n)))
+ $('fm').selectedIndex=Math.max(0,Math.min(old,names.length-1))
+ $('stubStatus').textContent=stub?'Stub local: '+stub.name+' · '+names.length+' bancos FM':'Usando o stub público.'
+ $('stubStatus').className=''
+}
+
 for(const [n,name] of Object.entries(programs)){
  const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=n;c.checked=![29,30].includes(+n);l.append(c,' '+n+' · '+name);$('programs').append(l)
 }
@@ -60,6 +70,22 @@ window.ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');if(!busy
 $('clear').onclick=()=>{tracks.length=0;render();tell('')}
 $('reset').onclick=()=>{$('sf').value='';render()}
 for(let e of document.querySelectorAll('aside input,aside select'))e.onchange=()=>{render();tell('')}
+$('engine').onchange=()=>{refreshStub();render();tell('')}
+$('customStub').onchange=async()=>{
+ if(busy)return
+ const f=$('customStub').files[0]
+ if(!f)return
+ lock(true)
+ try{
+  if(f.size>MiB)throw Error('Stub MIDI maior que o formato suportado.')
+  const bytes=new Uint8Array(await f.arrayBuffer()),engine=await validateCustomStub(bytes)
+  customStubs.set(engine,{bytes,name:f.name});$('engine').value=String(engine)
+  refreshStub();render();tell('Stub local carregado.')
+ }catch(e){$('stubStatus').textContent=e.message;$('stubStatus').className='error';tell(e.message,true)}
+ finally{$('customStub').value='';lock(false)}
+}
+$('resetStub').onclick=()=>{customStubs.delete(+$('engine').value);$('customStub').value='';refreshStub();render();tell('')}
+
 $('go').onclick=async()=>{
  if(busy||!tracks.length)return
  render();lock(true)
@@ -73,7 +99,7 @@ $('go').onclick=async()=>{
  progress(0,'Montando a playlist…')
  try{
  await new Promise(r=>setTimeout(r,16))
- const options={limit:+$('limit').value,engine:+$('engine').value,fm:$('fm').selectedIndex,sf:$('sf').files[0],compactLarge:$('compactLarge').checked,name:$('romName').value.trim(),allowed:new Set([...$('programs').querySelectorAll(':checked')].map(x=>+x.value))}
+ const options={limit:+$('limit').value,engine:+$('engine').value,customStub:customStubs.get(+$('engine').value)?.bytes,fm:$('fm').selectedIndex,sf:$('sf').files[0],compactLarge:$('compactLarge').checked,name:$('romName').value.trim(),allowed:new Set([...$('programs').querySelectorAll(':checked')].map(x=>+x.value))}
  const parts=[]
  const buildPart=ts=>build(ts,{...options,progress:(p,label)=>{
   // Estimate by completed tracks and the actual stage of the current build.
@@ -107,4 +133,5 @@ $('go').onclick=async()=>{
  }catch(e){resetProgress();tell(e.message,true)}finally{button.setAttribute('aria-busy','false');lock(false)}
 }
 render()
+
 

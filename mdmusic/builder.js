@@ -17,6 +17,32 @@ async function loadAsset(name){
  }
  try{return (await assets.get(path)).slice()}catch(e){assets.delete(path);throw e}
 }
+// Local MIDI stub components; the MDMusic core and playlist integration
+// remain the published versions. Validate the layout and all patch sites.
+async function validateCustomStub(bytes){
+ const b=bytes
+ const signature=String.fromCharCode(...b.subarray(0x10000,0x10004))
+ const engine=signature==='MDMS'&&b.length===0x60000?4:signature==='MDHQ'&&b.length===0x40000?6:0
+ if(!engine)throw Error('Stub incompatível: use MIDI 04G (384 KiB) ou 06E (256 KiB), sem músicas.')
+ const count=b[0x10004]
+ if(count<1||count>18||b[0x10005]!==1)throw Error('Configuração de bancos do stub incompatível.')
+ for(let i=0;i<count;i++)if(String.fromCharCode(...b.subarray(0x20000+i*4128,0x20004+i*4128))!=='MDF1')throw Error('Banco FM '+(i+1)+' inválido.')
+ if(engine===4&&String.fromCharCode(...b.subarray(0x40001,0x40005))!=='MDP1')throw Error('Banco PCM 04G inválido.')
+ const reference=await loadAsset('midi'+engine+'.bin')
+ const ranges=engine===4?[[0x200,24],[0xcfe,40],[0x16be,6],[0x1222,6],[0xc20,4],[0xc2e,4],[0xc3a,4]]:[[0x200,24],[0xa44,40],[0x1584,6],[0xf10,6],[0x582,4],[0xda4,4],[0x590,4],[0x46c,4],[0x14de,4],[0x97a,4],[0x962,4],[0x96e,4]]
+ if(ranges.some(([p,n])=>!b.subarray(p,p+n).every((x,i)=>x===reference[p+i])))throw Error('Código do stub incompatível com a integração MDMusic.')
+ return engine
+}
+function customFMNames(b){
+ return Array.from({length:b[0x10004]},(_,i)=>String.fromCharCode(...b.subarray(0x20004+i*4128,0x20018+i*4128)).split('\0')[0].replace(/[^ -~]/g,'').trim()||'Banco '+(i+1))
+}
+async function midiStub(options){
+ if(options.customStub){
+  if(await validateCustomStub(options.customStub)!==options.engine)throw Error('Engine MIDI diferente da do stub selecionado.')
+  return options.customStub.slice()
+ }
+ return loadAsset('midi'+options.engine+'.bin')
+}
 async function parseFile(name,bytes,rate=14700,hq=false){
  let ext=name.split('.').pop().toLowerCase(),kind=0,vgmDuration=null
  // Some archives store gzip-compressed VGM with the .vgm extension.
@@ -76,7 +102,7 @@ async function build(list,options){
  await report(0.03,'Carregando player…')
  const opts={fm,mode:0,fv:100,pv:100,sfName:sf?.name},banked=ssf&&engine===6&&mids.length>0,banked4=ssf&&engine===4&&mids.length>0,table=songTableBase(list.length)
  let groups=options.preparedGroups
- let stub=options.preparedMidi||(mids.length?await loadAsset('midi'+engine+'.bin'):new Uint8Array(262144))
+ let stub=options.preparedMidi||(mids.length?await midiStub(options):new Uint8Array(262144))
  if(mids.length&&engine===4)stub=stub.subarray(0,base)
  if(banked){
   if(!groups){
@@ -190,7 +216,7 @@ async function build(list,options){
 async function buildLargeMidiPlaylist(list,options,progress=()=>{}){
  const {fm,sf,allowed}=options,opts={fm,mode:0,fv:100,pv:100,sfName:sf?.name}
  progress(0.02,'Carregando player e bancos PCM…')
- const stub=await loadAsset('midi6.bin')
+ const stub=await midiStub(options)
  const ssf=options.limit>4; if(ssf)opts.windowLimit=MIDI_SSF.windowLimit
  const sound=sf?MDMidi06.sf2(new Uint8Array(await sf.arrayBuffer())):await defaultFluid(list,allowed)
  const parts=[];let completed=0,planned=0
@@ -215,3 +241,4 @@ async function buildLargeMidiPlaylist(list,options,progress=()=>{}){
  if(ssf)await flush()
  return parts
 }
+
