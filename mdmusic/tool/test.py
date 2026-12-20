@@ -62,3 +62,23 @@ with sync_playwright() as pw:
  page.set_viewport_size({'width':375,'height':812})
  print('RESULT viewport',page.evaluate('document.documentElement.scrollWidth'))
  assert not errors
+ # Exercise repeated directory reads, nested paths and ignored files.
+ page.click('#clear')
+ page.evaluate("""async () => {
+ const file=name=>({isFile:true,name,file:ok=>ok(new File([tracksForTest],name))})
+ const tracksForTest=new Uint8Array([77,84,104,100,0,0,0,6,0,0,0,1,0,96,77,84,114,107,0,0,0,12,0,153,60,99,96,137,60,0,0,255,47,0])
+ const dir=(name,...batch)=>({isDirectory:true,name,createReader:()=>({readEntries:ok=>ok(batch.shift()||[])})})
+ const roots=['Alpha','Beta','Gamma'].map(n=>dir(n,[file('10.mid'),file('art.png')],[dir('02',[file('02.mid')])]))
+ await add(droppedFiles({items:roots.map(root=>({kind:'file',webkitGetAsEntry:()=>root}))}))
+ }""")
+ assert page.locator('.song span').all_text_contents()==['02.mid','10.mid']*3
+ page.select_option('#engine','4');page.select_option('#limit','4')
+ with page.expect_download(timeout=20000) as download:
+  page.click('#go')
+ r=download.value.path().read_bytes()
+ for i in range(6):
+  p=0x14000+64*i
+  assert r[p+8]==(i//2*2+2)%6 and r[p+4]==(i//2*2-2)%6
+  assert [b'ALPHA',b'BETA',b'GAMMA'][i//2] in r[p+16:p+64]
+ assert not errors
+ print('RESULT albums OK')

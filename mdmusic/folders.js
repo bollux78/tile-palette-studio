@@ -1,0 +1,47 @@
+const audioName=name=>/\.(mid|midi|smf|vgm|vgz|xgc|xg2|mod|wav|mp3|ogg)$/i.test(name)
+const natural=(a,b)=>a.localeCompare(b,'pt-BR',{numeric:true,sensitivity:'base'})
+function selectedFiles(files){
+ const roots=new Map()
+ return Array.from(files,f=>{
+  const path=f.webkitRelativePath||'',root=path.split('/')[0]
+  if(root&&!roots.has(root))roots.set(root,{name:root})
+  return {f,path,album:roots.get(root)}
+ }).filter(x=>audioName(x.f.name)).sort((a,b)=>natural(a.path,b.path))
+}
+async function droppedFiles(dt){
+ // Capture all handles before leaving the drop event.
+ const roots=Array.from(dt.items||[]).filter(i=>i.kind==='file').map(i=>i.webkitGetAsEntry?.()||i.getAsFile())
+ if(!roots.length)return selectedFiles(dt.files)
+ const out=[]
+ async function walk(e,album){
+  if(!e)return
+  if(e.isDirectory){
+   const reader=e.createReader(),children=[]
+   for(;;){
+    const batch=await new Promise((ok,fail)=>reader.readEntries(ok,fail))
+    if(!batch.length)break
+    children.push(...batch)
+   }
+   for(const child of children.sort((a,b)=>natural(a.name,b.name)))await walk(child,album)
+  }else if(audioName(e.name)){
+   const f=e.isFile?await new Promise((ok,fail)=>e.file(ok,fail)):e
+   out.push({f,album})
+  }
+ }
+ for(const e of roots)await walk(e,e?.isDirectory?{name:e.name}:undefined)
+ return out
+}
+function albumTable(list,rom){
+ const albums=[...new Set(list.map(t=>t.album))]
+ const first=albums.map(a=>list.findIndex(t=>t.album===a))
+ list.forEach((t,i)=>{
+  const idx=albums.indexOf(t.album),p=0x14000+64*i
+  for(let mask=0;mask<16;mask++){
+   const dir=mask&5?-1:1
+   rom[p+mask]=(mask&12)&&albums.length>1?first[(idx+dir+albums.length)%albums.length]:(i+dir+list.length)%list.length
+  }
+  const name=t.album?.name||'ARQUIVOS SOLTOS'
+  const label=albums.length===1&&!t.album?'--- PLAYLIST ---':'ALBUM '+(idx+1)+'/'+albums.length+'  '+clean(name)
+  rom.fill(0,p+16,p+64);rom.set(enc.encode(label.slice(0,36)),p+16)
+ })
+}

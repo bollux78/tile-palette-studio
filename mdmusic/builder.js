@@ -5,7 +5,7 @@ const sourceFormat=t=>(t.name.match(/\.(mid|midi|smf|vgm|vgz|xgc|xg2|mod|mp3|ogg
 const assets=new Map()
 async function loadAsset(name){
  const fluid=name.startsWith('fluid/')
- const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+'?v=05c'
+ const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+'?v=05d'
  if(!assets.has(path)){
   assets.set(path,(async()=>{
    const r=await fetch(path)
@@ -110,6 +110,7 @@ async function build(list,options){
   v.setUint32(p,a);v.setUint32(p+4,n);v.setUint32(p+8,t.rate||0);v.setUint16(p+12,t.kind)
   rom.set(enc.encode((String(i+1).padStart(2,'0')+' '+sourceFormat(t)+'  '+clean(t.name)).slice(0,36)),p+16)
  }
+ albumTable(list,rom)
  v.setUint16(0x11000,list.length);rom[0x11002]=+ssf
  v.setUint32(0,0xfffe00);v.setUint32(4,0x33000);v.setUint32(120,0x33004)
  rom.fill(32,256,512);rom.set(enc.encode(ssf?'SEGA SSF':'SEGA MEGA DRIVE'),256)

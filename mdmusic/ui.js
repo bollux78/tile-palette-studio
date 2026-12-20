@@ -19,7 +19,7 @@ function render(){
  tracks.forEach((t,i)=>{
   if(t.kind===1||!tracks.slice(0,i).some(x=>x.kind===t.kind&&x.bytes.length===t.bytes.length&&x.bytes.every((b,j)=>t.bytes[j]===b)))n+=t.bytes.length
   const row=document.createElement('div'),num=document.createElement('b'),info=document.createElement('div'),s=document.createElement('span'),sub=document.createElement('small')
-  row.className='song';num.className='num';num.textContent=String(i+1).padStart(2,'0');s.textContent=t.name;sub.textContent=sourceFormat(t)+(/^VG[ZM]$/.test(sourceFormat(t))?' → '+types[t.kind]:['MP3','OGG'].includes(sourceFormat(t))?' → PCM':'')+' · '+Math.ceil(t.bytes.length/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'');info.append(s,sub);row.append(num,info)
+  row.className='song';num.className='num';num.textContent=String(i+1).padStart(2,'0');s.textContent=t.name;sub.textContent=(t.album?t.album.name+' · ':'')+sourceFormat(t)+(/^VG[ZM]$/.test(sourceFormat(t))?' → '+types[t.kind]:['MP3','OGG'].includes(sourceFormat(t))?' → PCM':'')+' · '+Math.ceil(t.bytes.length/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'');info.append(s,sub);row.append(num,info)
   function btn(text,title,fn){let b=document.createElement('button');b.textContent=text;b.title=title;b.onclick=()=>{if(!busy)fn()};row.append(b)}
   if(t.kind===2||t.kind===3)btn('↓','Salvar para SD',()=>download(t.bytes,t.name.replace(/\.[^.]+$/,t.kind===3?'.xg2':'.xgc')))
   for(let [sym,j] of [['▲',i-1],['▼',i+1]])if(tracks[j])btn(sym,'Mover',()=>{tracks.splice(i,1);tracks.splice(j,0,t);render()})
@@ -32,14 +32,20 @@ function render(){
 function lock(on){busy=on;for(const e of document.querySelectorAll('button,input,select'))e.disabled=on;$('go').disabled=on||!tracks.length}
 async function add(files){
  if(busy)return;lock(true);const errors=[]
- for(const f of files){tell((/\.vg[zm]$/i.test(f.name)?'Convertendo · ':'Lendo ')+f.name);try{if(f.size>64*MiB)throw Error('Arquivo acima de 64 MiB');tracks.push(await parseFile(f.name,new Uint8Array(await f.arrayBuffer()),+$('rate').value))}catch(e){errors.push(f.name+' — '+e.message)}}
+ try{
+ const entries=await files
+ if(!entries.length)errors.push('Nenhum arquivo compatível encontrado.')
+ for(const {f,album} of entries){tell((/\.vg[zm]$/i.test(f.name)?'Convertendo · ':'Lendo ')+f.name);try{if(f.size>64*MiB)throw Error('Arquivo acima de 64 MiB');tracks.push({...await parseFile(f.name,new Uint8Array(await f.arrayBuffer()),+$('rate').value),album})}catch(e){errors.push(f.name+' — '+e.message)}}
+ }catch(e){errors.push('Falha ao ler pasta. '+e.message)}
  lock(false);render();tell(errors.join('\n'),true)
 }
-$('files').onchange=async e=>{await add([...e.target.files]);e.target.value=''}
+$('files').onchange=async e=>{await add(selectedFiles(e.target.files));e.target.value=''}
+$('folder').onclick=()=>$('directory').click()
+$('directory').onchange=$('files').onchange
 $('drop').onclick=()=>$('files').click()
 window.ondragover=e=>{e.preventDefault();$('drop').classList.add('over')}
 window.ondragleave=()=>$('drop').classList.remove('over')
-window.ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');add([...e.dataTransfer.files])}
+window.ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');if(!busy)add(droppedFiles(e.dataTransfer))}
 $('clear').onclick=()=>{tracks.length=0;render();tell('')}
 $('reset').onclick=()=>{$('sf').value='';render()}
 for(let e of document.querySelectorAll('aside input,aside select'))e.onchange=()=>{render();tell('')}
@@ -60,7 +66,7 @@ $('go').onclick=async()=>{
    parts.push(ok);await generate(ts.slice(lo))}
  }
  await generate(tracks)
- const links=parts.map(({rom},i)=>download(rom,'MDMusic-v05C-'+String(i+1).padStart(2,'0')+'.bin',true))
+ const links=parts.map(({rom},i)=>download(rom,'MDMusic-v05D-'+String(i+1).padStart(2,'0')+'.bin',true))
  $('space').textContent='Ocupação real · '+parts.map(p=>mb(p.used)).join(' + ');$('bar').value=parts[0].used/MiB
  tell(links.length===1?'ROM pronta. O link também está abaixo do botão.':'Playlist dividida em '+links.length+' ROMs. Salve cada parte abaixo.')
  if(links.length===1)links[0].click()
