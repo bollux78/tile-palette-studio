@@ -1,6 +1,6 @@
 from playwright.sync_api import sync_playwright
 from pathlib import Path
-import struct,gzip,sys,math,io,wave
+import struct,gzip,sys,math,io,wave,hashlib
 base=sys.argv[1]
 smf=bytes.fromhex('4d546864000000060000000100604d54726b0000000c00993c6360893c0000ff2f00')
 s=bytes(128+int(67*math.sin(x/4)) for x in range(7350))
@@ -10,6 +10,9 @@ for j,x in [(4,60+len(cmd)),(8,0x160),(24,22050),(44,7670454),(52,12)]:struct.pa
 a=io.BytesIO()
 with wave.open(a,'wb') as w:
  w.setparams((1,1,14700,0,'NONE',''));w.writeframes(s)
+a16=io.BytesIO()
+with wave.open(a16,'wb') as w:
+ w.setparams((1,2,44100,0,'NONE',''));w.writeframes(b''.join(struct.pack('<h',int(20000*math.sin(i*2*math.pi*440/44100))) for i in range(22050)))
 def file(n,b):return dict(name=n,buffer=b,mimeType='application/octet-stream')
 with sync_playwright() as pw:
  browser=pw.chromium.launch(channel='chrome',args=['--no-sandbox'])
@@ -18,10 +21,10 @@ with sync_playwright() as pw:
  page.on('response',lambda r:print('HTTP',r.status,r.url) if r.status>=400 else None)
  page.on('request',lambda r:errors.append(r.method) if r.method!='GET' else None)
  page.goto(base)
- page.locator('#files').set_input_files([file('track.mid',smf),file('beat.vgz',gzip.compress(v+cmd)),file('audio.wav',a.getvalue())])
+ page.locator('#files').set_input_files([file('track.mid',smf),file('beat.vgz',gzip.compress(v+cmd)),file('audio.wav',a.getvalue()),file('resampled.wav',a16.getvalue())])
  page.wait_for_function('!busy')
  print('RESULT',page.locator('#msg').inner_text(),page.locator('#list').inner_text()[:140],errors)
- assert page.locator('.song').count()==3
+ assert page.locator('.song').count()==4
  for engine,size in [('4','4'),('6','8'),('6','15')]:
   page.select_option('#engine',engine);page.select_option('#limit',size)
   with page.expect_download(timeout=20000) as result:
@@ -30,8 +33,16 @@ with sync_playwright() as pw:
   assert len(r)==int.from_bytes(r[420:424],'big')+1 and len(r)<=int(size)*1048576
   assert r[256:264]==(b'SEGA MEG' if size=='4' else b'SEGA SSF')
   assert sum(x[0] for x in struct.iter_unpack('>H',r[512:]))%65536==int.from_bytes(r[398:400],'big')
-  assert [r[0x1101d+i*64] for i in range(3)]==[1,3,5]
+  assert [r[0x1101d+i*64] for i in range(4)]==[1,3,5,5]
   assert r[0x10004]==3
+  assert r[288:305]==b'MDMUSIC STUDIO 04'
+  f=0x2e8c if engine=='4' else 0x2d94
+  assert hashlib.sha256(r[f:f+3072]).hexdigest()=='0d66e6ff6bc83bfe733226e90dae9825554f778c980788e5bca057026b697356'
+  pos,n=struct.unpack_from('>II',r,0x11010+2*64)
+  assert r[pos:pos+n]==s
+  pos,n=struct.unpack_from('>II',r,0x11010+3*64)
+  assert len(set(r[pos:pos+n]))>100
+  assert max(r[pos:pos+n])>=245
  page.set_viewport_size({'width':375,'height':812})
  print('RESULT viewport',page.evaluate('document.documentElement.scrollWidth'))
  assert not errors

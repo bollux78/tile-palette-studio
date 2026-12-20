@@ -14,6 +14,12 @@ function wavPCM(b,rate){
   p+=n+(n&1)
  }
  if(!len||!(channels>=1&&channels<=8)||!(sr>=4000&&sr<=192000)||step!==channels*bits/8||!((fmt===1&&[8,16,24,32].includes(bits))||(fmt===3&&bits===32)))throw Error('Use WAV PCM de 8/16/24/32 bits ou float32')
+ // Preserve input bytes when already in the MegaPCM format at the selected rate.
+ if(fmt===1&&channels===1&&bits===8&&sr===rate){
+  const out=new Uint8Array(align(len,2)).fill(128)
+  out.set(b.subarray(offset,offset+len))
+  return out
+ }
  const frames=Math.floor(len/step),n=Math.floor(frames*rate/sr)
  if(n<2||n>15*MiB)throw Error('Duração WAV fora do limite')
  const src=new Float32Array(frames),dst=new Uint8Array(align(n,2)).fill(128)
@@ -40,7 +46,9 @@ function wavPCM(b,rate){
   for(let j=Math.max(0,-start),end=Math.min(k.length,frames-start);j<end;j++)s+=src[start+j]*k[j]
   tmp[i]=s;peak=Math.max(peak,Math.abs(s))
  }
- const gain=Math.min(4,120/peak)
+ // src/tmp are normalized floats, whereas the DAC uses 128 +/- 127.
+ // Limit amplification to 4x unity and leave peak headroom.
+ const gain=Math.min(4*128,120/peak)
  for(let i=0;i<n;i++)dst[i]=128+Math.round(gain*tmp[i])
  return dst
 }

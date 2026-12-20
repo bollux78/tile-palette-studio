@@ -3,7 +3,7 @@ const clean=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^ -~]
 const assets=new Map()
 async function loadAsset(name){
  const fluid=name.startsWith('fluid/')
- const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+(name==='core.bin'?'?v=03':'')
+ const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+'?v=04'
  if(!assets.has(path)){
   assets.set(path,(async()=>{
    const r=await fetch(path)
@@ -108,7 +108,7 @@ async function build(list,options){
  v.setUint16(0x11000,list.length);rom[0x11002]=+ssf
  v.setUint32(0,0xfffe00);v.setUint32(4,0x33000);v.setUint32(120,0x33004)
  rom.fill(32,256,512);rom.set(enc.encode(ssf?'SEGA SSF':'SEGA MEGA DRIVE'),256)
- for(let p of [288,336])rom.set(enc.encode('MDMUSIC STUDIO 03'),p)
+ for(let p of [288,336])rom.set(enc.encode('MDMUSIC STUDIO 04'),p)
  rom[400]=74;rom.set(enc.encode('JUE'),496)
  const size=ssf?limit*MiB:align(pos,256)
  v.setUint32(416,0);v.setUint32(420,size-1);v.setUint32(424,0xff0000);v.setUint32(428,0xffffff)
