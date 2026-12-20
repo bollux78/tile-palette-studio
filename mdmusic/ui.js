@@ -4,7 +4,7 @@ function rates(){
  const h=$('codec').value==='hq'
  $('rate').replaceChildren(...(h?[16000,13000,14700,19000,20600,25800]:[14700,13000,16000,19000,22050,32000]).map(r=>new Option(r+' Hz · '+r*(h?4:8)/1000+' kb/s'+(r>=25800?' · Turbo':''),r)))
 }
-$('codec').onchange=rates;rates()
+$('codec').addEventListener('change',rates);rates()
 let busy=false
 for(const [n,name] of Object.entries(programs)){
  const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=n;c.checked=![29,30].includes(+n);l.append(c,' '+n+' · '+name);$('programs').append(l)
