@@ -12,7 +12,7 @@ function refreshStub(){
  const old=$('fm').selectedIndex
  $('fm').replaceChildren(...names.map(n=>new Option(n)))
  $('fm').selectedIndex=Math.max(0,Math.min(old,names.length-1))
- $('stubStatus').textContent=stub?'Stub local: '+stub.name+' · '+names.length+' bancos FM':'Usando o stub público.'
+ $('stubStatus').textContent=stub?'Stub local: '+stub.name+' · '+names.length+' bancos FM'+(names.length>3?' · 128 faixas em 4 MiB; 512 em SSF':''):'Usando o stub público.'
  $('stubStatus').className=''
 }
 

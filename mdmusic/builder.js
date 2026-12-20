@@ -100,7 +100,7 @@ async function build(list,options){
  if(!list.length||list.length>playlistMax(options))throw Error('Selecione de 1 a '+playlistMax(options)+' músicas')
  const report=options.progress?async(p,label)=>{options.progress(p,label);await new Promise(r=>setTimeout(r,0))}:async()=>{}
  await report(0.03,'Carregando player…')
- const opts={fm,mode:0,fv:100,pv:100,sfName:sf?.name},banked=ssf&&engine===6&&mids.length>0,banked4=ssf&&engine===4&&mids.length>0,table=songTableBase(list.length)
+ const opts={fm,mode:0,fv:100,pv:100,sfName:sf?.name},banked=ssf&&engine===6&&mids.length>0,banked4=ssf&&engine===4&&mids.length>0,alternate=ssf&&mids.length>0&&list.length>128&&fullStub(options),table=songTableBase(list.length,alternate)
  let groups=options.preparedGroups
  let stub=options.preparedMidi||(mids.length?await midiStub(options):new Uint8Array(262144))
  if(mids.length&&engine===4)stub=stub.subarray(0,base)
@@ -124,7 +124,7 @@ async function build(list,options){
  const core=await loadAsset('core.bin'),rom=new Uint8Array(limit*MiB),v=new DataView(rom.buffer)
  if(core.length>53248||core[0]!==96)throw Error('Núcleo inválido')
  rom.set(stub);rom.set(core,0x33000)
- if(list.length>128)installPlaylist512(rom,core.length)
+ if(list.length>128)installPlaylist512(rom,core.length,alternate)
  if(mids.length){
   rom[65542]=fm
   const pad=engine===4?0xcfe:0xa44
@@ -137,7 +137,7 @@ async function build(list,options){
    v.setUint16(p,0x4ef9);v.setUint32(p+2,0x33000+d)
   }
  }
- let pos=stub.length,offset=base,mi=0
+ let pos=stub.length,offset=alternate&&engine===4?0x70000:base,mi=0
  const addr=[],stored=[]
  if(banked){
   installMidiSSFCode(rom,core.length,6,table)
@@ -192,7 +192,7 @@ async function build(list,options){
   rom.set(enc.encode(timedLabel(String(i+1).padStart(2,'0')+' '+sourceFormat(t)+'  '+clean(t.name),d)),p+16)
   rom[p+52]=0;v.setUint32(p+56,d.ms===null?0xffffffff:d.ms);rom[p+60]=+d.loop
  }
- albumTable(list,rom)
+ albumTable(list,rom,alternate)
  v.setUint16(0x11000,list.length);rom[0x11002]=+ssf
  v.setUint32(0,0xfffe00);v.setUint32(4,0x33000);v.setUint32(120,0x33004)
  rom.fill(32,256,512);rom.set(enc.encode(ssf?'SEGA SSF':'SEGA MEGA DRIVE'),256)

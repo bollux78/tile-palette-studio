@@ -319,6 +319,30 @@ with sync_playwright() as pw:
   assert r[0x10004]==4 and r[0x10006]==3
   page.click('#resetStub')
   assert page.locator('#fm option').count()==3
+ # The full FM table must not collide with 512-track SSF metadata.
+ for engine in [4,6]:
+  stub=bytearray(gzip.decompress((Path(__file__).parent.parent/('midi'+str(engine)+'.gz')).read_bytes()))
+  for i in range(3,18):
+   off=0x20000+i*4128
+   stub[off:off+4128]=stub[0x20000:0x20000+4128]
+   stub[off+4:off+24]=('PRIVATE %02d'%i).encode().ljust(20,b'\0')
+  stub[0x10004]=18
+  page.locator('#customStub').set_input_files(file('full.bin',stub))
+  page.wait_for_function("document.getElementById('fm').options.length === 18")
+  data=page.evaluate("""async ({engine,stub,smf})=>{
+   const customStub=Uint8Array.from(stub),bytes=Uint8Array.from(smf)
+   const tracks=Array.from({length:512},(_,i)=>({kind:1,name:'T'+i+'.mid',bytes}))
+   const options={engine,customStub,limit:8,fm:17,allowed:new Set(),name:'FULL'}
+   const parts=engine===6?await buildLargeMidiPlaylist(tracks,options):[await build(tracks,options)]
+   return parts.map(({rom})=>{
+    const v=new DataView(rom.buffer)
+    return {n:v.getUint16(0x11000),fm:rom[0x10006],bankOK:rom.subarray(0x20000,0x32240).every((x,i)=>x===customStub[0x20000+i]),table:v.getUint32(0x39542)}
+   })
+  }""",dict(engine=engine,stub=list(stub),smf=list(smf)))
+  assert sum(x['n'] for x in data)==512
+  assert all(x['fm']==17 and x['bankOK'] and (x['n']<=128 or x['table']==0x60000) for x in data)
+  page.click('#resetStub')
+ print('RESULT private FULL 512-track SSF bank isolation OK')
  page.locator('#customStub').set_input_files(file('bad.bin',bytes(256)))
  page.wait_for_function('!busy')
  assert 'incompatível' in page.locator('#stubStatus').inner_text()

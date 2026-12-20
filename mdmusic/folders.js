@@ -31,12 +31,12 @@ async function droppedFiles(dt){
  for(const e of roots)await walk(e,e?.isDirectory?{name:e.name}:undefined)
  return out
 }
-function albumTable(list,rom){
+function albumTable(list,rom,alternate=false){
  const albums=[...new Set(list.map(t=>t.album))]
  const totals=new Map(albums.map(a=>[a,sumDurations(list.filter(t=>t.album===a))]))
  const first=albums.map(a=>list.findIndex(t=>t.album===a)),wide=list.length>128,v=new DataView(rom.buffer)
  list.forEach((t,i)=>{
-  const idx=albums.indexOf(t.album),p=wide?ALBUM512+48*i:0x14000+64*i
+  const idx=albums.indexOf(t.album),p=wide?(alternate?0x68000:ALBUM512)+48*i:0x14000+64*i
   if(wide){
    for(let j=0;j<4;j++){
     const dir=j%2?1:-1
