@@ -19,7 +19,7 @@ function render(){
  tracks.forEach((t,i)=>{
   if(t.kind===1||!tracks.slice(0,i).some(x=>x.kind===t.kind&&x.bytes.length===t.bytes.length&&x.bytes.every((b,j)=>t.bytes[j]===b)))n+=t.bytes.length
   const row=document.createElement('div'),num=document.createElement('b'),info=document.createElement('div'),s=document.createElement('span'),sub=document.createElement('small')
-  row.className='song';num.className='num';num.textContent=String(i+1).padStart(2,'0');s.textContent=t.name;sub.textContent=types[t.kind]+' · '+Math.ceil(t.bytes.length/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'');info.append(s,sub);row.append(num,info)
+  row.className='song';num.className='num';num.textContent=String(i+1).padStart(2,'0');s.textContent=t.name;sub.textContent=sourceFormat(t)+(sourceFormat(t)!==types[t.kind]&&t.kind===3?' → XG2':'')+' · '+Math.ceil(t.bytes.length/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'');info.append(s,sub);row.append(num,info)
   function btn(text,title,fn){let b=document.createElement('button');b.textContent=text;b.title=title;b.onclick=()=>{if(!busy)fn()};row.append(b)}
   if(t.kind===2||t.kind===3)btn('↓','Salvar para SD',()=>download(t.bytes,t.name.replace(/\.[^.]+$/,t.kind===3?'.xg2':'.xgc')))
   for(let [sym,j] of [['▲',i-1],['▼',i+1]])if(tracks[j])btn(sym,'Mover',()=>{tracks.splice(i,1);tracks.splice(j,0,t);render()})
@@ -60,7 +60,7 @@ $('go').onclick=async()=>{
    parts.push(ok);await generate(ts.slice(lo))}
  }
  await generate(tracks)
- const links=parts.map(({rom},i)=>download(rom,'MDMusic-v04-'+String(i+1).padStart(2,'0')+'.bin',true))
+ const links=parts.map(({rom},i)=>download(rom,'MDMusic-v04.1-'+String(i+1).padStart(2,'0')+'.bin',true))
  $('space').textContent='Ocupação real · '+parts.map(p=>mb(p.used)).join(' + ');$('bar').value=parts[0].used/MiB
  tell(links.length===1?'ROM pronta. O link também está abaixo do botão.':'Playlist dividida em '+links.length+' ROMs. Salve cada parte abaixo.')
  if(links.length===1)links[0].click()

@@ -1,5 +1,7 @@
 const MiB=1048576,align=(n,k)=>Math.ceil(n/k)*k,enc=new TextEncoder()
 const clean=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^ -~]/g,'?').toUpperCase()
+// The format shown in the playlist comes from the original filename.
+const sourceFormat=t=>(t.name.match(/\.(mid|midi|smf|vgm|vgz|xgc|xg2|mod|wav)$/i)?.[1].toUpperCase()||['','MID','XGC','XG2','MOD','WAV'][t.kind])
 const assets=new Map()
 async function loadAsset(name){
  const fluid=name.startsWith('fluid/')
@@ -103,7 +105,7 @@ async function build(list,options){
    }
   }
   v.setUint32(p,a);v.setUint32(p+4,n);v.setUint32(p+8,t.rate||0);v.setUint16(p+12,t.kind)
-  rom.set(enc.encode((String(i+1).padStart(2,'0')+' '+['','MID','XGC','XG2','MOD','WAV'][t.kind]+'  '+clean(t.name)).slice(0,36)),p+16)
+  rom.set(enc.encode((String(i+1).padStart(2,'0')+' '+sourceFormat(t)+'  '+clean(t.name)).slice(0,36)),p+16)
  }
  v.setUint16(0x11000,list.length);rom[0x11002]=+ssf
  v.setUint32(0,0xfffe00);v.setUint32(4,0x33000);v.setUint32(120,0x33004)

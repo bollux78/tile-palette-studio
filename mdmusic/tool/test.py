@@ -21,10 +21,15 @@ with sync_playwright() as pw:
  page.on('response',lambda r:print('HTTP',r.status,r.url) if r.status>=400 else None)
  page.on('request',lambda r:errors.append(r.method) if r.method!='GET' else None)
  page.goto(base)
- page.locator('#files').set_input_files([file('track.mid',smf),file('beat.vgz',gzip.compress(v+cmd)),file('audio.wav',a.getvalue()),file('resampled.wav',a16.getvalue())])
+ assert page.locator('h1').evaluate("(el) => getComputedStyle(el).fontStyle")=='italic'
+ assert page.locator('h1 em').evaluate("(el) => getComputedStyle(el).fontStyle")=='italic'
+ xg2=bytes(page.evaluate("async v => Array.from(await convertVGM(new Uint8Array(v)))",list(v+cmd)))
+ xgc=gzip.decompress(__import__('base64').b64decode((Path(__file__).parent/'tone.b64').read_text()))
+ page.locator('#files').set_input_files([file('track.mid',smf),file('beat.vgz',gzip.compress(v+cmd)),file('audio.wav',a.getvalue()),file('resampled.wav',a16.getvalue()),file('beat.vgm',bytes(v+cmd)),file('beat.xg2',xg2),file('tone.xgc',xgc)])
  page.wait_for_function('!busy')
  print('RESULT',page.locator('#msg').inner_text(),page.locator('#list').inner_text()[:140],errors)
- assert page.locator('.song').count()==4
+ assert page.locator('.song').count()==7
+ assert [label.split()[0] for label in page.locator('.song small').all_text_contents()]==['MID','VGZ','WAV','WAV','VGM','XG2','XGC']
  for engine,size in [('4','4'),('6','8'),('6','15')]:
   page.select_option('#engine',engine);page.select_option('#limit',size)
   with page.expect_download(timeout=20000) as result:
@@ -33,7 +38,8 @@ with sync_playwright() as pw:
   assert len(r)==int.from_bytes(r[420:424],'big')+1 and len(r)<=int(size)*1048576
   assert r[256:264]==(b'SEGA MEG' if size=='4' else b'SEGA SSF')
   assert sum(x[0] for x in struct.iter_unpack('>H',r[512:]))%65536==int.from_bytes(r[398:400],'big')
-  assert [r[0x1101d+i*64] for i in range(4)]==[1,3,5,5]
+  assert [r[0x1101d+i*64] for i in range(7)]==[1,3,5,5,3,3,2]
+  assert [r[0x11020+i*64:0x11020+i*64+36].split()[1] for i in range(7)]==[b'MID',b'VGZ',b'WAV',b'WAV',b'VGM',b'XG2',b'XGC']
   assert r[0x10004]==3
   assert r[288:305]==b'MDMUSIC STUDIO 04'
   f=0x2e8c if engine=='4' else 0x2d94
