@@ -2,6 +2,7 @@ name: MDMusic Web
 on:
   push:
     branches: [exp/mdmusic-web02]
+    paths: ["mdmusic/tool/src/**", "mdmusic/tool/pom.xml", "mdmusic/tool/adapt.py"]
 permissions:
   contents: read
 jobs:

@@ -1,0 +1,37 @@
+from playwright.sync_api import sync_playwright
+from pathlib import Path
+import struct,gzip,sys,math,io,wave
+base=sys.argv[1]
+smf=bytes.fromhex('4d546864000000060000000100604d54726b0000000c00993c6360893c0000ff2f00')
+s=bytes(128+int(67*math.sin(x/4)) for x in range(7350))
+cmd=bytes.fromhex('676600')+struct.pack('<I',len(s))+s+bytes.fromhex('522b8053b6c0e000000000')+bytes([131])*7350+bytes.fromhex('522b0066')
+v=bytearray(64);v[:4]=b'Vgm '
+for j,x in [(4,60+len(cmd)),(8,0x160),(24,22050),(44,7670454),(52,12)]:struct.pack_into('<I',v,j,x)
+a=io.BytesIO()
+with wave.open(a,'wb') as w:
+ w.setparams((1,1,14700,0,'NONE',''));w.writeframes(s)
+def file(n,b):return dict(name=n,buffer=b,mimeType='application/octet-stream')
+with sync_playwright() as pw:
+ browser=pw.chromium.launch(channel='chrome',args=['--no-sandbox'])
+ page=browser.new_page();errors=[]
+ page.on('pageerror',lambda e:errors.append(str(e)))
+ page.on('response',lambda r:print('HTTP',r.status,r.url) if r.status>=400 else None)
+ page.on('request',lambda r:errors.append(r.method) if r.method!='GET' else None)
+ page.goto(base)
+ page.locator('#files').set_input_files([file('track.mid',smf),file('beat.vgz',gzip.compress(v+cmd)),file('audio.wav',a.getvalue())])
+ page.wait_for_function('!busy')
+ print('RESULT',page.locator('#msg').inner_text(),page.locator('#list').inner_text()[:140],errors)
+ assert page.locator('.song').count()==3
+ for engine,size in [('4','4'),('6','8'),('6','15')]:
+  page.select_option('#engine',engine);page.select_option('#limit',size)
+  with page.expect_download(timeout=20000) as result:
+   page.click('#go');page.wait_for_function('!busy');print('RESULT',engine,size,page.locator('#msg').inner_text(),errors)
+  r=result.value.path().read_bytes()
+  assert len(r)==int.from_bytes(r[420:424],'big')+1 and len(r)<=int(size)*1048576
+  assert r[256:264]==(b'SEGA MEG' if size=='4' else b'SEGA SSF')
+  assert sum(x[0] for x in struct.iter_unpack('>H',r[512:]))%65536==int.from_bytes(r[398:400],'big')
+  assert [r[0x1101d+i*64] for i in range(3)]==[1,3,5]
+  assert r[0x10004]==3
+ page.set_viewport_size({'width':375,'height':812})
+ print('RESULT viewport',page.evaluate('document.documentElement.scrollWidth'))
+ assert not errors

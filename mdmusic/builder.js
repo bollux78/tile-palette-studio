@@ -1,0 +1,118 @@
+const MiB=1048576,align=(n,k)=>Math.ceil(n/k)*k,enc=new TextEncoder()
+const clean=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^ -~]/g,'?').toUpperCase()
+const assets=new Map()
+async function loadAsset(name){
+ const fluid=name.startsWith('fluid/')
+ const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')
+ if(!assets.has(path)){
+  assets.set(path,(async()=>{
+   const r=await fetch(path)
+   if(!r.ok)throw Error('Falha ao buscar '+name)
+   let b=new Uint8Array(await r.arrayBuffer())
+   if(!fluid&&b[0]===31&&b[1]===139)b=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+   return b
+  })())
+ }
+ try{return (await assets.get(path)).slice()}catch(e){assets.delete(path);throw e}
+}
+async function parseFile(name,bytes,rate=14700){
+ let ext=name.split('.').pop().toLowerCase(),kind=0
+ if(ext==='vgz'){
+  const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(),parts=[]
+  let n=0
+  for(;;){const {done,value}=await reader.read();if(done)break;n+=value.length;if(n>32*MiB){await reader.cancel();throw Error('VGZ expandido acima de 32 MiB')}parts.push(value)}
+  bytes=new Uint8Array(await new Blob(parts).arrayBuffer());ext='vgm'
+ }
+ if(ext==='vgm'){
+  bytes=await convertVGM(bytes);ext='xg2'
+ }
+ const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length),le=i=>v.getUint16(i,true)
+ if(['mid','midi','smf'].includes(ext)){
+  MDMidi.midiInfo(bytes);MDMidi06.events(bytes);kind=1
+ }else if(ext==='xgc'){
+  kind=2;let i=256+le(252)*256
+  if(bytes.length>0x1fff00||bytes[254]>1||(bytes[255]&252)||i+5>bytes.length)throw Error('XGC inválido')
+  for(let j=0;j<252;j+=4)if(!le(j+2)||(le(j)===65535?le(j+2)!==1:le(j)+le(j+2)>le(252)))throw Error('Tabela XGC inválida')
+  let end=i+4+v.getUint32(i,true);i+=4
+  if(end>bytes.length||end<=i)throw Error('XGC truncado')
+  while(i<end){let n=bytes[i];if(!n||i+n>end)throw Error('Quadro XGC inválido');i+=n}
+ }else if(ext==='xg2'){
+  kind=3;if(bytes.length>0x1fff00||bytes[0]!==16||(bytes[1]&242)||!le(4)||!le(6)||256*(1+le(2)+le(4)+le(6))>bytes.length)throw Error('XG2 incompatível')
+ }else if(ext==='mod'){
+  kind=4
+  if(!['M.K.','M!K!','4CHN','FLT4'].includes(String.fromCharCode(...bytes.slice(1080,1084)))||!bytes[950]||bytes[950]>128)throw Error('Use MOD ProTracker de 4 canais')
+  let n=1084+1024*(1+Math.max(...bytes.subarray(952,952+bytes[950])))
+  for(let j=42;j<950;j+=30){let l=v.getUint16(j)*2;if(l>65535)throw Error('Amostra MOD acima de 64 KiB');n+=l}
+  if(n>bytes.length)throw Error('MOD truncado')
+ }else if(ext==='wav'){
+  kind=5
+  if(v.getUint32(0)!==0x52494646||v.getUint32(8)!==0x57415645)throw Error('WAV RIFF inválido')
+  bytes=wavPCM(bytes,rate)
+ }else throw Error('Formato desconhecido')
+ return {name,bytes,kind,rate}
+}
+async function build(list,options){
+ const {limit,engine,fm,allowed,sf}=options,ssf=limit>4,mids=list.filter(t=>t.kind===1),base=engine===4?0x60000:262144
+ if(!list.length||list.length>128)throw Error('Selecione de 1 a 128 músicas')
+ const opts={fm,mode:0,fv:100,pv:100,sfName:sf?.name}
+ let stub=mids.length?await loadAsset('midi'+engine+'.bin'):new Uint8Array(262144)
+ if(mids.length&&engine===4)stub=stub.subarray(0,base)
+ if(mids.length&&engine===6){
+  const sound=sf?MDMidi06.sf2(new Uint8Array(await sf.arrayBuffer())):await defaultFluid(mids,allowed)
+  stub=(await MDMidi06.fitOne(stub,mids,opts,sound,allowed)).rom
+ }
+ const core=await loadAsset('core.bin'),rom=new Uint8Array(limit*MiB),v=new DataView(rom.buffer)
+ if(core.length>53248||core[0]!==96)throw Error('Núcleo inválido')
+ rom.set(stub);rom.set(core,0x33000)
+ if(mids.length){
+  rom[65542]=fm
+  const pad=engine===4?0xcfe:0xa44
+  if(v.getUint16(pad)!==0x227c||v.getUint32(pad+2)!==0xa10003||v.getUint16(pad+20)!==0x1011||v.getUint16(pad+36)!==0x1211)throw Error('Controle MIDI incompatível')
+  v.setUint16(pad,0x4eb9);v.setUint32(pad+2,0x33010)
+  v.setUint16(pad+20,0x1019) // (a1)+ high byte, then low byte
+
+  for(const [p,d] of [[engine===4?0x16be:0x1584,8],[engine===4?0x1222:0xf10,12]]){
+   if(v.getUint16(p)!==0x4eb9||v.getUint32(p+2)!==(engine===4?0x794:0x564))throw Error('Stub incompatível')
+   v.setUint16(p,0x4ef9);v.setUint32(p+2,0x33000+d)
+  }
+ }
+ let pos=stub.length,offset=base,mi=0
+ const addr=[],stored=[]
+ for(const t of mids){
+  addr.push(offset)
+  if(engine===4){
+   if(offset+t.bytes.length+2>4*MiB)throw Error('MIDI excede janela de 4 MiB')
+   rom.set(t.bytes,offset);pos=offset+t.bytes.length+2
+  }
+  offset+=t.bytes.length
+ }
+ for(let i=0;i<list.length;i++){
+  const t=list[i],p=0x11010+i*64
+  let n=t.bytes.length,a
+  if(t.kind===1){a=addr[mi];v.setUint16(p+14,mi++)}
+  else{
+   const same=stored.find(x=>x.t.kind===t.kind&&x.t.bytes.length===n&&x.t.bytes.every((b,i)=>b===t.bytes[i]))
+   if(same){a=same.a;n=same.n}
+   else{
+   pos=align(pos,256)
+   if(ssf&&(n>2*MiB||n+pos%524288>3*MiB))pos=align(pos,524288)
+   if(ssf&&n>2*MiB&&t.kind!==5)throw Error('Faixa acima de 2 MiB')
+   if(ssf&&t.kind===5&&n>2*MiB)n=align(n,32768)
+   if(pos+n>(ssf?limit*MiB:4*MiB-(t.kind===5?256:0)))throw Error('ROM cheia')
+   a=pos;rom.set(t.bytes,pos);rom.fill(128,pos+t.bytes.length,pos+n);pos+=n;stored.push({t,a,n})
+   }
+  }
+  v.setUint32(p,a);v.setUint32(p+4,n);v.setUint32(p+8,t.rate||0);v.setUint16(p+12,t.kind)
+  rom.set(enc.encode((String(i+1).padStart(2,'0')+' '+['','MID','XGC','XG2','MOD','WAV'][t.kind]+'  '+clean(t.name)).slice(0,36)),p+16)
+ }
+ v.setUint16(0x11000,list.length);rom[0x11002]=+ssf
+ v.setUint32(0,0xfffe00);v.setUint32(4,0x33000);v.setUint32(120,0x33004)
+ rom.fill(32,256,512);rom.set(enc.encode(ssf?'SEGA SSF':'SEGA MEGA DRIVE'),256)
+ for(let p of [288,336])rom.set(enc.encode('MDMUSIC STUDIO 02'),p)
+ rom[400]=74;rom.set(enc.encode('JUE'),496)
+ const size=ssf?limit*MiB:align(pos,256)
+ v.setUint32(416,0);v.setUint32(420,size-1);v.setUint32(424,0xff0000);v.setUint32(428,0xffffff)
+ let sum=0;for(let i=512;i<size;i+=2)sum+=v.getUint16(i)
+ v.setUint16(398,sum&65535)
+ return {rom:rom.slice(0,size),used:pos}
+}

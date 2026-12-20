@@ -1,0 +1,17 @@
+name: Studio Chrome
+on:
+  push:
+    branches: [exp/mdmusic-web02, main]
+    paths: ['mdmusic/**', '.github/workflows/mdmusic-check.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q playwright
+          python3 -m http.server 8311 --bind 127.0.0.1 >/dev/null 2>&1 &
+          python3 -u mdmusic/tool/test.py http://127.0.0.1:8311/mdmusic/
