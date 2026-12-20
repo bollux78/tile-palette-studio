@@ -60,7 +60,7 @@ $('go').onclick=async()=>{
    parts.push(ok);await generate(ts.slice(lo))}
  }
  await generate(tracks)
- const links=parts.map(({rom},i)=>download(rom,'MDMusic-v05A-'+String(i+1).padStart(2,'0')+'.bin',true))
+ const links=parts.map(({rom},i)=>download(rom,'MDMusic-v05C-'+String(i+1).padStart(2,'0')+'.bin',true))
  $('space').textContent='Ocupação real · '+parts.map(p=>mb(p.used)).join(' + ');$('bar').value=parts[0].used/MiB
  tell(links.length===1?'ROM pronta. O link também está abaixo do botão.':'Playlist dividida em '+links.length+' ROMs. Salve cada parte abaixo.')
  if(links.length===1)links[0].click()

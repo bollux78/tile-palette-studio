@@ -51,9 +51,9 @@ with sync_playwright() as pw:
    off,n=struct.unpack_from('>II',r,0x11010+k*64)
    assert n>4000 and len(set(r[off:off+n]))>40
   assert r[0x10004]==3
-  assert r[288:305]==b'MDMUSIC STUDIO 04'
+  assert r[288:305]==b'MDMUSIC STUDIO 05'
   f=0x2e8c if engine=='4' else 0x2d94
-  assert hashlib.sha256(r[f:f+3072]).hexdigest()=='0d66e6ff6bc83bfe733226e90dae9825554f778c980788e5bca057026b697356'
+  assert hashlib.sha256(r[f:f+3072]).hexdigest()=='58b0b7395bafc2487bb734f27845f9c07553785fa6e88f1be2b0d854a07baae1'
   pos,n=struct.unpack_from('>II',r,0x11010+2*64)
   assert r[pos:pos+n]==s
   pos,n=struct.unpack_from('>II',r,0x11010+3*64)

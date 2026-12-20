@@ -3,10 +3,10 @@ import ast
 import sys
 from pathlib import Path
 
-font = ast.literal_eval(Path(sys.argv[1]).read_text().split('=',1)[1].strip().rstrip(';').replace('{','[').replace('}',']'))[1]
+font = ast.literal_eval(Path(sys.argv[1]).read_text().split('=',1)[1].strip().rstrip(';').replace('{','[').replace('}',']'))[0]
 tiles = bytes(
     ((row >> bit & 1) << 4) | (row >> (bit-1) & 1)
-    for glyph in font for row in glyph for bit in (7,5,3,1)
+    for glyph in font for originalRow in glyph for row in [originalRow | (originalRow >> 1)] for bit in (7,5,3,1)
 )
 assert len(tiles) == 3072
 original = Path(sys.argv[2]).read_bytes()
