@@ -65,13 +65,18 @@ async function parseFile(name,bytes,rate=14700,hq=false){
 async function build(list,options){
  const {limit,engine,fm,allowed,sf}=options,ssf=limit>4,mids=list.filter(t=>t.kind===1),base=engine===4?0x60000:262144
  if(!list.length||list.length>128)throw Error('Selecione de 1 a 128 músicas')
+ const report=options.progress?async(p,label)=>{options.progress(p,label);await new Promise(r=>setTimeout(r,0))}:async()=>{}
+ await report(0.03,'Carregando player…')
  const opts={fm,mode:0,fv:100,pv:100,sfName:sf?.name}
  let stub=mids.length?await loadAsset('midi'+engine+'.bin'):new Uint8Array(262144)
  if(mids.length&&engine===4)stub=stub.subarray(0,base)
  if(mids.length&&engine===6){
+  await report(0.12,sf?'Lendo SoundFont…':'Carregando bancos PCM…')
   const sound=sf?MDMidi06.sf2(new Uint8Array(await sf.arrayBuffer())):await defaultFluid(mids,allowed)
-  stub=(await MDMidi06.fitOne(stub,mids,opts,sound,allowed)).rom
+  await report(0.22,'Preparando instrumentos MIDI…')
+  stub=(await MDMidi06.fitOne(stub,mids,opts,sound,allowed,(label,fraction)=>options.progress?.(0.22+0.30*(fraction||0),label))).rom
  }
+ await report(0.55,'Montando cartucho…')
  const core=await loadAsset('core.bin'),rom=new Uint8Array(limit*MiB),v=new DataView(rom.buffer)
  if(core.length>53248||core[0]!==96)throw Error('Núcleo inválido')
  rom.set(stub);rom.set(core,0x33000)
@@ -98,6 +103,7 @@ async function build(list,options){
   offset+=t.bytes.length
  }
  for(let i=0;i<list.length;i++){
+  await report(0.60+0.30*i/list.length,'Gravando faixa '+(i+1)+' de '+list.length+'…')
   const t=list[i],p=0x11010+i*64
   let n=t.bytes.length,a
   if(t.kind===1){a=addr[mi];v.setUint16(p+14,mi++)}
@@ -124,7 +130,12 @@ async function build(list,options){
  rom[400]=74;rom.set(enc.encode('JUE'),496)
  const size=ssf?limit*MiB:align(pos,256)
  v.setUint32(416,0);v.setUint32(420,size-1);v.setUint32(424,0xff0000);v.setUint32(428,0xffffff)
- let sum=0;for(let i=512;i<size;i+=2)sum+=v.getUint16(i)
+ let sum=0
+ for(let start=512;start<size;start+=MiB){
+  await report(0.90+0.07*start/size,'Finalizando cartucho…')
+  const end=Math.min(size,start+MiB)
+  for(let i=start;i<end;i+=2)sum+=v.getUint16(i)
+ }
  v.setUint16(398,sum&65535)
  return {rom:rom.slice(0,size),used:pos}
 }

@@ -16,7 +16,11 @@ function download(bytes,name,save){
  else{a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
  return a
 }
+function resetProgress(){
+ $('go').classList.remove('active');$('goFill').style.width='0%';$('goLabel').textContent='Gerar ROM .bin'
+}
 function render(){
+ resetProgress()
  $('results').replaceChildren();while(urls.length)URL.revokeObjectURL(urls.pop())
  $('count').textContent='Playlist · '+tracks.length;$('list').replaceChildren()
  $('adv').hidden=$('engine').value!=='6'
@@ -55,27 +59,45 @@ $('clear').onclick=()=>{tracks.length=0;render();tell('')}
 $('reset').onclick=()=>{$('sf').value='';render()}
 for(let e of document.querySelectorAll('aside input,aside select'))e.onchange=()=>{render();tell('')}
 $('go').onclick=async()=>{
- render();lock(true);tell('Montando a playlist…')
+ if(busy||!tracks.length)return
+ render();lock(true)
+ const button=$('go');button.classList.add('active');button.setAttribute('aria-busy','true')
+ let shown=0,finished=0
+ const progress=(p,label)=>{
+  shown=Math.max(shown,Math.min(100,Math.floor(p)))
+  $('goFill').style.width=shown+'%';$('goLabel').textContent='Gerando ROM · '+shown+'%'
+  tell(label)
+ }
+ progress(0,'Montando a playlist…')
  try{
+ await new Promise(r=>setTimeout(r,16))
  const options={limit:+$('limit').value,engine:+$('engine').value,fm:$('fm').selectedIndex,sf:$('sf').files[0],allowed:new Set([...$('programs').querySelectorAll(':checked')].map(x=>+x.value))}
  const parts=[]
+ const buildPart=ts=>build(ts,{...options,progress:(p,label)=>{
+  // Estimate by completed tracks and the actual stage of the current build.
+  // Failed capacity probes do not count as completed tracks.
+  progress(2+93*(finished+ts.length*p)/tracks.length,label)
+ }})
  async function generate(ts){
-  try{parts.push(await build(ts,options))}
+  try{parts.push(await buildPart(ts));finished+=ts.length}
   catch(e){if(ts.length<2||!/cheia|excede|coube|128/.test(e.message))throw e
-   let lo=1,hi=Math.min(128,ts.length-1),ok=await build(ts.slice(0,1),options)
+   let lo=1,hi=Math.min(128,ts.length-1),ok=await buildPart(ts.slice(0,1))
    while(lo<hi){
     const mid=Math.ceil((lo+hi)/2)
-    try{ok=await build(ts.slice(0,mid),options);lo=mid}
+    try{ok=await buildPart(ts.slice(0,mid));lo=mid}
     catch(reason){if(!/cheia|excede|coube|128/.test(reason.message))throw reason;hi=mid-1}
    }
-   parts.push(ok);await generate(ts.slice(lo))}
+   parts.push(ok);finished+=lo;await generate(ts.slice(lo))}
  }
  await generate(tracks)
+ progress(98,'Preparando download…')
+ await new Promise(r=>setTimeout(r,0))
  const links=parts.map(({rom},i)=>download(rom,'MDMusic-v05E-'+String(i+1).padStart(2,'0')+'.bin',true))
  $('space').textContent='Ocupação real · '+parts.map(p=>mb(p.used)).join(' + ');$('bar').value=parts[0].used/MiB
  tell(links.length===1?'ROM pronta. O link também está abaixo do botão.':'Playlist dividida em '+links.length+' ROMs. Salve cada parte abaixo.')
  if(links.length===1)links[0].click()
- }catch(e){tell(e.message,true)}finally{lock(false)}
+ $('goFill').style.width='100%';$('goLabel').textContent='Gerar novamente · 100%'
+ }catch(e){resetProgress();tell(e.message,true)}finally{button.setAttribute('aria-busy','false');lock(false)}
 }
 render()
 

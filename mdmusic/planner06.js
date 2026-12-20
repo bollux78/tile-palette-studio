@@ -111,7 +111,7 @@ async function fitOne(stub,tracks,settings,sound,allowed,progress=()=>{}){
  async function attempt(){
   const plans=[];let held=0;
   for(let i=0;i<tracks.length;i++){
-   const t=tracks[i];progress('Ajustando ROM única · faixa '+(i+1)+' de '+tracks.length);
+   const t=tracks[i];progress('Ajustando ROM única · faixa '+(i+1)+' de '+tracks.length,(i+1)/tracks.length);
    await new Promise(r=>setTimeout(r,0));
    let q=saved.get(i);
    if(!q){q=plan(t,voice,allowed,programs[i],profiles[profile][1],true);

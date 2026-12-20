@@ -41,8 +41,18 @@ with sync_playwright() as pw:
  assert [label.split()[0] for label in page.locator('.song small').all_text_contents()]==['MID','VGZ','WAV','WAV','VGM','XG2','XGC','MP3','OGG','VGZ']
  for engine,size in [('4','4'),('6','8'),('6','15')]:
   page.select_option('#engine',engine);page.select_option('#limit',size)
+  page.evaluate("""() => {
+   window.progressSeen=[];
+   new MutationObserver(()=>{if(document.getElementById('go').getAttribute('aria-busy')==='true')
+    window.progressSeen.push(parseInt(document.getElementById('goFill').style.width)||0);
+   }).observe(document.getElementById('goFill'),{attributes:true});
+  }""")
   with page.expect_download(timeout=20000) as result:
    page.click('#go');page.wait_for_function('!busy');print('RESULT',engine,size,page.locator('#msg').inner_text(),errors)
+  progress=page.evaluate('window.progressSeen')
+  assert any(0<p<100 for p in progress) and progress==sorted(progress),progress
+  assert page.locator('#goFill').evaluate('(el)=>el.style.width')=='100%'
+  assert page.locator('#go').get_attribute('aria-busy')=='false'
   r=result.value.path().read_bytes()
   assert len(r)==int.from_bytes(r[420:424],'big')+1 and len(r)<=int(size)*1048576
   assert r[256:264]==(b'SEGA MEG' if size=='4' else b'SEGA SSF')
@@ -100,3 +110,21 @@ with sync_playwright() as pw:
   if i==0:assert n==4010
  assert not errors
  print('RESULT DPCM-HQ OK')
+
+ # Progress also completes when a playlist needs multiple cartridges.
+ page.click('#clear')
+ page.evaluate("""() => {
+  const bytes=new Uint8Array([77,84,104,100,0,0,0,6,0,0,0,1,0,96,77,84,114,107,0,0,0,12,0,153,60,99,96,137,60,0,0,255,47,0]);
+  for(let i=0;i<129;i++)tracks.push({name:'Track '+i+'.mid',bytes,kind:1});
+  render()
+ }""")
+ page.click('#go');page.wait_for_function('!busy',timeout=30000)
+ assert page.locator('#results a').count()==2
+ assert page.locator('#goFill').evaluate('(el)=>el.style.width')=='100%'
+ assert page.locator('#go').is_enabled()
+ page.click('#clear')
+ page.evaluate("tracks.push({name:'oversized.wav',bytes:new Uint8Array(5*1048576),kind:5,rate:14700});render()")
+ page.click('#go');page.wait_for_function('!busy')
+ assert page.locator('#goFill').evaluate('(el)=>el.style.width')=='0%'
+ assert page.locator('#go').is_enabled() and page.locator('#msg').get_attribute('class')=='error'
+ print('RESULT progress OK')
