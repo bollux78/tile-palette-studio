@@ -21,7 +21,7 @@ function wavPCM(b,rate){
   return out
  }
  const frames=Math.floor(len/step),n=Math.floor(frames*rate/sr)
- if(n<2||n>15*MiB)throw Error('Duração WAV fora do limite')
+ if(n<2||n>30*MiB)throw Error('Duração WAV fora do limite')
  const src=new Float32Array(frames)
  for(let i=0,p=offset;i<frames;i++){
   let s=0
@@ -35,7 +35,7 @@ async function compressedPCM(bytes,rate){
  let data
  try{data=await ctx.decodeAudioData(bytes.slice().buffer)}
  catch{throw Error('Áudio inválido ou codec não suportado pelo navegador')}
- if(data.duration*rate>15*MiB)throw Error('Áudio maior que 15 MiB após conversão')
+ if(data.duration*rate>30*MiB)throw Error('Áudio maior que 15 MiB após conversão')
  const src=new Float32Array(data.length)
  for(let c=0;c<data.numberOfChannels;c++){
   const channel=data.getChannelData(c)
@@ -45,7 +45,7 @@ async function compressedPCM(bytes,rate){
 }
 function monoPCM(src,sr,rate){
  const frames=src.length,n=Math.floor(frames*rate/sr)
- if(n<2||n>15*MiB)throw Error('Duração de áudio fora do limite')
+ if(n<2||n>30*MiB)throw Error('Duração de áudio fora do limite')
  const dst=new Uint8Array(align(n,2)).fill(128)
  const cutoff=.94*Math.min(1,rate/sr),radius=Math.min(96,Math.ceil(9/cutoff)),phases=[]
  for(let j=0;j<256;j++){
@@ -70,4 +70,42 @@ function monoPCM(src,sr,rate){
  const gain=Math.min(4*128,120/peak)
  for(let i=0;i<n;i++)dst[i]=128+Math.round(gain*tmp[i])
  return dst
+}
+
+// MegaPCM 2.1 DQ1, high nibble first. Tables from vladikcomper/MegaPCM (MIT).
+function encodeHQ(pcm,rate){
+ const tables=[[0,1,2,4,8,16,32,64,-128,-1,-2,-4,-8,-16,-32,-64],
+ [-34,-21,-13,-8,-5,-3,-2,-1,0,1,2,3,5,8,13,21],
+ [-20,-12,-8,-6,-4,-3,-2,-1,0,1,2,3,4,6,8,12]]
+ const n=Math.ceil(pcm.length/2)
+ if(!n||n>0xffffff)throw Error('Duração DPCM-HQ fora do limite')
+ let best,score=Infinity
+ for(let t=0;t<3;t++){
+  const d=tables[t],lut=new Uint8Array(511)
+  for(let e=-255;e<=255;e++){
+   let cost=Infinity
+   for(let j=0;j<16;j++){
+    const v=Math.abs(e-d[j])
+    if(v<cost){cost=v;lut[e+255]=j}
+   }
+  }
+  const out=new Uint8Array(align(n+9,2))
+  out.set([68,81,49,n>>16,n>>8,n,rate>>8,rate,t*16])
+  let y=128,err=0
+  for(let i=0;i<n*2;i++){
+   const x=i<pcm.length?pcm[i]:128
+   let j=lut[x-y+255]
+   if(y+d[j]<0||y+d[j]>255){
+    let cost=Infinity
+    for(let k=0;k<16;k++){
+     const z=y+d[k],v=Math.abs(x-z)
+     if(z>=0&&z<=255&&v<cost){cost=v;j=k}
+    }
+   }
+   y+=d[j];err+=(x-y)**2
+   out[9+(i>>1)]|=j<<((i&1)?0:4)
+  }
+  if(err<score){score=err;best=out}
+ }
+ return best
 }

@@ -1,5 +1,10 @@
 const $=id=>document.getElementById(id),tracks=[],types=['','MIDI','XGC','XG2','MOD','WAV'],urls=[],mb=n=>(n/MiB).toFixed(2).replace('.',',')+' MiB'
 const programs={0:'Piano',1:'Piano brilhante',2:'Piano elétrico de cauda',14:'Sinos',24:'Violão nylon',25:'Violão aço',29:'Overdrive',30:'Distortion',45:'Pizzicato',47:'Tímpanos',55:'Orchestra hit',106:'Shamisen',107:'Koto',116:'Taiko'}
+function rates(){
+ const h=$('codec').value==='hq'
+ $('rate').replaceChildren(...(h?[16000,13000,14700,19000,20600,25800]:[14700,13000,16000,19000,22050,32000]).map(r=>new Option(r+' Hz · '+r*(h?4:8)/1000+' kb/s'+(r>=25800?' · Turbo':''),r)))
+}
+$('codec').onchange=rates;rates()
 let busy=false
 for(const [n,name] of Object.entries(programs)){
  const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=n;c.checked=![29,30].includes(+n);l.append(c,' '+n+' · '+name);$('programs').append(l)
@@ -19,7 +24,7 @@ function render(){
  tracks.forEach((t,i)=>{
   if(t.kind===1||!tracks.slice(0,i).some(x=>x.kind===t.kind&&x.bytes.length===t.bytes.length&&x.bytes.every((b,j)=>t.bytes[j]===b)))n+=t.bytes.length
   const row=document.createElement('div'),num=document.createElement('b'),info=document.createElement('div'),s=document.createElement('span'),sub=document.createElement('small')
-  row.className='song';num.className='num';num.textContent=String(i+1).padStart(2,'0');s.textContent=t.name;sub.textContent=(t.album?t.album.name+' · ':'')+sourceFormat(t)+(/^VG[ZM]$/.test(sourceFormat(t))?' → '+types[t.kind]:['MP3','OGG'].includes(sourceFormat(t))?' → PCM':'')+' · '+Math.ceil(t.bytes.length/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'');info.append(s,sub);row.append(num,info)
+  row.className='song';num.className='num';num.textContent=String(i+1).padStart(2,'0');s.textContent=t.name;sub.textContent=(t.album?t.album.name+' · ':'')+sourceFormat(t)+(/^VG[ZM]$/.test(sourceFormat(t))?' → '+types[t.kind]:t.kind===5?(t.hq?' → DPCM-HQ':' → PCM'):'')+' · '+Math.ceil(t.bytes.length/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'');info.append(s,sub);row.append(num,info)
   function btn(text,title,fn){let b=document.createElement('button');b.textContent=text;b.title=title;b.onclick=()=>{if(!busy)fn()};row.append(b)}
   if(t.kind===2||t.kind===3)btn('↓','Salvar para SD',()=>download(t.bytes,t.name.replace(/\.[^.]+$/,t.kind===3?'.xg2':'.xgc')))
   for(let [sym,j] of [['▲',i-1],['▼',i+1]])if(tracks[j])btn(sym,'Mover',()=>{tracks.splice(i,1);tracks.splice(j,0,t);render()})
@@ -35,7 +40,7 @@ async function add(files){
  try{
  const entries=await files
  if(!entries.length)errors.push('Nenhum arquivo compatível encontrado.')
- for(const {f,album} of entries){tell((/\.vg[zm]$/i.test(f.name)?'Convertendo · ':'Lendo ')+f.name);try{if(f.size>64*MiB)throw Error('Arquivo acima de 64 MiB');tracks.push({...await parseFile(f.name,new Uint8Array(await f.arrayBuffer()),+$('rate').value),album})}catch(e){errors.push(f.name+' — '+e.message)}}
+ for(const {f,album} of entries){tell((/\.vg[zm]$/i.test(f.name)?'Convertendo · ':'Lendo ')+f.name);try{if(f.size>64*MiB)throw Error('Arquivo acima de 64 MiB');tracks.push({...await parseFile(f.name,new Uint8Array(await f.arrayBuffer()),+$('rate').value,$('codec').value==='hq'),album})}catch(e){errors.push(f.name+' — '+e.message)}}
  }catch(e){errors.push('Falha ao ler pasta. '+e.message)}
  lock(false);render();tell(errors.join('\n'),true)
 }
@@ -66,7 +71,7 @@ $('go').onclick=async()=>{
    parts.push(ok);await generate(ts.slice(lo))}
  }
  await generate(tracks)
- const links=parts.map(({rom},i)=>download(rom,'MDMusic-v05D-'+String(i+1).padStart(2,'0')+'.bin',true))
+ const links=parts.map(({rom},i)=>download(rom,'MDMusic-v05E-'+String(i+1).padStart(2,'0')+'.bin',true))
  $('space').textContent='Ocupação real · '+parts.map(p=>mb(p.used)).join(' + ');$('bar').value=parts[0].used/MiB
  tell(links.length===1?'ROM pronta. O link também está abaixo do botão.':'Playlist dividida em '+links.length+' ROMs. Salve cada parte abaixo.')
  if(links.length===1)links[0].click()

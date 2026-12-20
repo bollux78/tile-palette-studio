@@ -5,7 +5,7 @@ const sourceFormat=t=>(t.name.match(/\.(mid|midi|smf|vgm|vgz|xgc|xg2|mod|mp3|ogg
 const assets=new Map()
 async function loadAsset(name){
  const fluid=name.startsWith('fluid/')
- const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+'?v=05d'
+ const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+'?v=05e'
  if(!assets.has(path)){
   assets.set(path,(async()=>{
    const r=await fetch(path)
@@ -17,7 +17,7 @@ async function loadAsset(name){
  }
  try{return (await assets.get(path)).slice()}catch(e){assets.delete(path);throw e}
 }
-async function parseFile(name,bytes,rate=14700){
+async function parseFile(name,bytes,rate=14700,hq=false){
  let ext=name.split('.').pop().toLowerCase(),kind=0
  if(ext==='vgz'){
   const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(),parts=[]
@@ -54,6 +54,12 @@ async function parseFile(name,bytes,rate=14700){
   if(v.getUint32(0)!==0x52494646||v.getUint32(8)!==0x57415645)throw Error('WAV RIFF inválido')
   bytes=wavPCM(bytes,rate)
  }else throw Error('Formato desconhecido')
+ if(kind===5&&hq){
+  if(rate>20600&&rate!==25800)throw Error('Taxa DPCM-HQ inválida')
+  bytes=encodeHQ(bytes,rate)
+  const mode=rate===25800?0x0cff:0x0a00|Math.min(255,Math.round(rate*256/20700))
+  return {name,bytes,kind,rate,hq:true,driverRate:(mode<<16)+(rate>>1)}
+ }
  return {name,bytes,kind,rate}
 }
 async function build(list,options){
@@ -104,10 +110,10 @@ async function build(list,options){
    if(ssf&&n>2*MiB&&t.kind!==5)throw Error('Faixa acima de 2 MiB')
    if(ssf&&t.kind===5&&n>2*MiB)n=align(n,32768)
    if(pos+n>(ssf?limit*MiB:4*MiB-(t.kind===5?256:0)))throw Error('ROM cheia')
-   a=pos;rom.set(t.bytes,pos);rom.fill(128,pos+t.bytes.length,pos+n);pos+=n;stored.push({t,a,n})
+   a=pos;rom.set(t.bytes,pos);rom.fill(t.hq?(t.bytes[8]?136:0):128,pos+t.bytes.length,pos+n);pos+=n;stored.push({t,a,n})
    }
   }
-  v.setUint32(p,a);v.setUint32(p+4,n);v.setUint32(p+8,t.rate||0);v.setUint16(p+12,t.kind)
+  v.setUint32(p,a);v.setUint32(p+4,n);v.setUint32(p+8,t.driverRate||t.rate||0);v.setUint16(p+12,t.kind)
   rom.set(enc.encode((String(i+1).padStart(2,'0')+' '+sourceFormat(t)+'  '+clean(t.name)).slice(0,36)),p+16)
  }
  albumTable(list,rom)

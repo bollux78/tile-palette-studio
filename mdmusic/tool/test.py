@@ -32,6 +32,8 @@ with sync_playwright() as pw:
  struct.pack_into('<I',rf,4,len(rf)-4)
  extra=[file('test.'+ext,base64.b64decode((Path(__file__).parent/('test-'+ext+'.b64')).read_text())) for ext in ['mp3','ogg']]
  extra.append(file('cd.vgz',gzip.compress(rf)))
+ page.evaluate("document.getElementById('codec').closest('details').open=true")
+ page.select_option('#codec','pcm')
  page.locator('#files').set_input_files([file('track.mid',smf),file('beat.vgz',gzip.compress(v+cmd)),file('audio.wav',a.getvalue()),file('resampled.wav',a16.getvalue()),file('beat.vgm',bytes(v+cmd)),file('beat.xg2',xg2),file('tone.xgc',xgc)]+extra)
  page.wait_for_function('!busy')
  print('RESULT',page.locator('#msg').inner_text(),page.locator('#list').inner_text()[:140],errors)
@@ -82,3 +84,19 @@ with sync_playwright() as pw:
   assert [b'ALPHA',b'BETA',b'GAMMA'][i//2] in r[p+16:p+64]
  assert not errors
  print('RESULT albums OK')
+ page.click('#clear')
+ page.select_option('#codec','hq')
+ page.locator('#files').set_input_files([file('hq.wav',a.getvalue())]+extra[:2])
+ page.wait_for_function('!busy')
+ assert page.locator('.song').count()==3
+ with page.expect_download(timeout=20000) as download:
+  page.click('#go');page.wait_for_function('!busy')
+ r=download.value.path().read_bytes()
+ for i in range(3):
+  p,n,rate=struct.unpack_from('>III',r,0x11010+i*64)
+  assert r[p:p+3]==b'DQ1' and r[p+6:p+8]==bytes.fromhex('3e80')
+  assert rate>>24==10 and rate&65535==8000
+  assert n-int.from_bytes(r[p+3:p+6],'big') in (9,10)
+  if i==0:assert n==4010
+ assert not errors
+ print('RESULT DPCM-HQ OK')
