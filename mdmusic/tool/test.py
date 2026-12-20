@@ -128,3 +128,24 @@ with sync_playwright() as pw:
  assert page.locator('#goFill').evaluate('(el)=>el.style.width')=='0%'
  assert page.locator('#go').is_enabled() and page.locator('#msg').get_attribute('class')=='error'
  print('RESULT progress OK')
+
+ # Large 06E collections use the fast planner; unavailable Fluid notes
+ # must keep the entire melodic program on FM instead of aborting.
+ page.click('#clear')
+ page.select_option('#engine','6')
+ page.select_option('#limit','15')
+ page.evaluate("""() => {
+  const bytes=new Uint8Array([77,84,104,100,0,0,0,6,0,0,0,1,0,96,77,84,114,107,0,0,0,15,0,192,55,0,144,101,100,96,128,101,0,0,255,47,0]);
+  for(let i=0;i<13;i++)tracks.push({name:'Missing note '+i+'.mid',bytes,kind:1,album:{name:'Album'}});
+  render()
+ }""")
+ with page.expect_download(timeout=30000) as download:
+  page.click('#go');page.wait_for_function('!busy',timeout=30000)
+ r=download.value.path().read_bytes()
+ assert len(r)<=4*1048576 and r[256:264]==b'SEGA MEG'
+ assert int.from_bytes(r[0x11000:0x11002],'big')==13
+ for i in range(13):
+  assert not (r[0x18008+i*40+55//8] & (1<<(55%8)))
+ assert page.locator('#goFill').evaluate('(el)=>el.style.width')=='100%'
+ assert not errors
+ print('RESULT fast MIDI playlist OK')

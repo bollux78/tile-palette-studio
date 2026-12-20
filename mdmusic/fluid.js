@@ -14,10 +14,14 @@ async function defaultFluid(tracks,allowed){
   banks.set(g,{bytes,v});
  }));
  const cache=new Map();
- return (g,n)=>{
+ const sample=(g,n)=>{
   const key=g*128+n;if(cache.has(key))return cache.get(key);
   const {bytes,v}=banks.get(g),start=v.getUint32(n*4),end=v.getUint32(n*4+4);
   if(end<=start||end>bytes.length)throw Error('Fluid sem amostra para programa '+g+', nota '+n+'.');
   const y=Float32Array.from(bytes.subarray(start,end),x=>x-128);cache.set(key,y);return y;
  };
+ sample.hasSample=(g,n)=>{
+  const bank=banks.get(g);return !!bank&&bank.v.getUint32(n*4+4)>bank.v.getUint32(n*4);
+ };
+ return sample;
 }

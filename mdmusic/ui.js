@@ -71,7 +71,7 @@ $('go').onclick=async()=>{
  progress(0,'Montando a playlist…')
  try{
  await new Promise(r=>setTimeout(r,16))
- const options={limit:+$('limit').value,engine:+$('engine').value,fm:$('fm').selectedIndex,sf:$('sf').files[0],allowed:new Set([...$('programs').querySelectorAll(':checked')].map(x=>+x.value))}
+ const options={limit:+$('limit').value,engine:+$('engine').value,fm:$('fm').selectedIndex,sf:$('sf').files[0],compactLarge:$('compactLarge').checked,allowed:new Set([...$('programs').querySelectorAll(':checked')].map(x=>+x.value))}
  const parts=[]
  const buildPart=ts=>build(ts,{...options,progress:(p,label)=>{
   // Estimate by completed tracks and the actual stage of the current build.
@@ -89,7 +89,9 @@ $('go').onclick=async()=>{
    }
    parts.push(ok);finished+=lo;await generate(ts.slice(lo))}
  }
- await generate(tracks)
+ if(options.engine===6&&tracks.length>12&&tracks.every(t=>t.kind===1)){
+  parts.push(...await buildLargeMidiPlaylist(tracks,options,(p,label)=>progress(p*100,label)))
+ }else await generate(tracks)
  progress(98,'Preparando download…')
  await new Promise(r=>setTimeout(r,0))
  const links=parts.map(({rom},i)=>download(rom,'MDMusic-v05E-'+String(i+1).padStart(2,'0')+'.bin',true))

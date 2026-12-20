@@ -68,13 +68,16 @@ async function build(list,options){
  const report=options.progress?async(p,label)=>{options.progress(p,label);await new Promise(r=>setTimeout(r,0))}:async()=>{}
  await report(0.03,'Carregando player…')
  const opts={fm,mode:0,fv:100,pv:100,sfName:sf?.name}
- let stub=mids.length?await loadAsset('midi'+engine+'.bin'):new Uint8Array(262144)
+ let stub=options.preparedMidi||(mids.length?await loadAsset('midi'+engine+'.bin'):new Uint8Array(262144))
  if(mids.length&&engine===4)stub=stub.subarray(0,base)
  if(mids.length&&engine===6){
+  if(options.preparedMidi)stub=options.preparedMidi
+  else{
   await report(0.12,sf?'Lendo SoundFont…':'Carregando bancos PCM…')
   const sound=sf?MDMidi06.sf2(new Uint8Array(await sf.arrayBuffer())):await defaultFluid(mids,allowed)
   await report(0.22,'Preparando instrumentos MIDI…')
   stub=(await MDMidi06.fitOne(stub,mids,opts,sound,allowed,(label,fraction)=>options.progress?.(0.22+0.30*(fraction||0),label))).rom
+  }
  }
  await report(0.55,'Montando cartucho…')
  const core=await loadAsset('core.bin'),rom=new Uint8Array(limit*MiB),v=new DataView(rom.buffer)
@@ -138,4 +141,22 @@ async function build(list,options){
  }
  v.setUint16(398,sum&65535)
  return {rom:rom.slice(0,size),used:pos}
+}
+
+// The MIDI engine addresses a 4 MiB window even on SSF cartridges.
+// For large MIDI-only playlists, prepare each song once and distribute across
+// cartridges without binary-searching and re-rendering many prefixes.
+async function buildLargeMidiPlaylist(list,options,progress=()=>{}){
+ const {fm,sf,allowed}=options,opts={fm,mode:0,fv:100,pv:100,sfName:sf?.name}
+ progress(0.02,'Carregando player e bancos PCM…')
+ const stub=await loadAsset('midi6.bin')
+ const sound=sf?MDMidi06.sf2(new Uint8Array(await sf.arrayBuffer())):await defaultFluid(list,allowed)
+ const parts=[];let completed=0,planned=0
+ await MDMidi06.fitBatches(stub,list,opts,sound,allowed,(label,p)=>{
+  planned=Math.max(planned,p);progress(0.05+0.75*planned+0.18*completed/list.length,label)
+ },async({tracks,rom})=>{
+  const part=await build(tracks,{...options,limit:4,preparedMidi:rom,progress:(p,label)=>progress(0.05+0.75*planned+0.18*(completed+tracks.length*p)/list.length,label)})
+  parts.push(part);completed+=tracks.length
+ },options.compactLarge!==false)
+ return parts
 }
