@@ -39,7 +39,7 @@ with sync_playwright() as pw:
  print('RESULT',page.locator('#msg').inner_text(),page.locator('#list').inner_text()[:140],errors)
  assert page.locator('.song').count()==10
  assert [label.split()[0] for label in page.locator('.song small').all_text_contents()]==['MID','VGZ','WAV','WAV','VGM','XG2','XGC','MP3','OGG','VGZ']
- for engine,size in [('4','4'),('6','8'),('6','15')]:
+ for engine,size in [('4','4'),('4','8'),('6','8'),('6','15')]:
   page.select_option('#engine',engine);page.select_option('#limit',size)
   page.evaluate("""() => {
    window.progressSeen=[];
@@ -111,11 +111,35 @@ with sync_playwright() as pw:
  assert not errors
  print('RESULT DPCM-HQ OK')
 
+ # 512 tracks in one SSF cart, including physical data above 4 MiB and album indices above 255.
+ page.click('#clear')
+ page.select_option('#engine','4');page.select_option('#limit','15')
+ page.evaluate("""() => {
+  const tr=new Uint8Array(20018),header=new Uint8Array([77,84,104,100,0,0,0,6,0,0,0,1,0,96,77,84,114,107,0,0,0,0]);
+  tr.set([0,255,127,129,156,32]);tr.set([0,144,60,99,96,128,60,0,0,255,47,0],20006)
+  const bytes=new Uint8Array(header.length+tr.length);bytes.set(header);bytes.set(tr,22);new DataView(bytes.buffer).setUint32(18,tr.length);
+  const a={name:'First'},b={name:'Later'};
+  for(let i=0;i<512;i++)tracks.push({name:'Track '+i+'.mid',bytes,kind:1,album:i<260?a:b});
+  render()
+ }""")
+ with page.expect_download(timeout=30000) as download:
+  page.click('#go');page.wait_for_function('!busy',timeout=30000)
+ r=download.value.path().read_bytes()
+ assert len(r)==15*1048576 and struct.unpack_from('>H',r,0x11000)[0]==512
+ for i in range(512):
+  addr,n=struct.unpack_from('>II',r,0x24000+i*64)
+  assert r[addr:addr+4]==b'MThd' and n==20040
+  if i==260:assert addr>4*1048576
+ assert struct.unpack_from('>H',r,0x2c000+4)[0]==260
+ assert not errors
+ print('RESULT 512 SSF playlist OK')
+ page.select_option('#limit','4')
+
  # Progress also completes when a playlist needs multiple cartridges.
  page.click('#clear')
  page.evaluate("""() => {
   const bytes=new Uint8Array([77,84,104,100,0,0,0,6,0,0,0,1,0,96,77,84,114,107,0,0,0,12,0,153,60,99,96,137,60,0,0,255,47,0]);
-  for(let i=0;i<129;i++)tracks.push({name:'Track '+i+'.mid',bytes,kind:1});
+  for(let i=0;i<513;i++)tracks.push({name:'Track '+i+'.mid',bytes,kind:1});
   render()
  }""")
  page.click('#go');page.wait_for_function('!busy',timeout=30000)

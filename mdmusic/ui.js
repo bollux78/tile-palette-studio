@@ -80,12 +80,14 @@ $('go').onclick=async()=>{
  }})
  async function generate(ts){
   try{parts.push(await buildPart(ts));finished+=ts.length}
-  catch(e){if(ts.length<2||!/cheia|excede|coube|128/.test(e.message))throw e
-   let lo=1,hi=Math.min(128,ts.length-1),ok=await buildPart(ts.slice(0,1))
+  catch(e){if(ts.length<2||!/cheia|excede|coube|128|512/.test(e.message))throw e
+   let lo=1,hi=Math.min(playlistMax(options),ts.length-1),ok
+   try{ok=await buildPart(ts.slice(0,hi));lo=hi}
+   catch(reason){if(!/cheia|excede|coube|128|512/.test(reason.message))throw reason;hi--;ok=await buildPart(ts.slice(0,1))}
    while(lo<hi){
     const mid=Math.ceil((lo+hi)/2)
     try{ok=await buildPart(ts.slice(0,mid));lo=mid}
-    catch(reason){if(!/cheia|excede|coube|128/.test(reason.message))throw reason;hi=mid-1}
+    catch(reason){if(!/cheia|excede|coube|128|512/.test(reason.message))throw reason;hi=mid-1}
    }
    parts.push(ok);finished+=lo;await generate(ts.slice(lo))}
  }

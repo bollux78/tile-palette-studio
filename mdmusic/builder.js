@@ -64,10 +64,10 @@ async function parseFile(name,bytes,rate=14700,hq=false){
 }
 async function build(list,options){
  const {limit,engine,fm,allowed,sf}=options,ssf=limit>4,mids=list.filter(t=>t.kind===1),base=engine===4?0x60000:262144
- if(!list.length||list.length>128)throw Error('Selecione de 1 a 128 músicas')
+ if(!list.length||list.length>playlistMax(options))throw Error('Selecione de 1 a '+playlistMax(options)+' músicas')
  const report=options.progress?async(p,label)=>{options.progress(p,label);await new Promise(r=>setTimeout(r,0))}:async()=>{}
  await report(0.03,'Carregando player…')
- const opts={fm,mode:0,fv:100,pv:100,sfName:sf?.name},banked=ssf&&engine===6&&mids.length>0
+ const opts={fm,mode:0,fv:100,pv:100,sfName:sf?.name},banked=ssf&&engine===6&&mids.length>0,banked4=ssf&&engine===4&&mids.length>0,table=songTableBase(list.length)
  let groups=options.preparedGroups
  let stub=options.preparedMidi||(mids.length?await loadAsset('midi'+engine+'.bin'):new Uint8Array(262144))
  if(mids.length&&engine===4)stub=stub.subarray(0,base)
@@ -91,6 +91,7 @@ async function build(list,options){
  const core=await loadAsset('core.bin'),rom=new Uint8Array(limit*MiB),v=new DataView(rom.buffer)
  if(core.length>53248||core[0]!==96)throw Error('Núcleo inválido')
  rom.set(stub);rom.set(core,0x33000)
+ if(list.length>128)installPlaylist512(rom,core.length)
  if(mids.length){
   rom[65542]=fm
   const pad=engine===4?0xcfe:0xa44
@@ -106,7 +107,7 @@ async function build(list,options){
  let pos=stub.length,offset=base,mi=0
  const addr=[],stored=[]
  if(banked){
-  installMidiSSFCode(rom,core.length)
+  installMidiSSFCode(rom,core.length,6,table)
   pos=MIDI_SSF.page
   for(const group of groups){
    pos=align(pos,MIDI_SSF.page)
@@ -114,6 +115,17 @@ async function build(list,options){
    pos+=midiGroupBytes(group)
   }
   if(addr.length!==mids.length||addr.some((e,i)=>e.t!==mids[i]))throw Error('Ordem MIDI inválida')
+ }else if(banked4){
+  installMidiSSFCode(rom,core.length,4,table)
+  const page=MIDI_SSF.page
+  for(const t of mids){
+   const n=t.bytes.length
+   if(n>7*page)throw Error('MIDI excede janela SSF')
+   if(offset%page+n>7*page)offset=align(offset,page)
+   if(offset+n+2>rom.length)throw Error('ROM cheia')
+   addr.push({addr:offset,id:0,rate:(Math.ceil((offset%page+n)/page)<<8)|Math.floor(offset/page)})
+   rom.set(t.bytes,offset);offset+=n;pos=offset+2
+  }
  }else for(const t of mids){
   addr.push(offset)
   if(engine===4){
@@ -124,10 +136,10 @@ async function build(list,options){
  }
  for(let i=0;i<list.length;i++){
   await report(0.60+0.30*i/list.length,'Gravando faixa '+(i+1)+' de '+list.length+'…')
-  const t=list[i],p=0x11010+i*64
+  const t=list[i],p=table+i*64
   let n=t.bytes.length,a,rate=t.driverRate||t.rate||0
   if(t.kind===1){
-   if(banked){const e=addr[mi++];a=e.addr;rate=e.rate;v.setUint16(p+14,e.id)}
+   if(banked||banked4){const e=addr[mi++];a=e.addr;rate=e.rate;v.setUint16(p+14,e.id)}
    else{a=addr[mi];v.setUint16(p+14,mi++)}
   }
   else{
@@ -184,7 +196,7 @@ async function buildLargeMidiPlaylist(list,options,progress=()=>{}){
  },async({tracks,rom})=>{
   if(ssf){
    const group={tracks,rom},n=midiGroupBytes(group)
-   if(groupTracks.length+tracks.length>128||align(pos,MIDI_SSF.page)+n>options.limit*MiB)await flush()
+   if(groupTracks.length+tracks.length>playlistMax(options)||align(pos,MIDI_SSF.page)+n>options.limit*MiB)await flush()
    groups.push(group);groupTracks.push(...tracks);pos=align(pos,MIDI_SSF.page)+n
    return
   }
