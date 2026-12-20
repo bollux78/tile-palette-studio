@@ -1,0 +1,21 @@
+name: Studio Live
+on:
+  push:
+    branches: [exp/mdmusic-web02]
+    paths: ['.github/workflows/mdmusic-live.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q playwright
+          url=https://bollux78.github.io/tile-palette-studio/mdmusic/
+          for i in {1..24}; do
+            if curl -fsSL "$url" | grep -q "MDMusic Studio 02"; then break; fi
+            sleep 8
+          done
+          python3 -u mdmusic/tool/test.py "$url"
