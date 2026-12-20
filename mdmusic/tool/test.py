@@ -38,6 +38,10 @@ with sync_playwright() as pw:
  page.wait_for_function('!busy')
  print('RESULT',page.locator('#msg').inner_text(),page.locator('#list').inner_text()[:140],errors)
  assert page.locator('.song').count()==10
+ assert page.locator('.song .duration').count()==10
+ assert page.evaluate('tracks.every(t=>trackDuration(t).ms!==null)')
+ assert page.evaluate('trackDuration(tracks[2]).ms')==500
+ assert page.evaluate('trackDuration(tracks[3]).ms')==500
  assert [label.split()[0] for label in page.locator('.song small').all_text_contents()]==['MID','VGZ','WAV','WAV','VGM','XG2','XGC','MP3','OGG','VGZ']
  for engine,size in [('4','4'),('4','8'),('6','8'),('6','15')]:
   page.select_option('#engine',engine);page.select_option('#limit',size)
@@ -58,6 +62,11 @@ with sync_playwright() as pw:
   assert r[256:264]==(b'SEGA MEG' if size=='4' else b'SEGA SSF')
   assert sum(x[0] for x in struct.iter_unpack('>H',r[512:]))%65536==int.from_bytes(r[398:400],'big')
   assert [r[0x1101d+i*64] for i in range(10)]==[1,3,5,5,3,3,2,5,5,2]
+  for i in range(10):
+   p=0x11010+i*64
+   assert struct.unpack_from('>I',r,p+56)[0]!=0xffffffff
+   assert b':' in r[p+16:p+52]
+  assert struct.unpack_from('>I',r,0x11010+2*64+56)[0]==500
   assert [r[0x11020+i*64:0x11020+i*64+36].split()[1] for i in range(10)]==[b'MID',b'VGZ',b'WAV',b'WAV',b'VGM',b'XG2',b'XGC',b'MP3',b'OGG',b'VGZ']
   for k in (7,8):
    off,n=struct.unpack_from('>II',r,0x11010+k*64)
@@ -87,6 +96,7 @@ with sync_playwright() as pw:
  page.locator('#files').set_input_files([file('sms.vgm',bytes(psg)),file('sms.vgz',gzip.compress(psg))])
  page.wait_for_function('!busy')
  assert page.locator('.song').count()==2
+ assert page.locator('.song .duration').all_text_contents()==['0:00*','0:00*']
  assert page.locator('.song small').all_text_contents()==['VGM → XGC · 1 KiB','VGZ → XGC · 1 KiB']
  x=bytes(page.evaluate('Array.from(tracks[0].bytes)'))
  assert len(x)<512 and x[252:256]==bytes([0,0,1,0])
@@ -108,6 +118,18 @@ with sync_playwright() as pw:
  assert page.locator('.song').count()==0 and 'YM2413' in page.locator('#msg').inner_text()
  assert not errors
  print('RESULT Master System PSG VGM/VGZ OK')
+ # MOD timing follows tempo and flow rather than the file size.
+ page.click('#clear')
+ mod=bytearray(2108);mod[950]=1;mod[1080:1084]=b'M.K.'
+ mod[1084+2:1084+4]=bytes([15,100]) # F64: 100 BPM
+ mod[1084+16+2:1084+16+4]=bytes([14,0x60]) # E60
+ mod[1084+32+2:1084+32+4]=bytes([14,0x62]) # E62: two repeats
+ mod[1084+48+2:1084+48+4]=bytes([11,0]) # B00: infinite song loop
+ page.locator('#files').set_input_files(file('loop.mod',mod))
+ page.wait_for_function('!busy')
+ assert page.evaluate('trackDuration(tracks[0])')=={'ms':1200,'loop':True}
+ assert page.locator('.song .duration').inner_text()=='0:01*'
+ print('RESULT MOD duration and loop OK')
  # Exercise repeated directory reads, nested paths and ignored files.
  page.click('#clear')
  page.evaluate("""async () => {
@@ -118,6 +140,7 @@ with sync_playwright() as pw:
  await add(droppedFiles({items:roots.map(root=>({kind:'file',webkitGetAsEntry:()=>root}))}))
  }""")
  assert page.locator('.song span').all_text_contents()==['02.mid','10.mid']*3
+ assert page.locator('.albumTotal').all_text_contents()==['Alpha · 2 faixas · 0:01','Beta · 2 faixas · 0:01','Gamma · 2 faixas · 0:01']
  page.select_option('#engine','4');page.select_option('#limit','4')
  with page.expect_download(timeout=20000) as download:
   page.click('#go')
@@ -126,6 +149,7 @@ with sync_playwright() as pw:
   p=0x14000+64*i
   assert r[p+8]==(i//2*2+2)%6 and r[p+4]==(i//2*2-2)%6
   assert [b'ALPHA',b'BETA',b'GAMMA'][i//2] in r[p+16:p+64]
+  assert r[p+47:p+52].endswith(b'0:01')
  assert not errors
  print('RESULT albums OK')
  page.click('#clear')

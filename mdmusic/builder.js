@@ -18,7 +18,7 @@ async function loadAsset(name){
  try{return (await assets.get(path)).slice()}catch(e){assets.delete(path);throw e}
 }
 async function parseFile(name,bytes,rate=14700,hq=false){
- let ext=name.split('.').pop().toLowerCase(),kind=0
+ let ext=name.split('.').pop().toLowerCase(),kind=0,vgmDuration=null
  if(ext==='vgz'){
   const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(),parts=[]
   let n=0
@@ -26,6 +26,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   bytes=new Uint8Array(await new Blob(parts).arrayBuffer());ext='vgm'
  }
  if(ext==='vgm'){
+  if(bytes.length>=64){const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length),n=v.getUint32(24,true);if(n)vgmDuration={ms:Math.round(n*1000/44100),loop:!!v.getUint32(28,true)}}
   const cd=segaCD(bytes)
   const psg=cd?null:segaPSG(bytes)
   if(cd||psg){bytes=cd||psg;ext='xgc'}else{bytes=await convertVGM(bytes);ext='xg2'}
@@ -61,7 +62,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   const mode=rate===25800?0x0cff:0x0a00|Math.min(255,Math.round(rate*256/20700))
   return {name,bytes,kind,rate,hq:true,driverRate:(mode<<16)+(rate>>1)}
  }
- return {name,bytes,kind,rate}
+ const t={name,bytes,kind,rate};const d=trackDuration(t);t.duration=d.ms===null&&vgmDuration?vgmDuration:d;return t
 }
 async function build(list,options){
  const {limit,engine,fm,allowed,sf}=options,ssf=limit>4,mids=list.filter(t=>t.kind===1),base=engine===4?0x60000:262144
@@ -156,7 +157,9 @@ async function build(list,options){
    }
   }
   v.setUint32(p,a);v.setUint32(p+4,n);v.setUint32(p+8,rate);v.setUint16(p+12,t.kind)
-  rom.set(enc.encode((String(i+1).padStart(2,'0')+' '+sourceFormat(t)+'  '+clean(t.name)).slice(0,36)),p+16)
+  const d=trackDuration(t)
+  rom.set(enc.encode(timedLabel(String(i+1).padStart(2,'0')+' '+sourceFormat(t)+'  '+clean(t.name),d)),p+16)
+  rom[p+52]=0;v.setUint32(p+56,d.ms===null?0xffffffff:d.ms);rom[p+60]=+d.loop
  }
  albumTable(list,rom)
  v.setUint16(0x11000,list.length);rom[0x11002]=+ssf

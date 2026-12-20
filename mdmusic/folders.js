@@ -33,6 +33,7 @@ async function droppedFiles(dt){
 }
 function albumTable(list,rom){
  const albums=[...new Set(list.map(t=>t.album))]
+ const totals=new Map(albums.map(a=>[a,sumDurations(list.filter(t=>t.album===a))]))
  const first=albums.map(a=>list.findIndex(t=>t.album===a)),wide=list.length>128,v=new DataView(rom.buffer)
  list.forEach((t,i)=>{
   const idx=albums.indexOf(t.album),p=wide?ALBUM512+48*i:0x14000+64*i
@@ -47,6 +48,6 @@ function albumTable(list,rom){
   }
   const name=t.album?.name||'ARQUIVOS SOLTOS'
   const label=albums.length===1&&!t.album?'--- PLAYLIST ---':'ALBUM '+(idx+1)+'/'+albums.length+'  '+clean(name)
-  rom.fill(0,p+(wide?8:16),p+(wide?48:64));rom.set(enc.encode(label.slice(0,36)),p+(wide?8:16))
+  rom.fill(0,p+(wide?8:16),p+(wide?48:64));rom.set(enc.encode(timedLabel(label,totals.get(t.album))),p+(wide?8:16))
  })
 }
