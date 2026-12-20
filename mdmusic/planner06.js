@@ -72,14 +72,15 @@ const segmentKeys=new WeakMap();
 function segmentKey(x){let k=segmentKeys.get(x);if(k===undefined){k=String.fromCharCode(...x);segmentKeys.set(x,k);}return k;}
 function pack(stub,plans,settings){
  if(plans.length>128)throw Error('Limite de faixas.');
- let b=new Uint8Array(LIMIT),v=dv(b);b.set(stub);kitLabel(b,settings.sfName);b.fill(0,CFG+256,CFG+256+24*128);b.fill(0,0x18000,0x19400);
- let p=BASE;for(let i=0;i<plans.length;i++){let t=plans[i].t;if(p+t.bytes.length>LIMIT)throw Error('ROM cheia');b.set(t.bytes,p);p+=t.bytes.length;b.set(new TextEncoder().encode(t.name.replace(/\.(mid|midi|smf)$/i,'').normalize('NFD').replace(/[^ -~]/g,'').toUpperCase().slice(0,23)),CFG+256+i*24);}
+ const limit=settings.windowLimit||LIMIT;
+ let b=new Uint8Array(limit),v=dv(b);b.set(stub);kitLabel(b,settings.sfName);b.fill(0,CFG+256,CFG+256+24*128);b.fill(0,0x18000,0x19400);
+ let p=BASE;for(let i=0;i<plans.length;i++){let t=plans[i].t;if(p+t.bytes.length>limit)throw Error('ROM cheia');b.set(t.bytes,p);p+=t.bytes.length;b.set(new TextEncoder().encode(t.name.replace(/\.(mid|midi|smf)$/i,'').normalize('NFD').replace(/[^ -~]/g,'').toUpperCase().slice(0,23)),CFG+256+i*24);}
  p+=p&1;p+=2;const offsets=[];for(let i=0;i<plans.length;i++){let q=plans[i];offsets.push(p);v.setUint32(0x18000+i*40,p);v.setUint16(0x18004+i*40,q.seg.length);for(const g of q.chosen)b[0x18008+i*40+(g>>3)]|=1<<(g&7);p+=8*q.seg.length;}
- p=Math.ceil(p/32768)*32768;if(p>LIMIT)throw Error('ROM cheia');
+ p=Math.ceil(p/32768)*32768;if(p>limit)throw Error('ROM cheia');
  const banks=[],baseBank=p/32768;
  for(let i=0;i<plans.length;i++)for(let j=0;j<plans[i].seg.length;j++){let [f,a,c,mask]=plans[i].seg[j],ka=segmentKey(a),kc=segmentKey(c),best=-1,bestNeed=Infinity;
   for(let k=0;k<banks.length;k++){const d=banks[k],n=(d.m.has(ka)?0:a.length)+(ka===kc||d.m.has(kc)?0:c.length);if(d.len+n<=32768&&n<bestNeed){best=k;bestNeed=n;if(!n)break;}}
-  if(best<0){best=banks.length;if(p+(best+1)*32768>LIMIT)throw Error('ROM cheia');banks.push({len:1,m:new Map([['\0',0]])});}
+  if(best<0){best=banks.length;if(p+(best+1)*32768>limit)throw Error('ROM cheia');banks.push({len:1,m:new Map([['\0',0]])});}
   const d=banks[best];function add(k,x){if(!d.m.has(k)){d.m.set(k,d.len);b.set(x,p+best*32768+d.len);d.len+=x.length;}return 32768+d.m.get(k);}
   const o=offsets[i]+8*j;v.setUint16(o,f);v.setUint16(o+2,add(ka,a));v.setUint16(o+4,add(kc,c));b[o+6]=baseBank+best;b[o+7]=mask;
  }
@@ -100,7 +101,7 @@ function minRomSize(tracks){
 async function fitOne(stub,tracks,settings,sound,allowed,progress=()=>{}){
  const sample=typeof sound==='function'?sound:sf2(sound);
  if(!tracks.length||tracks.length>128)throw Error('Selecione de 1 a 128 faixas.');
- if(minRomSize(tracks)>LIMIT)throw Error('MIDIs e tabelas excedem o espaço disponível. Use várias ROMs.');
+ if(minRomSize(tracks)>(settings.windowLimit||LIMIT))throw Error('MIDIs e tabelas excedem o espaço disponível. Use várias ROMs.');
  const rank={55:0,0:1,1:1,2:1,24:1,25:1,29:1,30:1,47:2,106:3,107:3,14:4,45:4,116:4};
  const info=tracks.map(t=>{const counts=new Map();for(const [,c,g] of events(t.bytes).notes)if(c!==9&&allowed.has(g))counts.set(g,(counts.get(g)||0)+1);return counts});
  const candidates=info.flatMap((m,i)=>Array.from(m,([g,n])=>({i,g,n}))).sort((a,b)=>(rank[b.g]??5)-(rank[a.g]??5)||b.n-a.n);
@@ -160,7 +161,7 @@ async function fitBatches(stub,tracks,settings,sound,allowed,progress=()=>{},emi
  const sample=typeof sound==='function'?sound:sf2(sound);
  // Prefer a single unmodified PCM playlist if the mandatory data can fit.
  // Stop testing as soon as the prefix exceeds the actual bank layout.
- if(compact&&tracks.length<=128&&minRomSize(tracks)<=LIMIT){
+ if(compact&&tracks.length<=128&&minRomSize(tracks)<=(settings.windowLimit||LIMIT)){
   const plans=[];let rom=null;
   for(let i=0;i<tracks.length;i++){
    progress('Verificando PCM completo · faixa '+(i+1)+' de '+tracks.length,i/tracks.length*.2);

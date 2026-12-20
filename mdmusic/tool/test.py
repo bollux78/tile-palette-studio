@@ -142,10 +142,57 @@ with sync_playwright() as pw:
  with page.expect_download(timeout=30000) as download:
   page.click('#go');page.wait_for_function('!busy',timeout=30000)
  r=download.value.path().read_bytes()
- assert len(r)<=4*1048576 and r[256:264]==b'SEGA MEG'
+ assert len(r)==15*1048576 and r[256:264]==b'SEGA SSF'
  assert int.from_bytes(r[0x11000:0x11002],'big')==13
  for i in range(13):
-  assert not (r[0x18008+i*40+55//8] & (1<<(55%8)))
+  entry=0x11010+i*64
+  addr,n,rate,kind,id=struct.unpack_from('>IIIHH',r,entry)
+  base=(rate&255)*0x80000
+  assert addr>=base+0x8000 and r[addr:addr+4]==b'MThd'
+  assert not (r[base+0x2008+id*40+55//8] & (1<<(55%8)))
  assert page.locator('#goFill').evaluate('(el)=>el.style.width')=='100%'
  assert not errors
  print('RESULT fast MIDI playlist OK')
+
+ # Build a real multi-group SSF layout past the 4 MiB boundary, with an
+ # explicit name. Padding each valid group avoids expensive audio rendering.
+ page.click('#clear')
+ page.fill('#romName','Meu Album')
+ page.locator('#romName').blur()
+ page.evaluate("""async () => {
+  const stub=await loadAsset('midi6.bin');
+  const bytes=new Uint8Array([77,84,104,100,0,0,0,6,0,0,0,1,0,96,77,84,114,107,0,0,0,12,0,153,60,99,96,137,60,0,0,255,47,0]);
+  const list=Array.from({length:3},(_,i)=>({name:'Group '+i+'.mid',bytes,kind:1}));
+  const groups=list.map(t=>{
+   const q=MDMidi06.plan(t,()=>new Float32Array(200),new Set(),new Set(),4,true);
+   const data=MDMidi06.pack(stub,[q],{fm:0,mode:0,fv:100,pv:100,windowLimit:0x3b8000});
+   const rom=new Uint8Array(0x240000);rom.set(data);
+   return {tracks:[t],rom};
+  });
+  const r=await build(list,{limit:8,engine:6,fm:0,allowed:new Set(),preparedGroups:groups,name:'Meu Album'});
+  download(r.rom,'Meu Album.bin',true);
+ }""")
+ with page.expect_download(timeout=20000) as download:
+  page.locator('#results a').click()
+ assert download.value.suggested_filename=='Meu Album.bin'
+ r=download.value.path().read_bytes()
+ assert len(r)==8*1048576 and r[288:297]==b'MEU ALBUM' and r[336:345]==b'MEU ALBUM'
+ assert r[0x11003]==1
+ for i in range(3):
+  addr,n,rate,kind,id=struct.unpack_from('>IIIHH',r,0x11010+i*64)
+  base=(rate&255)*0x80000;assert id==0 and kind==1 and addr==base+0x8000
+  seg,count=struct.unpack_from('>IH',r,base+0x2000)
+  assert 0x88000<=seg<0x400000 and count>0
+  assert r[addr:addr+4]==b'MThd'
+  if i==2:assert addr>4*1048576
+ assert not errors
+ print('RESULT SSF groups and ROM name OK')
+ # Actual UI filename for a selected playlist.
+ page.fill('#romName','Meu Album')
+ page.locator('#romName').blur()
+ page.locator('#files').set_input_files(file('named.mid',smf))
+ page.wait_for_function('!busy')
+ with page.expect_download(timeout=20000) as download:
+  page.click('#go');page.wait_for_function('!busy')
+ assert download.value.suggested_filename=='Meu Album.bin'
+ assert download.value.path().read_bytes()[288:297]==b'MEU ALBUM'

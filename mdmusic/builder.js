@@ -67,10 +67,18 @@ async function build(list,options){
  if(!list.length||list.length>128)throw Error('Selecione de 1 a 128 músicas')
  const report=options.progress?async(p,label)=>{options.progress(p,label);await new Promise(r=>setTimeout(r,0))}:async()=>{}
  await report(0.03,'Carregando player…')
- const opts={fm,mode:0,fv:100,pv:100,sfName:sf?.name}
+ const opts={fm,mode:0,fv:100,pv:100,sfName:sf?.name},banked=ssf&&engine===6&&mids.length>0
+ let groups=options.preparedGroups
  let stub=options.preparedMidi||(mids.length?await loadAsset('midi'+engine+'.bin'):new Uint8Array(262144))
  if(mids.length&&engine===4)stub=stub.subarray(0,base)
- if(mids.length&&engine===6){
+ if(banked){
+  if(!groups){
+   await report(0.12,sf?'Lendo SoundFont…':'Carregando bancos PCM…')
+   const sound=sf?MDMidi06.sf2(new Uint8Array(await sf.arrayBuffer())):await defaultFluid(mids,allowed)
+   groups=await MDMidi06.fitBatches(stub,mids,{...opts,windowLimit:MIDI_SSF.windowLimit},sound,allowed,(label,p)=>options.progress?.(0.22+0.30*p,label),undefined,mids.length>12&&options.compactLarge!==false)
+  }
+  stub=groups[0].rom.subarray(0,0x40000)
+ }else if(mids.length&&engine===6){
   if(options.preparedMidi)stub=options.preparedMidi
   else{
   await report(0.12,sf?'Lendo SoundFont…':'Carregando bancos PCM…')
@@ -97,7 +105,16 @@ async function build(list,options){
  }
  let pos=stub.length,offset=base,mi=0
  const addr=[],stored=[]
- for(const t of mids){
+ if(banked){
+  installMidiSSFCode(rom,core.length)
+  pos=MIDI_SSF.page
+  for(const group of groups){
+   pos=align(pos,MIDI_SSF.page)
+   addr.push(...installMidiSSFGroup(rom,group,pos))
+   pos+=midiGroupBytes(group)
+  }
+  if(addr.length!==mids.length||addr.some((e,i)=>e.t!==mids[i]))throw Error('Ordem MIDI inválida')
+ }else for(const t of mids){
   addr.push(offset)
   if(engine===4){
    if(offset+t.bytes.length+2>4*MiB)throw Error('MIDI excede janela de 4 MiB')
@@ -108,8 +125,11 @@ async function build(list,options){
  for(let i=0;i<list.length;i++){
   await report(0.60+0.30*i/list.length,'Gravando faixa '+(i+1)+' de '+list.length+'…')
   const t=list[i],p=0x11010+i*64
-  let n=t.bytes.length,a
-  if(t.kind===1){a=addr[mi];v.setUint16(p+14,mi++)}
+  let n=t.bytes.length,a,rate=t.driverRate||t.rate||0
+  if(t.kind===1){
+   if(banked){const e=addr[mi++];a=e.addr;rate=e.rate;v.setUint16(p+14,e.id)}
+   else{a=addr[mi];v.setUint16(p+14,mi++)}
+  }
   else{
    const same=stored.find(x=>x.t.kind===t.kind&&x.t.bytes.length===n&&x.t.bytes.every((b,i)=>b===t.bytes[i]))
    if(same){a=same.a;n=same.n}
@@ -122,14 +142,14 @@ async function build(list,options){
    a=pos;rom.set(t.bytes,pos);rom.fill(t.hq?(t.bytes[8]?136:0):128,pos+t.bytes.length,pos+n);pos+=n;stored.push({t,a,n})
    }
   }
-  v.setUint32(p,a);v.setUint32(p+4,n);v.setUint32(p+8,t.driverRate||t.rate||0);v.setUint16(p+12,t.kind)
+  v.setUint32(p,a);v.setUint32(p+4,n);v.setUint32(p+8,rate);v.setUint16(p+12,t.kind)
   rom.set(enc.encode((String(i+1).padStart(2,'0')+' '+sourceFormat(t)+'  '+clean(t.name)).slice(0,36)),p+16)
  }
  albumTable(list,rom)
  v.setUint16(0x11000,list.length);rom[0x11002]=+ssf
  v.setUint32(0,0xfffe00);v.setUint32(4,0x33000);v.setUint32(120,0x33004)
  rom.fill(32,256,512);rom.set(enc.encode(ssf?'SEGA SSF':'SEGA MEGA DRIVE'),256)
- for(let p of [288,336])rom.set(enc.encode('MDMUSIC STUDIO 05'),p)
+ for(let p of [288,336])rom.set(enc.encode(clean(options.name||'MDMUSIC STUDIO 05').slice(0,48)),p)
  rom[400]=74;rom.set(enc.encode('JUE'),496)
  const size=ssf?limit*MiB:align(pos,256)
  v.setUint32(416,0);v.setUint32(420,size-1);v.setUint32(424,0xff0000);v.setUint32(428,0xffffff)
@@ -150,13 +170,27 @@ async function buildLargeMidiPlaylist(list,options,progress=()=>{}){
  const {fm,sf,allowed}=options,opts={fm,mode:0,fv:100,pv:100,sfName:sf?.name}
  progress(0.02,'Carregando player e bancos PCM…')
  const stub=await loadAsset('midi6.bin')
+ const ssf=options.limit>4; if(ssf)opts.windowLimit=MIDI_SSF.windowLimit
  const sound=sf?MDMidi06.sf2(new Uint8Array(await sf.arrayBuffer())):await defaultFluid(list,allowed)
  const parts=[];let completed=0,planned=0
+ let groups=[],groupTracks=[],pos=MIDI_SSF.page
+ async function flush(){
+  if(!groups.length)return
+  const part=await build(groupTracks,{...options,preparedGroups:groups,progress:(p,label)=>progress(0.05+0.75*planned+0.18*(completed+groupTracks.length*p)/list.length,label)})
+  parts.push(part);completed+=groupTracks.length;groups=[];groupTracks=[];pos=MIDI_SSF.page
+ }
  await MDMidi06.fitBatches(stub,list,opts,sound,allowed,(label,p)=>{
   planned=Math.max(planned,p);progress(0.05+0.75*planned+0.18*completed/list.length,label)
  },async({tracks,rom})=>{
+  if(ssf){
+   const group={tracks,rom},n=midiGroupBytes(group)
+   if(groupTracks.length+tracks.length>128||align(pos,MIDI_SSF.page)+n>options.limit*MiB)await flush()
+   groups.push(group);groupTracks.push(...tracks);pos=align(pos,MIDI_SSF.page)+n
+   return
+  }
   const part=await build(tracks,{...options,limit:4,preparedMidi:rom,progress:(p,label)=>progress(0.05+0.75*planned+0.18*(completed+tracks.length*p)/list.length,label)})
   parts.push(part);completed+=tracks.length
- },options.compactLarge!==false)
+ },list.length>12&&options.compactLarge!==false)
+ if(ssf)await flush()
  return parts
 }

@@ -71,7 +71,7 @@ $('go').onclick=async()=>{
  progress(0,'Montando a playlist…')
  try{
  await new Promise(r=>setTimeout(r,16))
- const options={limit:+$('limit').value,engine:+$('engine').value,fm:$('fm').selectedIndex,sf:$('sf').files[0],compactLarge:$('compactLarge').checked,allowed:new Set([...$('programs').querySelectorAll(':checked')].map(x=>+x.value))}
+ const options={limit:+$('limit').value,engine:+$('engine').value,fm:$('fm').selectedIndex,sf:$('sf').files[0],compactLarge:$('compactLarge').checked,name:$('romName').value.trim(),allowed:new Set([...$('programs').querySelectorAll(':checked')].map(x=>+x.value))}
  const parts=[]
  const buildPart=ts=>build(ts,{...options,progress:(p,label)=>{
   // Estimate by completed tracks and the actual stage of the current build.
@@ -89,12 +89,13 @@ $('go').onclick=async()=>{
    }
    parts.push(ok);finished+=lo;await generate(ts.slice(lo))}
  }
- if(options.engine===6&&tracks.length>12&&tracks.every(t=>t.kind===1)){
+ if(options.engine===6&&(options.limit>4||tracks.length>12)&&tracks.every(t=>t.kind===1)){
   parts.push(...await buildLargeMidiPlaylist(tracks,options,(p,label)=>progress(p*100,label)))
  }else await generate(tracks)
  progress(98,'Preparando download…')
  await new Promise(r=>setTimeout(r,0))
- const links=parts.map(({rom},i)=>download(rom,'MDMusic-v05E-'+String(i+1).padStart(2,'0')+'.bin',true))
+ const name=options.name.replace(/\.bin$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')||'MDMusic-v05E'
+ const links=parts.map(({rom},i)=>download(rom,name+(parts.length>1||!options.name?'-'+String(i+1).padStart(2,'0'):'')+'.bin',true))
  $('space').textContent='Ocupação real · '+parts.map(p=>mb(p.used)).join(' + ');$('bar').value=parts[0].used/MiB
  tell(links.length===1?'ROM pronta. O link também está abaixo do botão.':'Playlist dividida em '+links.length+' ROMs. Salve cada parte abaixo.')
  if(links.length===1)links[0].click()
