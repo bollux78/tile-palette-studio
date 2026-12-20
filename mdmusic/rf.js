@@ -1,8 +1,9 @@
 // Experimental RF5C164 + YM2612 + PSG to XGC. Replay bank writes before grouping notes.
 function segaCD(b){
+ if(b.length<112||b[0]!==86||b[1]!==103||b[2]!==109||b[3]!==32)return null
  const v=new DataView(b.buffer,b.byteOffset,b.length),u=p=>v.getUint32(p,true)
  let p=u(8)>=0x150&&u(52)?52+u(52):64
- if(p<112||!(u(108)&0x3fffffff))return null
+ if(u(8)<0x151||p<112||p>=b.length||!(u(108)&0x3fffffff))return null
  const bad=s=>{throw Error('Sega CD · '+s)},clock=u(108)&0x3fffffff
  if(u(108)&0x40000000)bad('RF duplo')
  let pool=null,dyn=false,fm6=0,dropped=0;let bankPage=0;const writes=[]

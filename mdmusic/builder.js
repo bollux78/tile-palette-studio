@@ -19,14 +19,19 @@ async function loadAsset(name){
 }
 async function parseFile(name,bytes,rate=14700,hq=false){
  let ext=name.split('.').pop().toLowerCase(),kind=0,vgmDuration=null
- if(ext==='vgz'){
+ // Some archives store gzip-compressed VGM with the .vgm extension.
+ if((ext==='vgm'||ext==='vgz')&&bytes[0]===31&&bytes[1]===139){
   const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(),parts=[]
   let n=0
   for(;;){const {done,value}=await reader.read();if(done)break;n+=value.length;if(n>32*MiB){await reader.cancel();throw Error('VGZ expandido acima de 32 MiB')}parts.push(value)}
   bytes=new Uint8Array(await new Blob(parts).arrayBuffer());ext='vgm'
  }
- if(ext==='vgm'){
-  if(bytes.length>=64){const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length),n=v.getUint32(24,true);if(n)vgmDuration={ms:Math.round(n*1000/44100),loop:!!v.getUint32(28,true)}}
+ if(ext==='vgm'||ext==='vgz'){
+  if(bytes.length<64||bytes.length>32*MiB||bytes[0]!==86||bytes[1]!==103||bytes[2]!==109||bytes[3]!==32)throw Error('Cabeçalho VGM inválido ou VGM acima de 32 MiB')
+  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length),n=v.getUint32(24,true)
+  const start=v.getUint32(8,true)>=0x150&&v.getUint32(52,true)?52+v.getUint32(52,true):64
+  if(start<64||start>=bytes.length)throw Error('Offset de dados VGM inválido')
+  if(n)vgmDuration={ms:Math.round(n*1000/44100),loop:!!v.getUint32(28,true)}
   const cd=segaCD(bytes)
   const psg=cd?null:segaPSG(bytes)
   if(cd||psg){bytes=cd||psg;ext='xgc'}else{bytes=await convertVGM(bytes);ext='xg2'}

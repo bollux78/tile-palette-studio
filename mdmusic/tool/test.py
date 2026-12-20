@@ -118,6 +118,21 @@ with sync_playwright() as pw:
  assert page.locator('.song').count()==0 and 'YM2413' in page.locator('#msg').inner_text()
  assert not errors
  print('RESULT Master System PSG VGM/VGZ OK')
+ # Old VGM 1.01 files may be gzip-compressed despite a .vgm suffix.
+ page.click('#clear')
+ legacy=bytearray(psg[:64]);struct.pack_into('<I',legacy,8,0x101)
+ legacy[40:44]=b'\0'*4
+ legacy+=commands[:-1]+bytes([0x62])*200+bytes([0x66])
+ struct.pack_into('<I',legacy,4,len(legacy)-4)
+ page.locator('#files').set_input_files([file('legacy.vgm',bytes(legacy)),file('compressed.vgm',gzip.compress(legacy)),file('compressed.vgz',gzip.compress(legacy)),file('raw.vgz',bytes(legacy))])
+ page.wait_for_function('!busy')
+ assert page.locator('.song').count()==4
+ assert page.evaluate('tracks.every(t=>t.kind===2&&t.bytes.length===tracks[0].bytes.length&&t.bytes.every((b,i)=>b===tracks[0].bytes[i]))')
+ page.click('#clear')
+ page.locator('#files').set_input_files(file('not-vgm.vgm',bytes([255])*200))
+ page.wait_for_function('!busy')
+ assert not page.locator('.song').count() and 'Cabeçalho VGM' in page.locator('#msg').inner_text()
+ print('RESULT mislabeled gzip VGM and header validation OK')
  # MOD timing follows tempo and flow rather than the file size.
  page.click('#clear')
  mod=bytearray(2108);mod[950]=1;mod[1080:1084]=b'M.K.'
