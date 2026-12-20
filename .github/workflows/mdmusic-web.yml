@@ -25,5 +25,5 @@ jobs:
           python3 adapt.py
           mvn -B -q package
           wc -c target/sgdk.js
-          node -e "global.self=global;require('./target/sgdk.js')" || true
+          node -e "global.self=global;require('./target/sgdk.js')"
           gzip -nc target/sgdk.js | base64 -w0 | fold -w6000 | sed 's/^/SGDKJS /'
