@@ -72,6 +72,14 @@ with sync_playwright() as pw:
    off,n=struct.unpack_from('>II',r,0x11010+k*64)
    assert n>4000 and len(set(r[off:off+n]))>40
   assert r[0x10004]==3
+  # Smooth runtime hooks must coexist with SSF and the expanded playlist.
+  assert r[0x33044:0x3304c]==bytes.fromhex('4e714e714e714e71')
+  assert r[0x39f26:0x39f2c]==bytes.fromhex('4eb90003fda4')
+  assert r[0x39b46:0x39b4e]==bytes.fromhex('4e714e714e714e71')
+  assert r[0x39f6a:0x39f70]==bytes.fromhex('4eb90003fdee')
+  midi_init=0x866 if engine=='4' else 0x67c
+  assert r[midi_init:midi_init+6]==bytes.fromhex('600000ee4e71')
+  assert r[0x3fd90:0x3fd96]==bytes.fromhex('427900fffa04')
   assert r[288:305]==b'MDMUSIC STUDIO 05'
   f=0x2e8c if engine=='4' else 0x2d94
   assert hashlib.sha256(r[f:f+3072]).hexdigest()=='58b0b7395bafc2487bb734f27845f9c07553785fa6e88f1be2b0d854a07baae1'

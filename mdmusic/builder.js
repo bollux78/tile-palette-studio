@@ -125,6 +125,7 @@ async function build(list,options){
  if(core.length>53248||core[0]!==96)throw Error('Núcleo inválido')
  rom.set(stub);rom.set(core,0x33000)
  if(list.length>128)installPlaylist512(rom,core.length,alternate)
+ installSmoothViews(rom,engine,mids.length>0)
  if(mids.length){
   rom[65542]=fm
   const pad=engine===4?0xcfe:0xa44
