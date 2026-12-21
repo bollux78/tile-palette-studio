@@ -34,7 +34,7 @@ with sync_playwright() as pw:
  extra.append(file('cd.vgz',gzip.compress(rf)))
  page.evaluate("document.getElementById('codec').closest('details').open=true")
  page.select_option('#codec','pcm')
- page.locator('#files').set_input_files([file('track.mid',smf),file('beat.vgz',gzip.compress(v+cmd)),file('audio.wav',a.getvalue()),file('resampled.wav',a16.getvalue()),file('beat.vgm',bytes(v+cmd)),file('beat.xg2',xg2),file('tone.xgc',xgc)]+extra)
+ page.locator('#files').set_input_files([file('track - a very long name to exercise horizontal title scrolling.mid',smf),file('beat.vgz',gzip.compress(v+cmd)),file('audio.wav',a.getvalue()),file('resampled.wav',a16.getvalue()),file('beat.vgm',bytes(v+cmd)),file('beat.xg2',xg2),file('tone.xgc',xgc)]+extra)
  page.wait_for_function('!busy')
  print('RESULT',page.locator('#msg').inner_text(),page.locator('#list').inner_text()[:140],errors)
  assert page.locator('.song').count()==10
@@ -80,6 +80,13 @@ with sync_playwright() as pw:
   midi_init=0x866 if engine=='4' else 0x67c
   assert r[midi_init:midi_init+6]==bytes.fromhex('600000ee4e71')
   assert r[0x3fd90:0x3fd96]==bytes.fromhex('427900fffa04')
+  assert r[0x394d0:0x394d2]==bytes.fromhex('700e')
+  assert struct.unpack_from('>I',r,0x11008)[0]==0x11010
+  title=struct.unpack_from('>I',r,0x11010+52)[0]
+  chars,progress=struct.unpack_from('>HH',r,title)
+  assert chars>36 and progress==4
+  assert b'EXERCISE HORIZONTAL TITLE SCROLLING.MID' in r[title+40:title+40+chars]
+  assert r[0x16000:0x16004]==bytes.fromhex('70003039')
   assert r[288:305]==b'MDMUSIC STUDIO 05'
   f=0x2e8c if engine=='4' else 0x2d94
   assert hashlib.sha256(r[f:f+3072]).hexdigest()=='58b0b7395bafc2487bb734f27845f9c07553785fa6e88f1be2b0d854a07baae1'

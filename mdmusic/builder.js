@@ -126,6 +126,7 @@ async function build(list,options){
  rom.set(stub);rom.set(core,0x33000)
  if(list.length>128)installPlaylist512(rom,core.length,alternate)
  installSmoothViews(rom,engine,mids.length>0)
+ installSkin(rom,table)
  if(mids.length){
   rom[65542]=fm
   const pad=engine===4?0xcfe:0xa44
@@ -138,7 +139,8 @@ async function build(list,options){
    v.setUint16(p,0x4ef9);v.setUint32(p+2,0x33000+d)
   }
  }
- let pos=stub.length,offset=alternate&&engine===4?0x70000:base,mi=0
+ let pos=stub.length,offset=banked4?0x80000:alternate&&engine===4?0x70000:base,mi=0
+ if(ssf&&!banked&&!banked4)pos=Math.max(pos,0x80000)
  const addr=[],stored=[]
  if(banked){
   installMidiSSFCode(rom,core.length,6,table)
@@ -190,10 +192,13 @@ async function build(list,options){
   }
   v.setUint32(p,a);v.setUint32(p+4,n);v.setUint32(p+8,rate);v.setUint16(p+12,t.kind)
   const d=trackDuration(t)
-  rom.set(enc.encode(timedLabel(String(i+1).padStart(2,'0')+' '+sourceFormat(t)+'  '+clean(t.name),d)),p+16)
+  rom.set(enc.encode(timedLabel(String(i+1).padStart(list.length>=100?3:2,'0')+' '+sourceFormat(t)+' '+clean(t.name),d)),p+16)
   rom[p+52]=0;v.setUint32(p+56,d.ms===null?0xffffffff:d.ms);rom[p+60]=+d.loop
  }
  albumTable(list,rom,alternate)
+ if(ssf)skinTitles(list,rom,table,0x6e000,0x80000)
+ else if(skinTitleSize(list)<=0x6c00)skinTitles(list,rom,table,0x19400,0x20000)
+ else pos=skinTitles(list,rom,table,align(pos,2),rom.length)
  v.setUint16(0x11000,list.length);rom[0x11002]=+ssf
  v.setUint32(0,0xfffe00);v.setUint32(4,0x33000);v.setUint32(120,0x33004)
  rom.fill(32,256,512);rom.set(enc.encode(ssf?'SEGA SSF':'SEGA MEGA DRIVE'),256)
@@ -232,7 +237,7 @@ async function buildLargeMidiPlaylist(list,options,progress=()=>{}){
  },async({tracks,rom})=>{
   if(ssf){
    const group={tracks,rom},n=midiGroupBytes(group)
-   if(groupTracks.length+tracks.length>playlistMax(options)||align(pos,MIDI_SSF.page)+n>options.limit*MiB)await flush()
+   if(groupTracks.length+tracks.length>playlistMax(options)||skinTitleSize([...groupTracks,...tracks])>0x18b00||align(pos,MIDI_SSF.page)+n>options.limit*MiB)await flush()
    groups.push(group);groupTracks.push(...tracks);pos=align(pos,MIDI_SSF.page)+n
    return
   }
