@@ -15,16 +15,66 @@ assert all(v>>13<3 for v in hm) and all(v>>13==0 for v in bm[120:])
 # Font tile #1 uses palette index 1. Swap the reference artwork's white and charcoal.
 bp[1],bp[7]=bp[7],bp[1]
 remap={1:7,7:1}
+# Align solid-color panels to the actual text cells (H40, 8x8).
+# Decode the body in displayed orientation, recolored to the font palette.
+def body_pixel(x,y):
+ v=bm[y//8*40+x//8];xx=x%8;yy=y%8
+ if v&0x800:xx=7-xx
+ if v&0x1000:yy=7-yy
+ b=bt[(v&2047)*32+yy*4+xx//2]
+ c=(b>>(0 if xx%2 else 4))&15
+ return remap.get(c,c)
+pixels=[[body_pixel(x,y) for x in range(320)] for y in range(224)]
+original=[r[:] for r in pixels]
+# The header ends at y=23. The left panel shares its lower edge, with
+# no horizontal bevel running through the PLAYING text on row 3.
+for y in range(24,56):
+ for x in range(8,224):
+  if y<32 and (x>=32 or y<29):
+   pixels[y][x]=2
+  elif y>=48 and (x>=32 or y>=52):
+   pixels[y][x]=2
+ # Retain clean vertical side rails up to the separator on row 7.
+ for x in [*range(0,8),*range(224,232)]:
+  pixels[y][x]=original[40][x]
+# The title and album fields use the same solid gray as all text cells.
+for y in range(40,56):
+ pixels[y][32:224]=[2]*192
+# Footer text occupies row 23, x=16..303. Move its top bevel above
+# that row, and bottom bevel below it. Keep only one complete LED.
+for y in range(184,192):
+ pixels[y][8:312]=[2]*304
+ for x in [*range(0,8),*range(312,320)]:
+  pixels[y][x]=original[190][x]
+for y in range(185,191):
+ for x in range(9,15):
+  pixels[y][x]=0 if y in (185,190) or x in (9,14) else (12 if y==186 else 10)
+# Footer shared border with the playlist, outside the glyph cells.
+for y,c in [(182,0),(183,4),(192,7),(193,0)]:
+ pixels[y][8:312]=[c]*304
+# Prevent future artwork revisions from placing bevels under text.
+for row,x,n in [(3,4,24),(5,4,24),(6,4,24),(23,2,36)]:
+ assert all(pixels[y][x*8:(x+n)*8]==[2]*(n*8) for y in range(row*8,row*8+8)), row
+# All changed tiles are rebuilt in display orientation; unchanged tiles
+# retain their original representation and flip flags.
 tiles=[];lookup={};words=[]
 for i in range(1120):
  header=i<120
  v=(hm if header else bm)[i]
  t=(ht if header else bt)[(v&2047)*32:((v&2047)+1)*32]
  assert len(t)==32
- if not header:t=bytes((remap.get(b>>4,b>>4)<<4)|remap.get(b&15,b&15) for b in t)
+ flags=v&0x1800
+ if not header:
+  x=i%40*8;y=i//40*8
+  if any(pixels[yy][x:x+8]!=original[yy][x:x+8] for yy in range(y,y+8)):
+   t=bytes((pixels[yy][xx]<<4)|pixels[yy][xx+1] for yy in range(y,y+8) for xx in range(x,x+8,2))
+   flags=0
+  else:t=bytes((remap.get(b>>4,b>>4)<<4)|remap.get(b&15,b&15) for b in t)
  if t not in lookup:lookup[t]=len(tiles);tiles.append(t)
- words.append((v&0x1800)|((1+(v>>13))<<13 if header else 0)|(0x400+lookup[t]))
-assert len(tiles)<=256
+ words.append(flags|((1+(v>>13))<<13 if header else 0)|(0x400+lookup[t]))
+assert len(tiles)<=226, len(tiles)
+# Keep stable ROM/VRAM layout for the existing 68000 upload routine.
+tiles += [bytes(32)]*(226-len(tiles))
 p=bp[:16]+hp[:48]
 # Original detailed screens have independent palette, restored when START toggles.
 detail=[0]*64

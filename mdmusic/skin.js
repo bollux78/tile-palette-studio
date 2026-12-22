@@ -1,4 +1,4 @@
-// 05ED: native approved artwork A and custom Studio header, with exact tile data.
+// 05EE: native approved artwork A and custom Studio header, with exact tile data.
 const SKIN_TITLE_FREE=0x1bc00,SKIN_TITLE_END=0x20000
 function installSkin(rom,table){
  const b=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16)),v=new DataView(rom.buffer)
@@ -36,7 +36,7 @@ function installSkin(rom,table){
  const bit=(c,x,y)=>(rom[0x3acf8+(c-32)*8+y]&(128>>x))!==0
  for(let i=0;i<96;i++){
   tile(16+i,(x,y)=>bit(i+32,x,y)?1:11)
-  tile(i,(x,y)=>bit(i+32,x,y)?1:y===7?7:2,0x13010)
+  tile(i,(x,y)=>bit(i+32,x,y)?1:2,0x13010)
  }
 }
 function skinTitleSize(list){return list.reduce((n,t)=>n+align(40+Math.max(24,clean(t.name).length+sourceFormat(t).length+9),2),0)}
