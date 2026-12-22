@@ -17,7 +17,6 @@ def cell(v):
  if not v&0x2000:arr=[[{1:4,4:1}.get(c,c) for c in row]for row in arr]
  return arr
 cells=[cell(v) for v in m]
-font=(root/'core.bin').read_bytes()[0x3acf8-0x33000:0x3acf8-0x33000+96*8]
 def pack(a):return bytes((r[x]<<4)|r[x+1] for r in a for x in range(0,8,2))
 def flip(a,h,v):return [r[::-1] if h else r[:] for r in (a[::-1] if v else a)]
 tiles=[];lookup={}
@@ -27,18 +26,47 @@ def store(a,pal):
   if b in lookup:return (pal<<13)|(0x800 if h else 0)|(0x1000 if v else 0)|0x400|lookup[b]
  b=pack(a);i=len(tiles);lookup[b]=i;tiles.append(b)
  return pal<<13|0x400|i
-def glyph_cell(i,ch):
- a=[r[:] for r in cells[i]];pal=m[i]>>13;fg=1 if pal==0 else 14
- for y in range(8):
-  for x in range(8):
-   if y and font[(ord(ch)-32)*8+y-1]&(128>>x):a[y][x]=fg
- return a
-# Preserve the actual header pixels underneath both status variants.
+# Compact 4x6 header type, 5px advance. Both strings stay within the
+# uninterrupted red field, with the original diagonal pattern untouched.
+compact={
+ 'A':['0110','1001','1001','1111','1001','1001'],
+ 'D':['1110','1001','1001','1001','1001','1110'],
+ 'E':['1111','1000','1110','1000','1000','1111'],
+ 'G':['0111','1000','1011','1001','1001','0111'],
+ 'I':['111','010','010','010','010','111'],
+ 'L':['1000','1000','1000','1000','1000','1111'],
+ 'N':['1001','1101','1011','1001','1001','1001'],
+ 'O':['0110','1001','1001','1001','1001','0110'],
+ 'P':['1110','1001','1001','1110','1000','1000'],
+ 'R':['1110','1001','1001','1110','1010','1001'],
+ 'S':['0111','1000','0110','0001','0001','1110'],
+ 'U':['1001','1001','1001','1001','1001','0110'],
+ 'V':['1001','1001','1001','1001','0110','0110'],
+ 'Y':['1001','1001','0110','0100','0100','0100'],
+ '0':['0110','1001','1001','1001','1001','0110'],
+ '5':['1111','1000','1110','0001','1001','0110'],
+ ' ':['0000']*6
+}
+def header_line(word,y0):
+ # All text is centered at x260.5 on the solid red panel.
+ work={};x0=(521-(5*len(word)-1))//2
+ for j,ch in enumerate(word):
+  for dy,row in enumerate(compact[ch]):
+   for dx,b in enumerate(row):
+    if b!='1':continue
+    x=x0+j*5+dx+(4-len(row))//2;y=y0+dy;i=y//8*40+x//8
+    if i not in work:work[i]=[r[:] for r in cells[i]]
+    pal=m[i]>>13
+    # Assert all painted pixels were on a red background, not a stripe.
+    c=p[pal*16+work[i][y%8][x%8]]
+    assert (c&14)>=8 and (c&0xee0)==0,(word,x,y,hex(c))
+    work[i][y%8][x%8]=1 if pal==0 else 14
+ return work
 status=[]
-for word in ('PLAYING','PAUSED ','ERROR  '):
- status.append([store(glyph_cell(30+j,ch),m[30+j]>>13) for j,ch in enumerate(word)])
-for j,ch in enumerate('VER 05EF'):
- i=40+29+j;cells[i]=glyph_cell(i,ch)
+for word in ('PLAYING','PAUSED','ERROR'):
+ work=header_line(word,2)
+ status.append([store(work.get(i,cells[i]),m[i]>>13) for i in range(30,37)])
+for i,a in header_line('VER 05EG',10).items():cells[i]=a
 # Reflow the original footer's C/START lettering by 12px; replace STOP
 # with six letters, using its original 6px font and the same exact palette.
 def pix(x,y):return cells[y//8*40+x//8][y%8][x%8]
@@ -73,5 +101,5 @@ for phase in range(4):
 assert len(tiles)<=226,len(tiles)
 count=len(tiles);tiles += [bytes(32)]*(226-count)
 out={'tiles':b''.join(tiles).hex(),'map':struct.pack('>1120H',*words).hex(),'palette':struct.pack('>64H',*p).hex(),'detail':prior['detail'],'status':struct.pack('>21H',*(status[0]+status[1]+status[2])).hex(),'activity':struct.pack('>100H',*activity).hex(),'tileCount':226}
-(root/'skin-art.js').write_text('// 05EF approved SGDK art, exact pixels, dynamic header glyphs.\nconst SKIN_ART='+json.dumps(out,separators=(',',':'))+';\n')
+(root/'skin-art.js').write_text('// 05EG approved SGDK art, exact pixels, dynamic header glyphs.\nconst SKIN_ART='+json.dumps(out,separators=(',',':'))+';\n')
 print('art',count,'unique tiles, padded to 226')
