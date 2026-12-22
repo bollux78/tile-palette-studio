@@ -2,18 +2,21 @@ const audioName=name=>/\.(mid|midi|smf|vgm|vgz|xgc|xg2|mod|wav|mp3|ogg)$/i.test(
 const natural=(a,b)=>a.localeCompare(b,'pt-BR',{numeric:true,sensitivity:'base'})
 function selectedFiles(files){
  const roots=new Map()
- return Array.from(files,f=>{
+ const entries=Array.from(files,f=>{
   const path=f.webkitRelativePath||'',root=path.split('/')[0]
   if(root&&!roots.has(root))roots.set(root,{name:root})
-  return {f,path,album:roots.get(root)}
- }).filter(x=>audioName(x.f.name)).sort((a,b)=>natural(a.path,b.path))
+  const album=roots.get(root)
+  if(album&&coverName(f.name))chooseCover(album,f,path)
+  return {f,path,album}
+ })
+ return entries.filter(x=>audioName(x.f.name)).sort((a,b)=>natural(a.path,b.path))
 }
 async function droppedFiles(dt){
  // Capture all handles before leaving the drop event.
  const roots=Array.from(dt.items||[]).filter(i=>i.kind==='file').map(i=>i.webkitGetAsEntry?.()||i.getAsFile())
  if(!roots.length)return selectedFiles(dt.files)
  const out=[]
- async function walk(e,album){
+ async function walk(e,album,path=""){
   if(!e)return
   if(e.isDirectory){
    const reader=e.createReader(),children=[]
@@ -22,10 +25,10 @@ async function droppedFiles(dt){
     if(!batch.length)break
     children.push(...batch)
    }
-   for(const child of children.sort((a,b)=>natural(a.name,b.name)))await walk(child,album)
-  }else if(audioName(e.name)){
+   for(const child of children.sort((a,b)=>natural(a.name,b.name)))await walk(child,album,path+"/"+e.name)
+  }else if(audioName(e.name)||album&&coverName(e.name)){
    const f=e.isFile?await new Promise((ok,fail)=>e.file(ok,fail)):e
-   out.push({f,album})
+   if(coverName(f.name))chooseCover(album,f,path+"/"+f.name);else out.push({f,album})
   }
  }
  for(const e of roots)await walk(e,e?.isDirectory?{name:e.name}:undefined)
@@ -53,5 +56,5 @@ function albumTable(list,rom,alternate=false){
 }
 
 function timedAlbumLabel(label,d){
- const tail=durationText(d);return label.slice(0,23-tail.length).trimEnd().padEnd(24-tail.length," ")+tail
+ const tail=durationText(d);return label.slice(0,28-tail.length).trimEnd().padEnd(29-tail.length," ")+tail
 }

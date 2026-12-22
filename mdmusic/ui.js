@@ -40,7 +40,7 @@ function render(){
  tracks.forEach((t,i)=>{
   if(t.kind===1||!tracks.slice(0,i).some(x=>x.kind===t.kind&&x.bytes.length===t.bytes.length&&x.bytes.every((b,j)=>t.bytes[j]===b)))n+=t.bytes.length
   const row=document.createElement('div'),num=document.createElement('b'),info=document.createElement('div'),s=document.createElement('span'),sub=document.createElement('small')
-  row.className='song';num.className='num';num.textContent=String(i+1).padStart(2,'0');s.textContent=t.name;sub.textContent=(t.album?t.album.name+' · ':'')+sourceFormat(t)+(/^VG[ZM]$/.test(sourceFormat(t))?' → '+types[t.kind]:t.kind===5?(t.hq?' → DPCM-HQ':' → PCM'):'')+' · '+Math.ceil(t.bytes.length/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'');info.append(s,sub);const time=document.createElement('b');time.className='duration';time.textContent=durationText(trackDuration(t));time.title='Duração de uma passagem (* = loop)';row.append(num,info,time)
+  row.className='song';num.className='num';num.textContent=String(i+1).padStart(2,'0');s.textContent=t.name;sub.textContent=(t.album?t.album.name+' · ':'')+sourceFormat(t)+(/^VG[ZM]$/.test(sourceFormat(t))?' → '+types[t.kind]:t.kind===5?(t.hq?' → DPCM-HQ':' → PCM'):'')+' · '+Math.ceil(t.bytes.length/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'');info.append(s,sub);const time=document.createElement('b');time.className='duration';time.textContent=durationText(trackDuration(t));time.title='Duração de uma passagem';row.append(num,info,time)
   function btn(text,title,fn){let b=document.createElement('button');b.textContent=text;b.title=title;b.onclick=()=>{if(!busy)fn()};row.append(b)}
   if(t.kind===2||t.kind===3)btn('↓','Salvar para SD',()=>download(t.bytes,t.name.replace(/\.[^.]+$/,t.kind===3?'.xg2':'.xgc')))
   for(let [sym,j] of [['▲',i-1],['▼',i+1]])if(tracks[j])btn(sym,'Mover',()=>{tracks.splice(i,1);tracks.splice(j,0,t);render()})
@@ -56,6 +56,9 @@ async function add(files){
  try{
  const entries=await files
  if(!entries.length)errors.push('Nenhum arquivo compatível encontrado.')
+ for(const album of new Set(entries.map(e=>e.album).filter(Boolean))){
+  if(album.coverFile)try{await loadCover(album)}catch(e){errors.push(album.name+' — capa ignorada: '+e.message)}
+ }
  for(const {f,album} of entries){tell((/\.vg[zm]$/i.test(f.name)?'Convertendo · ':'Lendo ')+f.name);try{if(f.size>64*MiB)throw Error('Arquivo acima de 64 MiB');tracks.push({...await parseFile(f.name,new Uint8Array(await f.arrayBuffer()),+$('rate').value,$('codec').value==='hq'),album})}catch(e){errors.push(f.name+' — '+e.message)}}
  }catch(e){errors.push('Falha ao ler pasta. '+e.message)}
  lock(false);render();tell(errors.join('\n'),true)
@@ -124,7 +127,7 @@ $('go').onclick=async()=>{
  }else await generate(tracks)
  progress(98,'Preparando download…')
  await new Promise(r=>setTimeout(r,0))
- const name=options.name.replace(/\.bin$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')||'MDMusic-v05E'
+ const name=options.name.replace(/\.bin$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')||'MDMusic-v05EF'
  const links=parts.map(({rom},i)=>download(rom,name+(parts.length>1||!options.name?'-'+String(i+1).padStart(2,'0'):'')+'.bin',true))
  $('space').textContent='Ocupação real · '+parts.map(p=>mb(p.used)).join(' + ');$('bar').value=parts[0].used/MiB
  tell(links.length===1?'ROM pronta. O link também está abaixo do botão.':'Playlist dividida em '+links.length+' ROMs. Salve cada parte abaixo.')

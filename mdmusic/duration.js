@@ -139,7 +139,7 @@ function sumDurations(list){
 function durationText(d){
  if(d.ms===null)return '--:--'
  const n=Math.round(d.ms/1000),h=Math.floor(n/3600),m=Math.floor(n/60)%60,s=n%60
- return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0')+(d.loop?'*':'')+(d.unknown?'+?':'')
+ return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0')+(d.unknown?'+?':'')
 }
 function timedLabel(label,d){
  const tail=durationText(d)
