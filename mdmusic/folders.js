@@ -48,6 +48,10 @@ function albumTable(list,rom,alternate=false){
   }
   const name=t.album?.name||'ARQUIVOS SOLTOS'
   const label=albums.length===1&&!t.album?'--- PLAYLIST ---':'ALBUM '+(idx+1)+'/'+albums.length+'  '+clean(name)
-  rom.fill(0,p+(wide?8:16),p+(wide?48:64));rom.set(enc.encode(timedLabel(label,totals.get(t.album))),p+(wide?8:16))
+  rom.fill(0,p+(wide?8:16),p+(wide?48:64));rom.set(enc.encode(timedAlbumLabel(label,totals.get(t.album))),p+(wide?8:16))
  })
+}
+
+function timedAlbumLabel(label,d){
+ const tail=durationText(d);return label.slice(0,23-tail.length).trimEnd().padEnd(24-tail.length," ")+tail
 }

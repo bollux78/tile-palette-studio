@@ -197,7 +197,7 @@ async function build(list,options){
  }
  albumTable(list,rom,alternate)
  if(ssf)skinTitles(list,rom,table,0x6e000,0x80000)
- else if(skinTitleSize(list)<=0x6c00)skinTitles(list,rom,table,0x19400,0x20000)
+ else if(skinTitleSize(list)<=SKIN_TITLE_END-SKIN_TITLE_FREE)skinTitles(list,rom,table,SKIN_TITLE_FREE,SKIN_TITLE_END)
  else pos=skinTitles(list,rom,table,align(pos,2),rom.length)
  v.setUint16(0x11000,list.length);rom[0x11002]=+ssf
  v.setUint32(0,0xfffe00);v.setUint32(4,0x33000);v.setUint32(120,0x33004)
@@ -237,7 +237,7 @@ async function buildLargeMidiPlaylist(list,options,progress=()=>{}){
  },async({tracks,rom})=>{
   if(ssf){
    const group={tracks,rom},n=midiGroupBytes(group)
-   if(groupTracks.length+tracks.length>playlistMax(options)||skinTitleSize([...groupTracks,...tracks])>0x18b00||align(pos,MIDI_SSF.page)+n>options.limit*MiB)await flush()
+   if(groupTracks.length+tracks.length>playlistMax(options)||skinTitleSize([...groupTracks,...tracks])>0x16200||align(pos,MIDI_SSF.page)+n>options.limit*MiB)await flush()
    groups.push(group);groupTracks.push(...tracks);pos=align(pos,MIDI_SSF.page)+n
    return
   }

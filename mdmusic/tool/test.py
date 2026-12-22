@@ -84,7 +84,7 @@ with sync_playwright() as pw:
   assert struct.unpack_from('>I',r,0x11008)[0]==0x11010
   title=struct.unpack_from('>I',r,0x11010+52)[0]
   chars,progress=struct.unpack_from('>HH',r,title)
-  assert chars>36 and progress==4
+  assert chars>36 and progress==3
   assert b'EXERCISE HORIZONTAL TITLE SCROLLING.MID' in r[title+40:title+40+chars]
   assert r[0x16000:0x16004]==bytes.fromhex('70003039')
   assert r[288:305]==b'MDMUSIC STUDIO 05'
@@ -179,7 +179,7 @@ with sync_playwright() as pw:
   p=0x14000+64*i
   assert r[p+8]==(i//2*2+2)%6 and r[p+4]==(i//2*2-2)%6
   assert [b'ALPHA',b'BETA',b'GAMMA'][i//2] in r[p+16:p+64]
-  assert r[p+47:p+52].endswith(b'0:01')
+  assert r[p+35:p+40].endswith(b'0:01')
  assert not errors
  print('RESULT albums OK')
  page.click('#clear')
