@@ -18,7 +18,7 @@ function packCover(rgba){
  for(let i=0;i<rgba.length;i+=4){
   const alpha=rgba[i+3]/255,quant=c=>Math.round(c*alpha*7/255)
   const rgb=[quant(rgba[i]),quant(rgba[i+1]),quant(rgba[i+2])],key=rgb[0]|rgb[1]<<3|rgb[2]<<6
-  pixels.push(key)
+  pixels.push([rgba[i]*alpha,rgba[i+1]*alpha,rgba[i+2]*alpha].map(Math.fround))
   if(key)hist.set(key,(hist.get(key)||0)+1)
  }
  const rgb=k=>[k&7,k>>3&7,k>>6&7],items=[...hist].map(([k,n])=>({c:rgb(k),n})),boxes=items.length?[items]:[]
@@ -38,18 +38,36 @@ function packCover(rgba){
  const pal=[[0,0,0],...boxes.map(a=>stats(a).avg)],out=new Uint8Array(832),v=new DataView(out.buffer)
  while(pal.length<16)pal.push([0,0,0])
  for(let i=0;i<16;i++){const [r,g,b]=pal[i];v.setUint16(800+i*2,r*2+g*32+b*512)}
- const map=new Map([[0,0]])
- for(const k of hist.keys()){
-  const c=rgb(k);let best=0,min=Infinity
-  for(let i=0;i<=boxes.length;i++){
-   const q=pal[i],d=3*(c[0]-q[0])**2+6*(c[1]-q[1])**2+2*(c[2]-q[2])**2
-   if(d<min){min=d;best=i}
-  }map.set(k,best)
+ // Same ordered Diagonal2 kernel as Tile Palette Studio: 35%,
+ // two luminance-sorted candidates, squared RGB error feedback.
+ const f=Math.fround, strength=f(.35), colors=pal.slice(0,boxes.length+1).map(c=>c.map(v=>v*34))
+ const sum3=(a,b,c)=>f(f(a+b)+c)
+ const plans=new Map(),indices=new Uint8Array(1600)
+ for(let i=0;i<pixels.length;i++){
+  const c=pixels[i],key=c.join(',')
+  let plan=plans.get(key)
+  if(!plan){
+   const l=c.map(v=>f(v*v)),err=[0,0,0];plan=[]
+   for(let k=0;k<2;k++){
+    const target=l.map((v,j)=>f(Math.sqrt(Math.min(65025,Math.max(0,f(v+f(err[j]*strength)))))))
+    let best=0,min=Infinity
+    for(let j=0;j<colors.length;j++){
+     const d=target.map((v,n)=>f(v-colors[j][n]))
+     const dist=sum3(f(f(d[0]*d[0])*2),f(f(d[1]*d[1])*4),f(d[2]*d[2]))
+     if(dist<min){min=dist;best=j}
+    }
+    const q=colors[best],lum=sum3(f(q[0]*q[0]*f(.299)),f(q[1]*q[1]*f(.587)),f(q[2]*q[2]*f(.114)))
+    plan.push([best,lum])
+    for(let j=0;j<3;j++)err[j]=f(err[j]+f(l[j]-f(q[j]*q[j])))
+   }
+   plan.sort((a,b)=>a[1]-b[1]);plans.set(key,plan)
+  }
+  indices[i]=plan[((i%40)+Math.floor(i/40))&1][0]
  }
  let pos=0
  for(let ty=0;ty<5;ty++)for(let tx=0;tx<5;tx++)for(let y=0;y<8;y++)for(let x=0;x<8;x+=2){
   const i=(ty*8+y)*40+tx*8+x
-  out[pos++]=map.get(pixels[i])<<4|map.get(pixels[i+1])
+  out[pos++]=indices[i]<<4|indices[i+1]
  }
  return out
 }

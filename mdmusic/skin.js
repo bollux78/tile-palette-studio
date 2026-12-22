@@ -1,4 +1,4 @@
-// 05EG: full-size SGDK artwork, independent cover palette, and revised playlist.
+// 05EH: full-size SGDK artwork, independent cover palette, and revised playlist.
 const SKIN_TITLE_FREE=0x1bc00,SKIN_TITLE_END=0x20000
 function installSkin(rom,table){
  const b=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16)),v=new DataView(rom.buffer)

@@ -33,6 +33,7 @@ compact={
  'D':['1110','1001','1001','1001','1001','1110'],
  'E':['1111','1000','1110','1000','1000','1111'],
  'G':['0111','1000','1011','1001','1001','0111'],
+ 'H':['1001','1001','1111','1001','1001','1001'],
  'I':['111','010','010','010','010','111'],
  'L':['1000','1000','1000','1000','1000','1111'],
  'N':['1001','1101','1011','1001','1001','1001'],
@@ -66,7 +67,7 @@ status=[]
 for word in ('PLAYING','PAUSED','ERROR'):
  work=header_line(word,2)
  status.append([store(work.get(i,cells[i]),m[i]>>13) for i in range(30,37)])
-for i,a in header_line('VER 05EG',10).items():cells[i]=a
+for i,a in header_line('VER 05EH',10).items():cells[i]=a
 # Reflow the original footer's C/START lettering by 12px; replace STOP
 # with six letters, using its original 6px font and the same exact palette.
 def pix(x,y):return cells[y//8*40+x//8][y%8][x%8]
@@ -101,5 +102,5 @@ for phase in range(4):
 assert len(tiles)<=226,len(tiles)
 count=len(tiles);tiles += [bytes(32)]*(226-count)
 out={'tiles':b''.join(tiles).hex(),'map':struct.pack('>1120H',*words).hex(),'palette':struct.pack('>64H',*p).hex(),'detail':prior['detail'],'status':struct.pack('>21H',*(status[0]+status[1]+status[2])).hex(),'activity':struct.pack('>100H',*activity).hex(),'tileCount':226}
-(root/'skin-art.js').write_text('// 05EG approved SGDK art, exact pixels, dynamic header glyphs.\nconst SKIN_ART='+json.dumps(out,separators=(',',':'))+';\n')
+(root/'skin-art.js').write_text('// 05EH approved SGDK art, exact pixels, dynamic header glyphs.\nconst SKIN_ART='+json.dumps(out,separators=(',',':'))+';\n')
 print('art',count,'unique tiles, padded to 226')

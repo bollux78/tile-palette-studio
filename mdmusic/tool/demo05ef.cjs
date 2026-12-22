@@ -41,8 +41,8 @@ function pcm(k){let a=new Uint8Array(14700*5);for(let i=0;i<a.length;i++){let t=
  const artAlbum={name:'RED SKYLINE',cover:packCover(rgba)}
  const wavAlbum={name:'WAVEFORM'}
  const tracks=[{name:'01 - Original four-channel MOD demonstration.mod',kind:4,bytes:mod(),album:alb},...names.map((n,i)=>({name:n+'.mid',kind:1,bytes:smf(i),album:artAlbum})),...['Synth tone','Waveform'].map((n,i)=>({name:n+'.wav',kind:5,rate:14700,bytes:pcm(i),album:wavAlbum}))];
- const {rom}=await build(tracks,{engine:Number(process.env.ENGINE||4),limit:4,fm:0,allowed:new Set(),name:'MDMUSIC 05EG GRAPHICS DEMO',compactLarge:true});
+ const {rom}=await build(tracks,{engine:Number(process.env.ENGINE||4),limit:4,fm:0,allowed:new Set(),name:'MDMUSIC 05EH GRAPHICS DEMO',compactLarge:true});
  assert.equal(new DataView(rom.buffer).getUint16(0x11000),14);
- fs.writeFileSync(process.env.OUTPUT||'/mnt/data/MDMusic-05EG-demo.bin',rom);
+ fs.writeFileSync(process.env.OUTPUT||'/mnt/data/MDMusic-05EH-demo.bin',rom);
  console.log('DEMO',rom.length,tracks.length,'tracks');
 })().catch(e=>{console.error(e);process.exitCode=1});
