@@ -86,9 +86,10 @@ async function loadCover(album){
   const canvas=document.createElement('canvas');canvas.width=canvas.height=40
   const ctx=canvas.getContext('2d',{willReadFrequently:true})
   ctx.fillStyle='#000';ctx.fillRect(0,0,40,40)
-  const scale=Math.min(40/w,40/h),dw=Math.max(1,Math.round(w*scale)),dh=Math.max(1,Math.round(h*scale))
+  // Center-crop to fill all 25 cover tiles without artificial black bands.
+  const side=Math.min(w,h)
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high'
-  ctx.drawImage(bitmap,Math.floor((40-dw)/2),Math.floor((40-dh)/2),dw,dh)
+  ctx.drawImage(bitmap,(w-side)/2,(h-side)/2,side,side,0,0,40,40)
   album.cover=packCover(ctx.getImageData(0,0,40,40).data)
  }finally{bitmap?.close?.();if(url)URL.revokeObjectURL(url)}
 }
