@@ -98,3 +98,9 @@
 - grooveFit: pontua cada par batida+lado com 29 medidas; pesos de um softmax sobre 191 músicas de 32 jogos com bateria conhecida e escondida (tool/groove). Em jogos fora do ajuste: 43% -> 73%. Regra à parte para compassos em 3 e para ruído esparso (vira caixa).
 - Hábitos medidos nas músicas reais: chimbal dobrado só com batida de 26 quadros ou mais; bumbo entre as batidas segue o baixo, depois do primeiro bumbo em músicas rápidas.
 - Contra a Sierra: Silf of Wind II caixa 0,95/1,00, bumbo 0,87/0,98; Silf of Wind I 0,74/0,78 (alinhamento pior). A Sierra não usa bateria em Double Star, Landing Base e King Jupiter; o usuário pediu que nenhuma fique sem.
+## FLUID-R: PCM próprio, pulsos, caixa no canal do baixo, fundo da lista
+- `fmdNotes().played`: fração da música (meios segundos) em que o DAC toca som de verdade; silêncio enviado ao DAC não conta (Super Street Fighter II). Acima de 0,15 `fmdPlan` devolve null: música com PCM próprio não ganha ENHANCED (273 músicas perderam um ENHANCED errado; pedido do usuário com Golden Axe II).
+- Pulsos (chocalho, conga, 5 a 30 toques/s no mesmo tom) sem bumbo nem caixa por perto ficam em FM. Ruído (tone < 0,45) nunca é pulso. Conga aguda sobre um bumbo grave vira tom.
+- Caixa dentro da linha de baixo (chips de três vozes): som seco e mais claro, um toque isolado por vez, intervalo regular, nota copiada do baixo. The Legend of Silpheed: 64 caixas, a primeira em 35,6 s, sem bateria inventada.
+- Entrada tardia da bateria criada: testado seguir o baixo em 296 músicas reais, não melhora (88% começam com bateria); não mudou.
+- Tela: painel de cima sem alto-falante, título em 2 linhas de 32 (linhas 5 e 6), álbum na 7. Fundo do usuário no plano B ($e000, tiles em $1000, 1 px de rolagem), paleta 2 com as letras em $ccc; na ajuda e no player o plano B aponta para $4000 (vazio). Gerado por tool/logo.py (rodar uma vez sobre a arte sem fundo) + tool/skin.py. ROM: $17600.

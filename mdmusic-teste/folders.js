@@ -57,5 +57,5 @@ function albumTable(list,rom,alternate=false){
 }
 
 function timedAlbumLabel(label,d){
- const tail=durationText(d);return label.slice(0,28-tail.length).trimEnd().padEnd(29-tail.length," ")+tail
+ const tail=durationText(d);return label.slice(0,31-tail.length).trimEnd().padEnd(32-tail.length," ")+tail
 }

@@ -5,11 +5,14 @@ function installSkin(rom,table){
  const patch=(p,old,hex)=>{if(!b(old).every((x,i)=>rom[p+i]===x))throw Error('Núcleo incompatível com interface gráfica: '+p.toString(16));rom.set(b(hex),p)}
  const jump=(p,old,addr,op='4ef9')=>patch(p,old,op+addr.toString(16).padStart(8,'0')+'4e71'.repeat((old.length/2-6)/2))
  const nop=p=>patch(p,'4eb90003943c','4e714e714e71')
- if([[0x16000,0x17600],[0x13010,0x13c10],[0x19400,SKIN_TITLE_FREE]].some(([a,z])=>rom.subarray(a,z).some(x=>x)))throw Error('Área gráfica ocupada no stub')
+ if([[0x16000,0x17600],[0x13010,0x13c10],[0x17600,0x19400],[0x19400,SKIN_TITLE_FREE]].some(([a,z])=>rom.subarray(a,z).some(x=>x)))throw Error('Área gráfica ocupada no stub')
  rom.set(b(SKIN_CODE),0x16000);v.setUint32(0x11008,table)
  if(SKIN_ART.tileCount!==226||b(SKIN_ART.tiles).length!==0x1c40)throw Error('Arte incompatível')
  if(SKIN_EXTRA.length>0x2800||rom.subarray(0x1bc00,SKIN_TITLE_FREE).some(x=>x))throw Error('Área da ajuda ocupada no stub')
  rom.set(b(SKIN_EXTRA),0x1bc00)
+ // Picture behind the list: tiles, then its map (tool/logo.py).
+ if(SKIN_ART.logo.length+SKIN_ART.logoMap.length>0x3c00)throw Error('Fundo da lista grande demais')
+ rom.set(b(SKIN_ART.logo+SKIN_ART.logoMap),0x17600)
  rom.set(b(SKIN_ART.tiles),0x19400);rom.set(b(SKIN_ART.map),0x1b040)
  rom.set(b(SKIN_ART.palette),0x1b900);rom.set(b(SKIN_ART.detail),0x1b980);rom.set(b(SKIN_ART.status),0x1ba00);rom.set(b(SKIN_ART.activity),0x1ba40)
  const text=(p,old,now)=>{if(now.length>old.length)throw Error('Texto longo');patch(p,[...enc.encode(old)].map(x=>x.toString(16).padStart(2,'0')).join(''),[...enc.encode(now.padEnd(old.length))].map(x=>x.toString(16).padStart(2,'0')).join(''))}
@@ -76,7 +79,7 @@ function versionNames(t){
 }
 function skinTitleSize(list){
  const covers=new Set(list.map(t=>t.album?.cover).filter(Boolean))
- return covers.size*832+list.reduce((n,t)=>n+align(88+Math.max(29,clean(t.name).length+sourceFormat(t).length+10),2)+(t.alts?.length?4+16*t.alts.length+4:4),0)+224
+ return covers.size*832+list.reduce((n,t)=>n+align(88+Math.max(64,clean(t.name).length+sourceFormat(t).length+10),2)+(t.alts?.length?4+16*t.alts.length+4:4),0)+224
 }
 function skinTitles(list,rom,table,start,end){
  const v=new DataView(rom.buffer)
@@ -97,8 +100,10 @@ function skinTitles(list,rom,table,start,end){
  }
  list.forEach((t,i)=>{
   const prefix=String(i+1).padStart(list.length>=100?3:2,'0')+' '+sourceFormat(t)+' '
-  const title=prefix+clean(t.name),ring=title.length>29?title+'    ':title
-  const txt=enc.encode(ring.padEnd(29))
+  const title=prefix+clean(t.name)
+  // Two lines of 32: broken at a space when both halves fit; longer names scroll.
+  const cut=title.length>32?title.lastIndexOf(' ',32):-1,ring=title.length>64?title+'    ':cut>8&&title.length-cut-1<=32?title.slice(0,cut).padEnd(32)+title.slice(cut+1):title
+  const txt=enc.encode(ring.padEnd(64))
   if(ring.length>32767)throw Error('Nome excede limite')
   const p=alloc(88+txt.length)
   v.setUint32(table+i*64+52,p)

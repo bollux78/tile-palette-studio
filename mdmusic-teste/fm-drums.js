@@ -68,7 +68,7 @@ function fmdFeatures(w){
 function fmdNotes(b){
  const v=new DataView(b.buffer,b.byteOffset,b.length),u=p=>v.getUint32(p,true)
  let p=u(8)>=0x150&&u(52)?52+u(52):64,time=0,pool=0,dac=0;const reg=[new Uint8Array(256),new Uint8Array(256)],hi=new Uint8Array(6),raw=new Uint16Array(6),three=new Uint16Array(3),on=new Array(6).fill(null),notes=[],dacTimes=[]
- let special=false,dacOn=false
+ let special=false,dacOn=false,bank=0,seek=0;const live=new Map(),hear=x=>{const k=Math.floor(time/22050),q=live.get(k);if(!q)live.set(k,[x,x]);else if(x<q[0])q[0]=x;else if(x>q[1])q[1]=x},pcm=[]
  const patch=c=>{const r=reg[c>2?1:0],x=new Uint8Array(29),k=c%3;for(let j=0;j<7;j++)for(let i=0;i<4;i++)x[j*4+i]=r[0x30+j*16+i*4+k];x[28]=r[0xb0+k]&63;return x}
  while(p<b.length){
   const at=p,op=b[p++]
@@ -77,11 +77,11 @@ function fmdNotes(b){
   else if(op===0x62)time+=735
   else if(op===0x63)time+=882
   else if(op>=0x70&&op<0x80)time+=op-0x6f
-  else if(op>=0x80&&op<0x90){dac++;dacTimes.push(time);time+=op&15}
-  else if(op===0x67)p+=6+(u(p+2)&0x7fffffff)
+  else if(op>=0x80&&op<0x90){dac++;dacTimes.push(time);hear(pcm[seek]??128);seek++;time+=op&15}
+  else if(op===0x67){const n=u(p+2)&0x7fffffff;if(b[p+1]===0)for(let i=0;i<n&&bank<8e6;i++)pcm[bank++]=b[p+6+i];p+=6+n}
   else if(op===0x52||op===0x53){
    const q=op-0x52,r=b[p],d=b[p+1];p+=2;reg[q][r]=d
-   if(!q&&r===0x2a){dac++;dacTimes.push(time)}
+   if(!q&&r===0x2a){dac++;dacTimes.push(time);hear(d)}
    if(!q&&r===0x2b)dacOn=!!(d&128)
    if(!q&&r===0x27)special=!!(d&0xc0)
    if(!q&&r===0x28){
@@ -94,8 +94,8 @@ function fmdNotes(b){
    if(!q&&r>=0xa8&&r<0xab){const j=[2,0,1][r-0xa8];three[j]=(reg[0][r+4]&63)<<8|d;const n=on[2]??notes.findLast?.(x=>x.c===2);if(n?.ops&&time-n.time<8000)n.ops[j].push([time,three[j]])}
    // TL written right after the key still belongs to the note.
   }else if(op===0x50||op===0x4f)p++
-  else if(op>=0x90&&op<=0x95){if(op===0x93||op===0x95){dac+=100;dacTimes.push(time)}p+=op===0x90||op===0x91||op===0x95?4:op===0x92?5:op===0x93?10:1}
-  else if(op===0xe0)p+=4
+  else if(op>=0x90&&op<=0x95){if(op===0x93||op===0x95){dac+=100;dacTimes.push(time);hear(0);hear(255)}p+=op===0x90||op===0x91||op===0x95?4:op===0x92?5:op===0x93?10:1}
+  else if(op===0xe0){seek=u(p);p+=4}
   else if(op>=0x30&&op<0x40)p++
   else if(op>=0x40&&op<0x4f)p+=2
   else if(op>=0x51&&op<0x60||op>=0xa0&&op<0xc0)p+=2
@@ -104,7 +104,9 @@ function fmdNotes(b){
   else return null
  }
  for(const n of notes)if(n.end===Infinity)n.end=time
- return {notes,dac,dacTimes,time}
+ // Share of the song (in half seconds) in which samples really sound: silence sent to the DAC does not count.
+ const played=[...live.values()].filter(([a,z])=>z-a>12).length/Math.max(1,time/22050)
+ return {notes,dac,dacTimes,time,played}
 }
 // Groups notes by patch, decides which patches are drums and which drum they are.
 // Long cymbals become 'crash': the Fluid ones last 0.18 s, so fm-enhance.js adds the FM tail.
@@ -217,15 +219,45 @@ function fmdDetect(info){
   const part=out.filter(g=>g.kind).reduce((s,g)=>s+on(g),0)/all;if(all<24||part<.88)continue
   for(const g of out)if(!g.kind&&on(g)===g.notes.length&&(part>=.95||g.fixed>.95&&!g.open&&g.decay<=15&&g.attack<=3))g.kind=g.centre>5000?(g.decay>8?'open':'hat'):g.centre>1600||g.tone<.5?'snare':'tom'
  }
+ // Chips with three voices squeeze the snare into the bass line: a dry, brighter sound, one hit at
+ // a time between bass notes, at an even pace, and on the pitch that the bass has just played
+ // (the driver changes the sound and lets the melody of the bass go on). Only without other drums.
+ if(info.dac<100&&!out.some(g=>g.kind))for(let c=0;c<6;c++){
+  const line=info.notes.filter(n=>n.c===c&&!n.muted);if(line.length<48)continue
+  const host=[...out].sort((a,b)=>b.notes.filter(n=>n.c===c).length-a.notes.filter(n=>n.c===c).length)[0]
+  const at=new Map(line.map((n,i)=>[n,i])),cls=n=>12*Math.log2(Math.max(1,hz(n.trace?.[0]??n.pitch[0][1]))),near=(a,b)=>{const d=((cls(a)-cls(b))%12+12)%12;return Math.min(d,12-d)<.6}
+  for(const g of out){
+   if(g===host||g.notes.length<16||g.ch.length>1||g.ch[0]!==c||g.open||g.decay>16||g.attack>3||g.centre<host.centre*2)continue
+   const own=new Set(g.notes),gaps=[];let alone=0,glued=0
+   for(const [j,n] of g.notes.entries()){
+    const i=at.get(n),p=line[i-1],q=line[i+1];if(!own.has(p)&&!own.has(q))alone++;if(p&&near(n,p)||q&&near(n,q))glued++
+    if(j)gaps.push((n.time-g.notes[j-1].time)/735)
+   }
+   const mid=[...gaps].sort((a,b)=>a-b)[gaps.length>>1],even=gaps.filter(x=>Math.abs(x-mid)<mid*.08).length/gaps.length
+   if(alone>=g.notes.length*.9&&glued>=g.notes.length*.85&&even>=.65&&mid>=30&&mid<=90)g.kind='snare'
+  }
+ }
  const body=out.filter(g=>g.kind==='body').sort((a,b)=>a.centre-b.centre)
  // Kicks are low and dark; snares keep energy in the middle. Two dull sounds and no kick:
  // the darker one plays that part.
  for(const g of body)g.kind=g.centre>5000?(g.decay>8?'open':'hat'):g.low>.7&&g.centre<1400||g.hz<70&&g.low>.6?'kick':'snare'
  if(body.length>1&&!out.some(g=>g.kind==='kick')&&body[0].centre<body.at(-1).centre*.85)body[0].kind='kick'
+ // Far above the kick and on a clear pitch: a conga or a tom, not a second kick.
+ const low=out.filter(g=>g.kind==='kick'&&g.notes.length>=16).sort((a,b)=>a.hz-b.hz)[0]
+ if(low)for(const g of out)if(g.kind==='kick'&&g.tone>.6&&g.hz>=200&&g.hz>low.hz*3&&g.centre>low.centre*2)g.kind='tom'
  const noise=out.filter(g=>g.kind==='noise')
  for(const g of noise)g.kind=g.centre>6000&&g.decay<=5.5||g.centre>7500?(g.decay>8?'open':'hat'):'snare'
  // A song needs a backbeat: with several bright sounds and no snare, the longest and lowest is one.
  if(noise.length>1&&!noise.some(g=>g.kind==='snare')){const s=[...noise].sort((a,b)=>b.decay*8000/b.centre-a.decay*8000/a.centre)[0];s.kind='snare'}
+ // Shakers, congas and pulses tuned like a bass repeat one sound without a break, five to thirty times
+ // a second. That is not what a kick, a snare or a tom does: with no kit around, the song keeps them.
+ const pulse=g=>{
+  if(!['kick','snare','tom'].includes(g.kind)||g.notes.length<40||g.tone<.45)return false
+  const t=g.notes.map(n=>n.time/735).sort((a,b)=>a-b),d=t.slice(1).map((x,i)=>x-t[i]),m=[...d].sort((a,b)=>a-b)[d.length>>1]
+  return m<=11&&d.filter(x=>Math.abs(x-m)<=1.2).length>=d.length*(g.kind==='kick'?.9:.5)
+ }
+ const beats=out.filter(pulse),rest=out.filter(g=>!beats.includes(g))
+ if(beats.length&&!rest.some(g=>['kick','snare'].includes(g.kind)&&g.notes.length>=8))for(const g of out)g.kind=''
  // Extra pieces of the kit: a second, brighter snare, a very short one (side stick) and a long
  // cymbal that keeps time (ride). piece() is what the enhanced version plays.
  const snares=out.filter(g=>g.kind==='snare'&&g.notes.length>=8).sort((a,b)=>b.notes.length-a.notes.length),main=snares[0]

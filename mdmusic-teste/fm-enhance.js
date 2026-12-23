@@ -4,6 +4,8 @@
 function fmdPlan(b,kit){return fmdPlanWith(b,kit,true)||fmdPlanWith(b,kit,false)}
 function fmdPlanWith(b,kit,free3){
  const info=fmdNotes(b);if(!info)return null
+ // The song plays its own samples: its drums are there already, and what FM adds belongs to it.
+ if(info.played>.15)return null
  const groups=fmdDetect(info).filter(g=>g.kind),drum=new Map(groups.flatMap(g=>g.notes.map(n=>[n,g])))
  if(drum.size<4)return null
  const tail=9000,apart=info.notes.some(n=>n.special),special=apart&&(!free3||info.notes.some(n=>n.special&&!drum.has(n))),all=[...drum.keys()]
