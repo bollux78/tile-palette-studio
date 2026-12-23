@@ -32,7 +32,7 @@ API(rec_open) int rec_open(unsigned n,unsigned rate,int mode){
   for(auto&x:d){
    PLR_MUTE_OPTS m;m.disable=0;m.chnMute[0]=m.chnMute[1]=0;
    switch(x.type){
-   case DEVID_SN76496:case DEVID_YM2413:case DEVID_YM2612:case DEVID_YM2151:case DEVID_YM2203:case DEVID_YM3812:case DEVID_YM3526:case DEVID_YMF262:case DEVID_AY8910:case DEVID_NES_APU:case DEVID_GB_DMG:case DEVID_C6280:case DEVID_K051649:case DEVID_SAA1099:case DEVID_WSWAN:case DEVID_VBOY_VSU:m.disable=0xff;m.chnMute[0]=m.chnMute[1]=~0u;break;
+   case DEVID_SN76496:case DEVID_YM2413:case DEVID_YM2612:case DEVID_YM2151:case DEVID_YM2203:case DEVID_YM3812:case DEVID_YM3526:case DEVID_YMF262:case DEVID_AY8910:case DEVID_NES_APU:case DEVID_GB_DMG:case DEVID_C6280:case DEVID_K051649:case DEVID_SAA1099:case DEVID_WSWAN:case DEVID_VBOY_VSU:case DEVID_K005289:case DEVID_MSM5232:case DEVID_MIKEY:case DEVID_POKEY:m.disable=0xff;m.chnMute[0]=m.chnMute[1]=~0u;break;
    case DEVID_SEGAPCM:case DEVID_MSM6295:case DEVID_MSM6258:if(mode==2)continue;m.disable=0xff;m.chnMute[0]=~0u;break;
    case DEVID_YM2608:m.chnMute[0]=mode==2?0x3f:0x3f|0x3f<<6;m.chnMute[1]=~0u;break;
    case DEVID_YM2610:m.chnMute[0]=0x3f;m.chnMute[1]=~0u;break;

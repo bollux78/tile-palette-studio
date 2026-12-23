@@ -14,7 +14,7 @@ LIBVGM=$PWD/libvgm bash build.sh
 ```
 
 Resultado conferido: idêntico byte a byte ao arquivo do site
-(SHA-256 `0867a59f8a34bd884723c1578378e43e960ab014b820a060ffdcaab1f2f0b1d4`).
+(SHA-256 `094bd0f953276fd09cd52643be7d6bdb92fae6aedb84a7b70be828c0be6ff156`).
 
 ## Conteúdo / Contents
 
