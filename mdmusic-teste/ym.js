@@ -22,13 +22,19 @@ function ymChips(b){
  const twin=n[0xa2]+n[0xa3]>8||n[0xb0]>8&&n[0x52]+n[0x53]>8
  if(!twin&&n[0x52]+n[0x53]>8&&(!n[0x54]||ymKeys(b)))return null
  const found=new Set();for(const c in YM_CMD)if(n[c]>8&&(twin||YM_CMD[c][0]!=='opn2'))found.add(YM_CMD[c][0])
- if(n[0xd0]>8)found.add('opl3')
+ if(n[0xd0]>8&&ymOPL4FM(b))found.add('opl3')
  const v=new DataView(b.buffer,b.byteOffset,b.length),sn=v.getUint32(12,true)&0x3fffffff,tones=Object.keys(TONE_CMD).some(c=>c!=='80'&&c!=='48'&&n[c]>8)||n[0xa0]>8||n[0x50]>8&&(sn<3500000||sn>3600000)
  if(!found.size&&(!tones||n[0x52]+n[0x53]>8))return null
  return [...found]
 }
 // Songs with NES or PC Engine samples: those are found by the translator itself.
 const ymTones=b=>{const n=vgmScan(b);return Object.keys(TONE_CMD).some(c=>n[c]>8)}
+// Does a YMF278B song use the FM half? Most play samples only and are recorded whole.
+function ymOPL4FM(b){
+ const v=new DataView(b.buffer,b.byteOffset,b.length);let p=v.getUint32(8,true)>=0x150&&v.getUint32(52,true)?52+v.getUint32(52,true):64,k=0
+ while(p<b.length&&b[p]!==0x66){const n=vgmLength(b,p);if(!n)break;if(b[p]===0xd0&&b[p+1]<2&&b[p+2]>=0xb0&&b[p+2]<0xb9&&b[p+3]&32)k++;p+=n}
+ return k>0
+}
 function ymKeys(b){
  const v=new DataView(b.buffer,b.byteOffset,b.length);let p=v.getUint32(8,true)>=0x150&&v.getUint32(52,true)?52+v.getUint32(52,true):64
  while(p<b.length&&b[p]!==0x66){const n=vgmLength(b,p);if(!n)break;if(b[p]===0x52&&b[p+1]===0x28&&b[p+2]>15)return true;p+=n}

@@ -113,6 +113,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
    }catch(e){console.info('PWM ausente · '+name+' · '+e.message)}
   }
   }catch(e){
+   if(e.final)throw e
    // Everything else is recorded from the emulator, one pass and a fade, like a WAV.
    console.info('Gravando · '+name+' · '+e.message)
    const loops=v.getUint32(28,true)>0,x=await recordVGM(vgmSource,44100,0,loops?5:0);let top=0;for(const y of x)top=Math.max(top,Math.abs(y))

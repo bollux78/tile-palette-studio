@@ -1,6 +1,9 @@
 // Plays a VGM with libvgm (rec.wasm, built by tool/rec) and records it. Used for the chips that
 // ym.js and tones.js cannot turn into YM2612 and PSG notes, alone or beside FM chips that they can.
 let recWasm=null
+// YRW801, the 2 MiB sample ROM that most YMF278B songs need. Yamaha's: the user brings the file.
+let opl4ROM=null
+const OPL4_HELP='falta a ROM de samples do YMF278B. Carregue a sua yrw801.rom em "ROM do YMF278B (MoonSound)" e adicione a música de novo.'
 async function recorder(){
  recWasm??=loadAsset('rec.wasm').then(b=>WebAssembly.compile(b)).catch(e=>{recWasm=null;throw e})
  const module=await recWasm;let x
@@ -12,8 +15,11 @@ async function recorder(){
 // mode 0: everything; 1: only the sample chips that have no translation. One pass of the song.
 // seconds: how much of the second pass follows. Returns mono floats, 1 = 16-bit full scale.
 async function recordVGM(b,rate=44100,mode=0,extra=0){
- const x=await recorder(),p=x.rec_alloc(b.length);new Uint8Array(x.memory.buffer).set(b,p)
+ const x=await recorder()
+ if(opl4ROM){const q=x.rec_rom(opl4ROM.length);new Uint8Array(x.memory.buffer).set(opl4ROM,q)}
+ const p=x.rec_alloc(b.length);new Uint8Array(x.memory.buffer).set(b,p)
  const err=x.rec_open(b.length,rate,mode);if(err)throw Error('emulador não abriu a música ('+err+')')
+ if(!opl4ROM&&x.rec_need())throw Object.assign(Error(OPL4_HELP),{final:true})
  const v=new DataView(b.buffer,b.byteOffset,b.length),total=Math.ceil(v.getUint32(24,true)*rate/44100),want=total+(v.getUint32(28,true)?Math.round(extra*rate):0)
  if(total>rate*1200)throw Error('faixa muito longa')
  const out=new Float32Array(want);let n=0,calls=0

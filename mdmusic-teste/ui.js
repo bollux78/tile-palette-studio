@@ -101,6 +101,23 @@ $('customStub').onchange=async()=>{
  }catch(e){$('stubStatus').textContent=e.message;$('stubStatus').className='error';tell(e.message,true)}
  finally{$('customStub').value='';lock(false)}
 }
+// The YRW801 stays in this browser (IndexedDB), so it is asked for only once.
+const opl4Store=(mode,run)=>new Promise((ok,fail)=>{const o=indexedDB.open('mdmusic',1);o.onupgradeneeded=()=>o.result.createObjectStore('files');o.onerror=()=>fail(o.error);o.onsuccess=()=>{const t=o.result.transaction('files',mode),q=run(t.objectStore('files'));t.oncomplete=()=>{o.result.close();ok(q.result)};t.onerror=()=>fail(t.error)}})
+function setOPL4(b){opl4ROM=b;$('opl4Status').className='';$('opl4Status').textContent=b?'ROM carregada. Fica guardada neste navegador.':'Nenhuma ROM carregada.';$('resetOPL4').hidden=!b}
+opl4Store('readonly',s=>s.get('yrw801')).then(b=>{if(b&&!opl4ROM)setOPL4(new Uint8Array(b))}).catch(()=>{})
+$('opl4').onchange=async()=>{
+ const f=$('opl4').files[0];if(!f)return
+ try{
+  if(f.size!==2*MiB)throw Error('A yrw801.rom tem exatamente 2 MiB; este arquivo tem '+mb(f.size)+'.')
+  const b=new Uint8Array(await f.arrayBuffer())
+  // The first 384 entries describe samples inside the ROM itself.
+  let good=0;for(let i=0;i<384;i++){const p=i*12,at=(b[p]&63)<<16|b[p+1]<<8|b[p+2];if(b[p]>>6<3&&at>=0x1200&&at<2*MiB)good++}
+  if(good<200)throw Error('Este arquivo não parece ser a yrw801.rom.')
+  setOPL4(b);opl4Store('readwrite',s=>s.put(b.buffer,'yrw801')).catch(()=>{$('opl4Status').textContent='ROM carregada só para esta visita.'});tell('ROM do YMF278B carregada. Agora adicione as músicas.')
+ }catch(e){$('opl4Status').textContent=e.message;$('opl4Status').className='error'}
+ finally{$('opl4').value=''}
+}
+$('resetOPL4').onclick=()=>{setOPL4(null);opl4Store('readwrite',s=>s.delete('yrw801')).catch(()=>{})}
 $('resetStub').onclick=()=>{customStubs.delete(+$('engine').value);$('customStub').value='';refreshStub();render();tell('')}
 
 $('go').onclick=async()=>{
@@ -141,7 +158,7 @@ $('go').onclick=async()=>{
  }else await generate(tracks.map(t=>pickVersions(t,versionsWanted())))
  progress(98,'Preparando download…')
  await new Promise(r=>setTimeout(r,0))
- const name=options.name.replace(/\.bin$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')||'MDMusic-v05EJ-FLUID-J'
+ const name=options.name.replace(/\.bin$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')||'MDMusic-v05EJ-FLUID-K'
  const links=parts.map(({rom},i)=>download(rom,name+(parts.length>1||!options.name?'-'+String(i+1).padStart(2,'0'):'')+'.bin',true))
  $('space').textContent='Ocupação real · '+parts.map(p=>mb(p.used)).join(' + ');$('bar').value=parts[0].used/MiB
  tell(links.length===1?'ROM pronta. Teste ou baixe o cartucho abaixo.':'Playlist dividida em '+links.length+' ROMs. Teste ou baixe cada parte abaixo.')
