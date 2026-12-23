@@ -12,13 +12,17 @@ function ymPulse(high,n){return high*2===n?null:ymWave(Array.from({length:n},(_,
 const YM_SQUARE=ymWave([1,-1])
 const dbOf=(v,max)=>v>0?-20*Math.log10(v/max):99
 const LENGTHS=[10,254,20,2,40,4,80,6,160,8,60,10,14,12,26,14,12,16,24,18,48,20,96,22,192,24,72,26,16,28,32,30]
+const VSU_LOOP=tap=>VSU_LOOP[tap]??=(()=>{const T=[14,10,13,4,8,6,9,11][tap],n=[32767,1953,254,217,73,63,42,28][tap],w=[];let r=1;for(let i=0;i<200+n;i++){r=r<<1&0x7fff|((r>>7^r>>T)&1^1);if(i>=200)w.push(r&1?1:-1)}return ymWave(w)})()
 const TONE_CHIPS={
  // SN76489 at any clock, for boards other than those of Sega.
- sn(add,clk){
-  clk=clk||3579545;const n=new Uint16Array(4),v=[15,15,15,15],q=[0,1,2,3].map(()=>add({}));let l=0
-  return {q,write(o,[d]){if(d&128)l=d>>4&7;const c=l>>1;if(l&1)v[c]=d&15;else if(c===3)n[3]=d&7;else n[c]=d&128?n[c]&0x3f0|d&15:n[c]&15|(d&63)<<4},update(){
+ sn(add,clk,b){
+  clk=clk||3579545;const width=b?.[0x2a]===15?15:16;const n=new Uint16Array(4),v=[15,15,15,15],q=[0,1,2,3].map(()=>add({}));let l=0
+  return {q,v,write(o,[d]){if(d&128)l=d>>4&7;const c=l>>1;if(l&1)v[c]=d&15;else if(c===3)n[3]=d&7;else n[c]=d&128?n[c]&0x3f0|d&15:n[c]&15|(d&63)<<4},update(){
    for(let c=0;c<3;c++){const x=q[c];x.hz=clk/32/(n[c]||1024);x.tone=v[c]<15&&n[c]!==1;x.att=v[c]<15?v[c]*2:99;x.wave=null}
    const x=q[3],m=n[3]&3;x.tone=false;x.noise=v[3]<15;x.att=v[3]<15?v[3]*2:99;x.nhz=m<3?clk/512/2**m:clk/32/(n[2]||1024)
+   if(!(n[3]&4)){x.tone=x.noise&&x.nhz>320;x.noise=false;x.hz=x.nhz/width;x.wave=x.wave16??=ymWave(Array.from({length:width},(_,i)=>i?-1:1))} // periodic noise is a note
+   // Neo Geo Pocket (T6W28): the first chip has the tones, the second the noise, each with the volume of one side.
+   if(this.mate)q.forEach((x,c)=>{const k=Math.min(v[c],this.mate.v[c]),on=k<15&&(c>2)===!!this.noisy;x.att=on?k*2:99;const p=c>2&&!(n[3]&4);x.tone=on&&(c<3?n[c]!==1:p);x.noise=on&&c>2&&!p})
   }}
  },
  // NES / Famicom 2A03: two pulses, triangle, noise. Samples of the DMC are hits (ymDMC).
@@ -107,7 +111,7 @@ const TONE_CHIPS={
    else if(p===1){const c=a>>1;if(c<5)f[c]=a&1?f[c]&255|(d&15)<<8:f[c]&0xf00|d}
    else if(p===2){if(a<5)v[a]=d&15}
    else if(p===3)on=d
-  },update(){for(let c=0;c<5;c++){key[c]??=w[c].every(x=>x===w[c][0])?'':ymWave(Array.from(w[c],x=>x/128));const x=q[c];x.hz=clk/32/(f[c]+1);x.tone=(on>>c&1)>0&&f[c]>8&&key[c]!=='';x.att=dbOf(v[c],15);x.wave=key[c]||null}}}
+  },update(){for(let c=0;c<5;c++){key[c]??=w[c].every(x=>x===w[c][0])?'':ymWave(Array.from(w[c],x=>x/128));const x=q[c];x.hz=clk/16/(f[c]+1);x.tone=(on>>c&1)>0&&f[c]>8&&key[c]!=='';x.att=dbOf(v[c],15);x.wave=key[c]||null}}}
  },
  // Philips SAA1099: six squares, two noises.
  saa(add,clk){
@@ -119,28 +123,46 @@ const TONE_CHIPS={
  },
  // WonderSwan: four 32-step waves from RAM, noise on the last.
  ws(add,clk){
-  clk=clk||3072000;const io=new Uint8Array(256),ram=new Uint8Array(65536),q=[0,1,2,3].map(()=>add({})),nz=add({});
-  return {q,write(o,x){if(o===0xc6)ram[x[0]<<8|x[1]]=x[2];else io[x[0]+0x80&255]=x[1]},update(){
+  clk=clk||3072000;const io=new Uint8Array(256),ram=new Uint8Array(65536),q=[0,1,2,3].map(()=>add({})),nz=add({});let last=0,wait=0,f3=0;const SW=8192/3072000*44100
+  return {q,write(o,x,t){if(o===0xc6){ram[x[0]<<8|x[1]]=x[2];return}
+   this.update(t);const a=x[0]+0x80&255;io[a]=x[1];if(a===0x84||a===0x85)f3=io[0x84]|(io[0x85]&7)<<8},update(t){
+   while(last+SW<=t){last+=SW;if(io[0x90]&64&&io[0x8c]&&--wait<0){wait=io[0x8d]&31;f3=f3+(io[0x8c]<<24>>24)&0x7ff}} // sweep of the third voice
    const base=io[0x8f]<<6,ctl=io[0x90]
    for(let c=0;c<4;c++){
-    const x=q[c],f=io[0x80+c*2]|(io[0x81+c*2]&7)<<8,v=Math.max(io[0x88+c]&15,io[0x88+c]>>4),noise=c===3&&ctl&128,voice=c===1&&ctl&32
+    const x=q[c],f=c===2?f3:io[0x80+c*2]|(io[0x81+c*2]&7)<<8,v=Math.max(io[0x88+c]&15,io[0x88+c]>>4),noise=c===3&&ctl&128,voice=c===1&&ctl&32
     const w=[];for(let i=0;i<16;i++){const y=ram[base+c*16+i];w.push((y&15)/7.5-1,(y>>4)/7.5-1)}
     const flat=w.every(y=>y===w[0]);x.hz=clk/32/(2048-f);x.tone=(ctl>>c&1)>0&&!noise&&!voice&&!flat;x.att=dbOf(v,15);x.wave=flat?null:ymWave(w)
     if(c===3){nz.tone=false;nz.noise=!!noise&&(ctl&8)>0;nz.att=x.att;nz.nhz=clk/(2048-f)}
    }
   }}
  },
- // Virtual Boy VSU: five waves and a noise.
+ // Virtual Boy VSU: five waves (the fifth with sweep or modulation) and a noise. A VGM numbers its bytes one by one.
  vsu(add,clk){
-  clk=clk||5e6;const m=new Uint8Array(0x800),q=Array.from({length:6},()=>add({})),s=q.map(()=>({env:0,t:0,start:0}))
-  return {q,write(o,[h,l,d],t){const a=h<<8|l;if(a>=0x800)return;m[a]=d;if(a>=0x100&&(a&15)===0&&a<0x160){const c=a-0x100>>4;if(c<6)s[c].start=t}},update(t){
-   const R=(c,i)=>m[0x100+c*16+i]
+  clk=clk||5e6;const m=new Uint8Array(0x800),q=Array.from({length:6},()=>add({})),s=q.map(()=>({t:0,start:0,on:false}));let last=0,sweep=0,pos=0,round=0,eff=0;const TICK=4800/5e6*44100
+  const R=(c,i)=>m[0x100+c*16+i],freq=c=>R(c,2)|(R(c,3)&7)<<8
+  function tick(){ // 1042 Hz: the sweep of the fifth voice
+   const z=m[0x147],n=z>>4&7,e=R(4,5);if(!n||!(e&0x40)||++sweep<n*(z&128?8:1))return
+   sweep=0;if(e&0x10){if(!round||e&0x20)eff=freq(4)+(m[0x80+pos]<<24>>24)&0x7ff}
+   else if(round<2){const k=eff+(z&8?1:-1)*(eff>>(z&7));if(k>0x7ff)s[4].on=false;else eff=Math.max(0,k)}
+   if(++pos>31){pos=0;round=1}
+  }
+  return {q,write(o,[h,l,d],t){
+   this.update(t);const a=h<<8|l;if(a>=0x800)return;m[a]=d
+   if(a===0x160&&d&1){for(const x of s)x.on=false;return}
+   if(a<0x100||a>=0x160)return;const c=a-0x100>>4,r=a&15
+   if(r===0){s[c].on=d>127;s[c].start=t;if(c===4){sweep=pos=round=0}}
+   if(r===4)s[c].t=t
+   if(c===4&&(r===2||r===3))eff=freq(4)
+  },update(t){
+   while(last+TICK<=t){last+=TICK;tick()}
    for(let c=0;c<6;c++){
-    const x=q[c],lr=Math.max(R(c,1)>>4,R(c,1)&15),e0=R(c,4),e1=R(c,5);let e=e0>>4;const el=(t-s[c].start)/44100
-    if(e1&1){const n=Math.floor(el/(((e0&7)+1)*.01536));e=e0&8?e+n:e-n;e=e1&2?(e%16+16)%16:Math.max(0,Math.min(15,e))}
-    const on=(R(c,0)&128)>0&&!(R(c,0)&32&&el>((R(c,0)&31)+1)*.00384),f=R(c,2)|(R(c,3)&7)<<8;x.att=dbOf(lr*e,225)
-    if(c<5){const b=(R(c,6)&7)*0x80,w=[];for(let i=0;i<32;i++)w.push((m[b+i*4>>0]&63)/31.5-1);if(b>=0x280){x.tone=false;continue}const flat=w.every(y=>y===w[0]);x.hz=clk/32/(2048-f);x.tone=on&&!flat;x.wave=flat?null:ymWave(w)}
-    else{x.tone=false;x.noise=on;x.nhz=5e5/(2048-f)}
+    const x=q[c],lr=Math.max(R(c,1)>>4,R(c,1)&15),e0=R(c,4),e1=R(c,5);let e=e0>>4
+    if(e1&1){const n=Math.floor((t-Math.max(s[c].t,s[c].start*(e1&2?1:0)))/44100/(((e0&7)+1)*.01536)),up=e0&8,left=up?15-e:e;e=n<=left?(up?e+n:e-n):e1&2?(up?e+(n-left-1)%(left+1):e-(n-left-1)%(left+1)):up?15:0}
+    const on=s[c].on&&!(R(c,0)&32&&(t-s[c].start)/44100>((R(c,0)&31)+1)*.00384),f=c===4?eff:freq(c);x.att=dbOf(lr*e,225)
+    if(c<5){const b=(R(c,6)&7)*32,w=Array.from(m.subarray(b,b+32),y=>(y&63)/31.5-1);if(b>=0xa0){x.tone=false;continue}const flat=w.every(y=>y===w[0]);x.hz=clk/32/(2048-f);x.tone=on&&!flat;x.wave=flat?null:ymWave(w)}
+    else{ // the noise repeats every 32767 steps, or so soon that it is a note
+     const tap=e1>>4&7,z=clk/10/(2048-f),w=tap>3?VSU_LOOP(tap):null;x.noise=on&&!w;x.tone=on&&!!w;x.wave=w;x.nhz=z;if(w)x.hz=z/ymWaves.get(w).length
+    }
    }
   }}
  }
@@ -196,7 +218,7 @@ function ymDMC(list,blocks,clk,kit){
 }
 // Samples that PC Engine programs write straight to a channel.
 function ymDDA(list,kit){
- const hits=[],run=Array.from({length:6},()=>[]),ctl=new Uint8Array(6),known=[];let sel=0
+ const hits=[],run=Array.from({length:7},()=>[]),ctl=new Uint8Array(6),known=[];let sel=0,voice=0
  const close=c=>{
   const x=run[c];run[c]=[];if(x.length<80)return
   const span=(x.at(-1)[0]-x[0][0])/44100,w=new Float32Array(Math.floor(span*13983));if(w.length<200)return
@@ -207,9 +229,14 @@ function ymDDA(list,kit){
   if(kit[key].rms>.01)hits.push({time:x[0][0],kind:key,gain:.55})
  }
  for(const [t,o,x] of list){
+  if(o===0xbc){ // the voice of the WonderSwan's second channel
+   if(x[0]===0x10)voice=x[1]&32
+   else if(x[0]===9&&voice){const q=run[6];if(q.length&&t-q.at(-1)[0]>220)close(6);run[6].push([t,x[1]/8])}
+   continue
+  }
   if(o!==0xb9)continue;const [a,d]=x
   if(a===0)sel=d&7;else if(sel<6&&a===4)ctl[sel]=d
   else if(sel<6&&a===6&&(ctl[sel]&0xc0)===0xc0){const q=run[sel];if(q.length&&t-q.at(-1)[0]>220)close(sel);run[sel].push([t,d&31])}
  }
- for(let c=0;c<6;c++)close(c);return hits.sort((a,b)=>a.time-b.time)
+ for(let c=0;c<7;c++)close(c);return hits.sort((a,b)=>a.time-b.time)
 }

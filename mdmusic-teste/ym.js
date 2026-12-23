@@ -70,7 +70,7 @@ function ymTranslate(b,kit,{track=false}={}){
  const voices=[],squares=[],hits=[],notes=[],sampleKit={},pcm=track?[]:ymSamples(list,blocks,head,sampleKit)
  for(const h of pcm)hits.push(h)
  if(!track&&kinds.includes('nes'))hits.push(...ymDMC(list,blocks,head(0x84)&0x3fffffff,sampleKit))
- if(!track&&kinds.includes('huc'))hits.push(...ymDDA(list,sampleKit))
+ if(!track&&(kinds.includes('huc')||kinds.includes('ws')))hits.push(...ymDDA(list,sampleKit))
  const op=()=>[1,127,31,0,0,15] // DT/MUL, TL, KS/AR, AM/D1R, D2R, SL/RR
  const addVoice=x=>{const o={ops:[op(),op(),op(),op()],fb:0,pan:0xc0,hz:0,key:0,phys:-1,off:-1e9,since:-1e9,...x};voices.push(o);return o}
  const addSquare=x=>{const o={per:0,hz:0,att:99,noise:false,npsg:-1,...x};squares.push(o);return o}
@@ -87,10 +87,10 @@ function ymTranslate(b,kit,{track=false}={}){
  }
  const chipOf=new Map();for(const cmd in YM_CMD){const [c,id]=YM_CMD[cmd];const x=chips.find(x=>x.c===c&&x.id===id);if(x)chipOf.set(+cmd,x)}
  let ay=null;const sn=[]
- if(list.some(e=>e[1]===0xa0)){const k=head(0x74)&0x3fffffff||1789772;ay=[0,1].map(()=>ymSSG(k/16,addSquare))}
+ if(list.some(e=>e[1]===0xa0)){const k=(head(0x74)&0x3fffffff||1789772)/(start>0x79&&b[0x79]&16?2:1);ay=[0,1].map(()=>ymSSG(k/16,addSquare))}
  // Voices that never play do not count.
  const sounding=ymUsed(list,chipOf)
- const sources=new Map(),makeTones=add=>kinds.flatMap(k=>{const [c,[,p]]=Object.entries(TONE_CMD).find(([,x])=>x[0]===k),clk=head(p);return Array.from({length:clk>>>30&1&&k!=='scc'?2:1},(_,i)=>[k+i,TONE_CHIPS[k](add,clk&0x3fffffff)])})
+ const sources=new Map(),makeTones=add=>kinds.flatMap(k=>{const [c,[,p]]=Object.entries(TONE_CMD).find(([,x])=>x[0]===k),clk=head(p);const two=Array.from({length:clk>>>30&1&&k!=='scc'?2:1},(_,i)=>[k+i,TONE_CHIPS[k](add,clk&0x3fffffff,b)]);if(k==='sn'&&clk>>>31&&two[1]){two[0][1].mate=two[1][1];two[1][1].mate=two[0][1];two[1][1].noisy=true}return two})
  for(const [k,x] of makeTones(addSquare))sources.set(k,x)
  // The second chip of a pair has the top bit of the register number set.
  const toneWrite=(map,o,q,t)=>{const k=TONE_CMD[o][0],x=map.get(k+((k==='sn'?o===0x30:q[0]>>7)&&map.has(k+1)?1:0));x.write(o,k==='ws'||k==='vsu'||k==='sn'?q:[q[0]&127,...q.subarray(1)],t)}

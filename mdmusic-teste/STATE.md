@@ -67,3 +67,10 @@
   - Never: ES5506 (libvgm has no emulator), wave half of YMF278B (licence).
 - FLUID-K (2026-12-23): YMF278B through ymfm (BSD, tool/rec/ymfm and ymf278b_ymfm.cpp) in rec.wasm. Songs that only play samples are recorded whole. The YRW801 ROM comes from the user (ui.js, IndexedDB); without it the import stops with a message. Against the openMSX core with a made-up ROM: waveform correlation 0.97. The real ROM was never at hand.
 - Idea agreed with the user (2026-12-23), not started: Super Nintendo SPC as an 8-voice MOD, never as a recording. Emulate the SPC700 once to log the DSP registers (key on, pitch, volume, envelope, BRR sample per voice), then play the log on the console with software mixing. The PCM channels of XGM have no pitch control, so either every sample is stored once per note played (4 channels, big ROM) or the idle 68000 mixes 8 voices with pitch into Z80 RAM (new engine, about 570 cycles per output sample at 13.3 kHz). No echo.
+
+## FLUID-M: testes com músicas reais de 34 chips
+- Fontes: 412 VGMs exportados dos exemplos do Furnace 0.6.8.3 (`furnace -vgmout`) e a coleção registro-gamer. Bancada: `lab/cov.py` (importa, monta a ROM, toca no emulador, compara com a libvgm).
+- Corrigido: SCC uma oitava abaixo; ondas do VSU no endereço errado, ruído afinado, varredura e modulação da 5ª voz; Sunsoft 5B uma oitava acima (pino SEL do YM2149); T6W28 (Neo Geo Pocket); ruído periódico do SN76489 fora do Mega; varredura e voz do WonderSwan; PWM do 32X em VGM antigo; notas do PSG partidas em dois quadros, que o SGDK recusa (`vgmTonePairs`).
+- Caixinha "Músicas gravadas em PCM" (`keepPCM`): fora da ROM ficam as faixas kind 5.
+- A libvgm ignora ondas do VSU escritas com som ligado; várias músicas do Furnace fazem isso, então a semelhança delas sai baixa sem erro nosso.
+- Sem VGM para testar: MultiPCM, uPD7759, ES5506, SCSP, BSMT2000, YMF271, K054539, ES5503, Mikey, K007232, K005289, MSM5232, ICS2115, MSM5205.

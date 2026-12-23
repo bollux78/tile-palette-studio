@@ -78,7 +78,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
    if(extra)track=sampleTrack(await recordVGM(bytes,44100,2),44100,(yam.op===.5?2:4)*(yam.cut?.6:1),yam.total,yam.loop)
   }
   const dual=cd||yam?null:segaPSG2(bytes),fm=cd||yam||dual?null:segaFM(bytes),psg=cd||yam||dual||fm?null:segaPSG(bytes)
-  const source=bytes
+  const whole=bytes,source=vgmScan(bytes)[0xb2]?vgmWithout(bytes,0xb2):bytes
   if(yam){
    // Other Yamaha chips: from here on it is a Mega Drive song, with samples when it had them.
    chip=yam.chip;ext='xg2'
@@ -99,18 +99,19 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   }else{
    const used=vgmScan(source);if(used[0x52]+used[0x53]<4&&used[0x50]<4)throw Error('chips sem tradução')
    chip='YM2612';const plan=fmdPlan(source,await fluidKit());let direct=false
-   try{bytes=await convertVGM(source);ext='xg2'}catch(e){
+   try{bytes=await convertVGM(source).catch(()=>convertVGM(vgmTonePairs(source)));ext='xg2'}catch(e){
+    console.info('XGM2 recusou · '+name+' · '+e.message)
     if(!fmdNotes(source)||fmdNotes(source).dac)throw e
     bytes=mdXGC(source);ext='xgc';direct=true
    }
    if(plan)try{
-    alts=[direct?mdXGC(plan.vgm,drumBank(plan.hits.map(h=>({...h,t:3+Math.round(h.time/735),stop:h.stop&&3+Math.round(h.stop/735)})),plan.kit)):xg2AddDrums(await convertVGM(plan.vgm),plan)]
+    alts=[direct?mdXGC(plan.vgm,drumBank(plan.hits.map(h=>({...h,t:3+Math.round(h.time/735),stop:h.stop&&3+Math.round(h.stop/735)})),plan.kit)):xg2AddDrums(await convertVGM(plan.vgm).catch(()=>convertVGM(vgmTonePairs(plan.vgm))),plan)]
    }catch(e){console.info('FM ENHANCED indisponível · '+name+' · '+e.message)}
    // 32X: the PWM takes the DAC when the YM2612 does not use it.
-   if(used[0xb2]>200&&!direct&&!fmdNotes(source)?.dac)try{
-    const t=sampleTrack(await recordVGM(source,44100,1),44100,2,n,v.getUint32(28,true)?n-v.getUint32(32,true):-1)
+   if(vgmScan(whole)[0xb2]>200&&!direct&&!fmdNotes(source)?.dac)try{
+    const t=sampleTrack(await recordVGM(whole,44100,1),44100,2,n,v.getUint32(28,true)?n-v.getUint32(32,true):-1)
     bytes=xg2AddDrums(bytes,{hits:[],kit:{},info:{notes:fmdNotes(source)?.notes||[{time:0}]},moved:0,kept:0,track:t});alts=[];chip='YM2612 + PWM'
-   }catch(e){console.info('PWM ausente · '+name+' · '+e.message)}
+   }catch(e){throw Error('PWM: '+e.message)}
   }
   }catch(e){
    if(e.final)throw e
