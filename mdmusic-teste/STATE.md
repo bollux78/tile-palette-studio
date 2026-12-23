@@ -74,3 +74,8 @@
 - Caixinha "Músicas gravadas em PCM" (`keepPCM`): fora da ROM ficam as faixas kind 5.
 - A libvgm ignora ondas do VSU escritas com som ligado; várias músicas do Furnace fazem isso, então a semelhança delas sai baixa sem erro nosso.
 - Sem VGM para testar: MultiPCM, uPD7759, ES5506, SCSP, BSMT2000, YMF271, K054539, ES5503, Mikey, K007232, K005289, MSM5232, ICS2115, MSM5205.
+
+## FLUID-N: banco FM com MIDI
+- Com MIDI tocando valem os comandos do motor, também na playlist: A + lados banco, A + cima/baixo volume FM, B + cima/baixo volume PCM, C + lados salta 10 s (`midihold`, `midipad`, `track`). A e B sozinhos agem ao soltar. Banco e volumes passam para a próxima música. Ajuda: página 2 tem os comandos de MIDI e a 3 é a licença.
+- `BANK` $fffa64 (255 = banco inicial da ROM), `BTEXT` $fffa66 (18). Os dois motores usam $ff0002; a leitura de $10006 na partida (0xbb6 no 04G, 0x8f6 no 06E) passa por bank4/bank6, para a escolha valer nas próximas músicas.
+- Conversor de jogos de Master System: o usuário quer só o ENHANCED 1.

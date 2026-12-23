@@ -196,6 +196,9 @@ async function buildROM(list,options){
  installSkin(rom,table)
  if(mids.length){
   rom[65542]=fm
+  // FM bank and levels chosen on the console outlive the song. Modified stubs may differ: they keep their own start.
+  for(const [at,op,from,entry] of engine===4?[[0xbb6,0x1439,6,'bank4'],[0xbda,0x1039,8,'fmlevel'],[0xbee,0x1039,9,'pcmlevel']]:[[0x8f6,0x1239,6,'bank6'],[0x908,0x1039,8,'fmlevel'],[0x91c,0x1039,9,'pcmlevel']])
+   if(v.getUint16(at)===op&&v.getUint32(at+2)===0x10000+from){v.setUint16(at,0x4eb9);v.setUint32(at+2,SKIN_ENTRY[entry])}
   const pad=engine===4?0xcfe:0xa44
   if(v.getUint16(pad)!==0x227c||v.getUint32(pad+2)!==0xa10003||v.getUint16(pad+20)!==0x1011||v.getUint16(pad+36)!==0x1211)throw Error('Controle MIDI incompatível')
   v.setUint16(pad,0x4eb9);v.setUint32(pad+2,0x33010)
