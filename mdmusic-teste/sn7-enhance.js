@@ -59,6 +59,25 @@ function sn7Groove(list,frames,first,last){
  sn7Groove.info={beat,old:old_,out:out.length}
  return out
 }
+// Kicks of a song whose noise has clear snares and lighter hits but no low sound. The snares are
+// never touched. Two loudness levels of the same light sound are kick and hi-hat (E-SWAT); with
+// one level the kick is the hit closest to the middle between two snares (Astro Warrior).
+// Returns null when the song has no such snares, else the times of the hits that are kicks.
+function sn7Kicks(list){
+ const of=(...k)=>list.filter(g=>k.includes(g.kind)).flatMap(g=>g.a).sort((a,b)=>a.t-b.t)
+ const snare=of('snare'),light=of('hat','open'),out=new Set()
+ if(snare.length<4||light.length<snare.length*.25)return null
+ const lo=Math.min(...light.map(h=>h.a)),loud=light.filter(h=>h.a<=lo+1),soft=light.length-loud.length
+ const level=snare.map(h=>h.a).sort((a,b)=>a-b)[snare.length>>1],two=soft>=light.length*.15&&light.filter(h=>h.a<=lo+1).length&&lo<=level+3
+ if(two)for(const h of loud)out.add(h.t)
+ if(!two||loud.length<light.length*.15)for(let i=0;i+1<snare.length;i++){
+  const a=snare[i].t,z=snare[i+1].t,mid=(a+z)/2,inside=light.filter(h=>h.t>a&&h.t<z)
+  if(z-a<18||!inside.length||inside.some(h=>out.has(h.t)))continue
+  if(z-a>84)for(const m of [(3*a+z)/4,(a+3*z)/4]){const h=inside.find(h=>Math.abs(h.t-m)<=2);if(h&&z-a>150)out.add(h.t)}
+  out.add(inside.reduce((p,h)=>Math.abs(h.t-mid)<Math.abs(p.t-mid)-.6?h:p).t)
+ }
+ return out
+}
 // frames[tick] = [[type,data...]] with type 16 tone / 24 volume; edited in place.
 // kit: second level, every drum from the Fluid bank (crashes keep the noise tail).
 function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
@@ -104,7 +123,16 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
  }
  const avg=(a,f)=>a.reduce((s,x)=>s+f(x),0)/a.length
  const list=[...groups.values()].map(a=>({a,n:a.length,f:2**avg(a,h=>Math.log2(h.f)),d:avg(a,h=>h.d),v:avg(a,h=>h.a),sweep:a[0].sweep,kind:''}))
- for(const g of list)if(g.d>20)g.kind='crash';else if(g.f>=5000)g.kind=g.d>7?'open':'hat'
+ // A deep and a bright noise, equally long and loud: kick and snare, there is no hi-hat.
+ let split=false
+ {
+  const big=a=>a.filter(g=>g.n>=drums.length*.08&&g.d<=20),deep=big(list.filter(g=>g.f<2500)),bright=big(list.filter(g=>g.f>=5000)),sum=a=>a.reduce((s,g)=>s+g.n,0)
+  const d=Math.max(0,...bright.map(g=>g.d)),v=Math.min(99,...bright.map(g=>g.v))
+  if(deep.length&&bright.length&&sum(deep)>=drums.length*.2&&sum(bright)<=drums.length*.65&&d>=4&&d>=Math.max(...deep.map(g=>g.d))*.7&&v<=Math.min(...deep.map(g=>g.v))+1){
+   split=true;for(const g of list)if(g.f<2500&&g.d<=20)g.kind='kick';else if(g.f>=5000&&g.d<=20)g.kind=g.d<d*.45?'hat':'snare'
+  }
+ }
+ for(const g of list)if(g.kind)continue;else if(g.d>20)g.kind='crash';else if(g.f>=5000)g.kind=g.d>7?'open':'hat'
  const low=list.filter(g=>!g.kind),strong=low.filter(g=>g.n>=Math.max(2,drums.length*.04)).sort((a,b)=>a.f*Math.sqrt(a.d)-b.f*Math.sqrt(b.d))
  for(const g of low)g.kind=g.sweep||g.f<1200?(g.f>1500?'tom':'kick'):'snare'
  if(strong.length>1&&!low.some(g=>g.kind==='kick')){
@@ -112,12 +140,12 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
  }
  // Everything bright. One kind of sound is a snare, louder on the accents (checked against
  // the FM Unit rhythm of the same songs in Golvellius); otherwise the longest one is.
- if(!low.length){
+ if(!low.length&&!split){
   const s=list.filter(g=>g.n>=drums.length*.08&&g.kind!=='crash').sort((a,b)=>b.d*2-b.v-(a.d*2-a.v)),d=s.map(g=>g.d)
   if(s.length&&Math.max(...d)<Math.min(...d)*1.8){if(Math.min(...d)>=4)for(const g of list)if(g.kind!=='crash')g.kind='snare'}
   else if(s.length>1)s[0].kind='snare'
  }
- const groove=kit?sn7Groove(list,frames,first,last):[]
+ const before=kit?frames.map(f=>f&&f.slice()):null
  // 3. Tone generators 1 and 2: state and note starts of every frame.
  const tones=SN7_VOICES.map(()=>({vol:new Uint8Array(n).fill(15),per:new Uint16Array(n),hit:new Uint8Array(n)}))
  const cur=tones.map(()=>[15,0]);latch=0
@@ -199,17 +227,23 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
   for(let j=1;j<k.hz.length&&t+j<Math.min(next,n);j++)pitch(t+j,k.ch,k.hz[j]*root)
   const off=t+k.hold;if(off<Math.min(next,last))at(off).push([64,key(k.ch)])
  }
- const db={kick:0,snare:-1,tom:-3,hat:-9,open:-8,crash:-7}
- const all=list.flatMap(g=>g.a.map(h=>({t:h.t,f:h.f,kind:g.kind,gain:10**((db[g.kind]-h.a*2)/20)})))
+ // Fluid level: the loudness of each piece follows its own accents. The chip volume says little
+ // about the piece: a quiet low noise is still the kick of the song.
+ const db={kick:0,snare:-1,tom:-2,hat:-10,open:-9,crash:-7},typical={}
+ const body=list.filter(g=>g.kind==='snare'||g.kind==='kick').flatMap(g=>g.a.map(h=>h.a)).sort((a,b)=>a-b),whole=Math.min(5,(body[body.length>>1]??4)*.8)
+ for(const k in db){const a=list.filter(g=>g.kind===k).flatMap(g=>g.a.map(h=>h.a)).sort((a,b)=>a-b);typical[k]=a[a.length>>2]}
+ const loudness=(k,a)=>10**((db[k]-whole-Math.max(-3,(a-(typical[k]??a))*1.4))/20)
+ const all=list.flatMap(g=>g.a.map(h=>({t:h.t,f:h.f,kind:g.kind,gain:loudness(g.kind,h.a)})))
  if(kit){
   const toms=all.filter(h=>h.kind==='tom'),size=fluidToms(toms.map(h=>h.f/14));toms.forEach((h,i)=>h.kind=size[i])
-  const kicks=all.filter(h=>h.kind==='kick').length
-  if(kicks<groove.length*.5){
-   const loud=Math.max(.35,...all.filter(h=>h.kind==='snare'||h.kind==='kick').map(h=>h.gain))
-   for(const [t] of groove){
+  const kicks=all.filter(h=>h.kind==='kick').length,clear=kicks<drums.length*.04?sn7Kicks(list):null,loud=loudness('kick',0)
+  if(clear)for(const t of clear){all.push({t,kind:'kick',gain:loud});count.kick=(count.kick||0)+1}
+  else{
+   const groove=sn7Groove(list,before,first,last)
+   if(kicks<groove.length*.5)for(const [t] of groove){
     const h=all.find(h=>h.t===t&&h.kind!=='crash')
     if(h?.kind==='kick')continue
-    if(h?.kind==='snare'){h.kind='kick';continue}
+    if(h?.kind==='snare'){h.kind='kick';h.gain=loud;continue}
     all.push({t,kind:'kick',gain:loud*.8});count.kick=(count.kick||0)+1
    }
   }

@@ -3,12 +3,18 @@
 // loudness step used by a song is a separate sample.
 const FLUID_DRUM={kick:36,snare:38,snare2:40,stick:37,hat:42,open:46,ride:51,crash:49,tom1:41,tom2:43,tom3:45,tom4:47,tom5:48,tom6:50}
 const FLUID_RANK={hat:0,open:1,ride:1,crash:2,tom1:2,tom2:2,tom3:2,tom4:2,tom5:2,tom6:2,stick:3,snare:3,snare2:3,kick:4}
-// Which of the six Fluid toms plays each pitch (Hz): fills keep going up or down as in the
-// song. A song with a single tom pitch gets the closest size.
+// Which of the six Fluid toms plays each pitch (Hz). The most common pitch gets the tom of its
+// own size, so a surdo stays deep; the others go up or down from there as in the song.
 function fluidToms(list){
- const s=list.map(f=>12*Math.log2(Math.max(20,f)/110)),lo=Math.min(...s),span=Math.max(...s)-lo,wide=Math.max(span,10)
- if(span<1)return list.map(()=>'tom'+(lo<-3?2:lo<6?3:lo<14?4:5))
- return s.map(x=>'tom'+(1+Math.round(((x-lo)+(wide-span)/2)/wide*5)))
+ if(!list.length)return []
+ // 200 Hz: the usual centre of FM toms, played by the third Fluid tom.
+ const st=list.map(f=>12*Math.log2(Math.max(20,f)/200)),count=new Map()
+ for(const x of st){const k=Math.round(x);count.set(k,(count.get(k)||0)+1)}
+ const main=[...count].sort((a,b)=>b[1]-a[1]||a[0]-b[0])[0][0],home=Math.max(1,Math.min(6,Math.round(3+main/4)))
+ // Keep the frequent pitches of a fill apart: move the whole set if some would fall outside.
+ const id=st.map(x=>home+Math.round((x-main)/2.4)),often=id.filter((x,i)=>count.get(Math.round(st[i]))>=Math.max(1,list.length*.08))
+ const lo=Math.min(...often),hi=Math.max(...often),k=hi>6?Math.max(1-lo,6-hi):lo<1?Math.min(6-hi,1-lo):0
+ return id.map(x=>'tom'+Math.max(1,Math.min(6,x+k)))
 }
 let fluidKitCache=null
 function fluidKit(){

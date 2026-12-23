@@ -166,6 +166,8 @@ function fmdDetect(info){
   if(!noise&&slid<2)continue
   const open=set.map(x=>x[0]).filter(g=>!g.kind||g.kind==='tom'||g.kind==='body'||g.kind==='kick'||g.kind==='snare'&&g.tone>.3)
   const toms=open.filter(g=>g.first<.62&&g.tone>.6),rest=open.filter(g=>!toms.includes(g)).sort((a,b)=>a.centre-b.centre)
+  // Next to a real kick, a low sound that moves between pitches is a floor tom or surdo.
+  if(rest.some(g=>g.first>.95&&g.low>.7&&g.centre<1300))for(const g of rest.filter(g=>g.first<.8&&g.tone>.6&&g.slides>.7)){toms.push(g);rest.splice(rest.indexOf(g),1)}
   for(const g of toms)g.kind='tom'
   const many=rest.filter(g=>g.notes.length>=8),top=many.at(-1),snares=set.filter(([g])=>!open.includes(g)&&(g.kind==='snare'||g.kind==='noise'&&!(g.centre>6000&&g.decay<=5.5||g.centre>7500))).reduce((n,x)=>n+x[1],0)
   for(const g of rest)g.kind=g.centre>5000?(g.decay>8?'open':'hat'):g.centre>1600||g.tone<.5?'snare':'kick'
@@ -177,6 +179,19 @@ function fmdDetect(info){
  }
  // One low sound that always starts on the same pitch and dives: a kick on its own.
  for(const g of out)if(!g.kind&&g.notes.length>=16&&g.first>.9&&g.fixed>.95&&g.slides>.9&&g.glide>1.5&&g.low>.6)g.kind='kick'
+ // A channel that only rolls one noisy drum on one pitch: marches.
+ for(const g of out)if(!g.kind&&g.notes.length>=16&&g.first>.85&&g.fixed>.95&&g.tone<.6&&g.centre>1500&&!g.open&&g.decay<=14&&g.attack<=3&&g.ch.length===1&&g.notes.length>info.notes.filter(n=>n.c===g.ch[0]).length*.9)g.kind='snare'
+ // The whole kit made of one sound at two or three pitches, always diving (Thunder Force III):
+ // the high one plays the snare, the others the kick.
+ if(info.dac<1000)for(const g of [...out]){
+  if(g.kind||g.notes.length<24||g.slides<=.9||g.glide<1.15||g.fixed<=.9||g.attack>2||g.low<=.6)continue
+  const f=n=>hz(n.trace[0]),many=new Map();for(const n of g.notes){const k=Math.round(f(n));many.set(k,(many.get(k)||0)+1)}
+  const main=[...many].filter(([,n])=>n>=g.notes.length*.1).map(x=>x[0]).sort((a,b)=>a-b),top=main.at(-1)
+  if(main.length<2||top<main[0]*1.4)continue
+  const high=g.notes.filter(n=>f(n)>top/1.6),deep=g.notes.filter(n=>f(n)<=top/1.6)
+  if(high.length<4||deep.length<4)continue
+  out.splice(out.indexOf(g),1,{...g,notes:deep,kind:'kick',e:deep[deep.length>>1]},{...g,notes:high,kind:'snare',e:high[high.length>>1]})
+ }
  const body=out.filter(g=>g.kind==='body').sort((a,b)=>a.centre-b.centre)
  // Kicks are low and dark; snares keep energy in the middle. Two dull sounds and no kick:
  // the darker one plays that part.

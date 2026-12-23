@@ -41,6 +41,9 @@ function fmdPlan(b,kit){
    hits.push({time:n.time,stop,kind,gain:Math.max(.2,Math.min(g.kind==='hat'?.8:1.3,gain*(g.kind==='kick'?1.2:1)))})
   }
  }
+ // Two channels often share one tom a frame apart to make it fatter. One sample is enough.
+ hits.sort((x,y)=>x.time-y.time)
+ for(let i=hits.length-1;i>0;i--)for(let j=i-1;j>=0&&hits[i].time-hits[j].time<1500;j--)if(/^tom/.test(hits[i].kind)&&/^tom/.test(hits[j].kind)){hits[j].gain=Math.max(hits[j].gain,hits[i].gain);hits[j].kind=hits[i].kind<hits[j].kind?hits[i].kind:hits[j].kind;hits.splice(i,1);break}
  if(hits.length<4||muted.size<drum.size*.5)return null
  const quiet=[0,1,2,3,4,5].filter(c=>!(c===2&&special)&&all.some(n=>n.c===c)&&info.notes.every(n=>n.c!==c||muted.has(n))&&![...reloc.values()].includes(c))
  return {kit,vgm:fmdRewrite(b,new Set([...muted].map(n=>n.at)),new Set(quiet),move,new Map([...reloc].map(([n,c])=>[n.at,c]))),hits:hits.sort((x,y)=>x.time-y.time),info,move,

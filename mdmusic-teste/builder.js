@@ -59,13 +59,14 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   if(start<64||start>=bytes.length)throw Error('Offset de dados VGM inválido')
   if(n)vgmDuration={ms:Math.round(n*1000/44100),loop:!!v.getUint32(28,true)}
   const cd=segaCD(bytes)
-  const fm=cd?null:segaFM(bytes),psg=cd||fm?null:segaPSG(bytes)
+  const dual=cd?null:segaPSG2(bytes),fm=cd||dual?null:segaFM(bytes),psg=cd||dual||fm?null:segaPSG(bytes)
   const source=bytes
-  if(cd||fm||psg){
-   chip=fm?'YM2413':psg?'SN76489':'';ext='xgc'
+  if(cd||dual||fm||psg){
+   chip=fm?'YM2413':dual?'SN76489 x2':psg?'SN76489':'';ext='xgc'
    if(fm)alts=[segaFM(source,await fluidKit())]
+   if(dual)alts=[segaPSG2(source,1),segaPSG2(source,2,await fluidKit())]
    if(psg)alts=[segaPSG(source,true),segaPSG(source,true,await fluidKit())]
-   bytes=cd||fm||psg
+   bytes=cd||dual||fm||psg
   }else{
    chip='YM2612';const plan=fmdPlan(source,await fluidKit());let direct=false
    try{bytes=await convertVGM(source);ext='xg2'}catch(e){

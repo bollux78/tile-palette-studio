@@ -54,7 +54,7 @@ function installSkin(rom,table){
 // A cycles through these while the song plays.
 function versionNames(t){
  const n=t.alts?.length||0
- return !n?[]:t.chip==='SN76489'?['SN7 ORIGINAL (A)',n>1?'SN7 ENHANCED 1 (A)':'SN7 ENHANCED (A)','SN7 ENHANCED 2 (A)'].slice(0,n+1):['FM (A)','FM ENHANCED (A)']
+ return !n?[]:t.chip?.startsWith('SN76489')?['SN7 ORIGINAL (A)',n>1?'SN7 ENHANCED 1 (A)':'SN7 ENHANCED (A)','SN7 ENHANCED 2 (A)'].slice(0,n+1):['FM (A)','FM ENHANCED (A)']
 }
 function skinTitleSize(list){
  const covers=new Set(list.map(t=>t.album?.cover).filter(Boolean))

@@ -33,4 +33,9 @@
   - fmdRewrite drops writes that change nothing; xg2AddDrums spreads an oversized first frame over more frames (12 songs lost the enhanced version silently).
   - Known limits: Thunder Force II 13 and Elemental Master 16 keep only the original (no free FM channel for FM6).
 - ZIP import (zip.js): one album per folder with music, cover of the folder or its parents, .m3u order, one level of nested ZIPs, 64 MiB per file. Test: node mdmusic/tool/test-zip.cjs
-- Next phase (user, 2026-12-23): SN7 snares stay untouched and only the kick is placed from the rhythm (E-SWAT Level 3, Double Dragon Mission 1 are wrong today: 4/128 kicks; Mission 4 77/96); YM2612 drums made of a single patch at several pitches (Thunder Force III 04, 16, 21). The 0.79 precision above came from a wrong song pair.
+- Third round (05EJ-FLUID-C, 2026-12-23):
+  - SN7 level 2: snares found by the detector are never moved. Kicks (sn7Kicks): with two loudness levels of the light noise the loud one is the kick (E-SWAT); with one level, the hit closest to the middle between two snares (Astro Warrior). sn7Groove only runs when the song has no such snares. A deep and an equally long and loud bright noise are kick and snare (Transformer).
+  - Fluid loudness follows the accents of each piece, not the chip volume: quiet low noise was 10 to 20 dB too soft.
+  - YM2612: kits made of one patch at several pitches (Thunder Force III 04, 16, 21), one-drum snare rolls (Midnight Resistance 09), floor toms next to a real kick (Midnight Resistance 07). fluidToms: 200 Hz is tom 3, the most common pitch keeps its own size.
+  - psg2.js: two SN76489 (System E). The chip with noise keeps the real PSG; the other three tones are FM squares (level 0). Level 1: Dega voices on FM1-5, echo on FM6 and the two idle PSG tones. Level 2: Fluid drums, no FM6 echo.
+  - Reference pairs SN7/FM: match by track number (Double Dragon, Phantasy Star). FM versions put the kick on the snare and halfway between snares.
