@@ -55,8 +55,9 @@ function lock(on){busy=on;for(const e of document.querySelectorAll('button,input
 async function add(files){
  if(busy)return;lock(true);const errors=[]
  try{
- const entries=await files
- if(!entries.length)errors.push('Nenhum arquivo compatível encontrado.')
+ let entries=await files
+ if(entries.some(e=>zipName(e.f.name))){tell('Abrindo ZIP…');entries=await expandZips(entries,errors)}
+ if(!entries.length&&!errors.length)errors.push('Nenhum arquivo compatível encontrado.')
  for(const album of new Set(entries.map(e=>e.album).filter(Boolean))){
   if(album.coverFile)try{await loadCover(album)}catch(e){errors.push(album.name+' — capa ignorada: '+e.message)}
  }

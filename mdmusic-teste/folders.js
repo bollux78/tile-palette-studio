@@ -1,4 +1,5 @@
 const audioName=name=>/\.(mid|midi|smf|vgm|vgz|xgc|xg2|mod|wav|mp3|ogg)$/i.test(name)
+const zipName=name=>/\.zip$/i.test(name)
 const natural=(a,b)=>a.localeCompare(b,'pt-BR',{numeric:true,sensitivity:'base'})
 function selectedFiles(files){
  const roots=new Map()
@@ -9,7 +10,7 @@ function selectedFiles(files){
   if(album&&coverName(f.name))chooseCover(album,f,path)
   return {f,path,album}
  })
- return entries.filter(x=>audioName(x.f.name)).sort((a,b)=>natural(a.path,b.path))
+ return entries.filter(x=>audioName(x.f.name)||zipName(x.f.name)).sort((a,b)=>natural(a.path,b.path))
 }
 async function droppedFiles(dt){
  // Capture all handles before leaving the drop event.
@@ -26,7 +27,7 @@ async function droppedFiles(dt){
     children.push(...batch)
    }
    for(const child of children.sort((a,b)=>natural(a.name,b.name)))await walk(child,album,path+"/"+e.name)
-  }else if(audioName(e.name)||album&&coverName(e.name)){
+  }else if(audioName(e.name)||zipName(e.name)||album&&coverName(e.name)){
    const f=e.isFile?await new Promise((ok,fail)=>e.file(ok,fail)):e
    if(coverName(f.name))chooseCover(album,f,path+"/"+f.name);else out.push({f,album})
   }

@@ -32,3 +32,5 @@
   - sn7Groove: songs whose noise has no kick get one on the strong beats found from hits and bass. Against the FM version of Double Dragon: precision 0.79, recall 0.47 (was 0). SN7 songs with noise and no kick: 53 of 114 -> 7.
   - fmdRewrite drops writes that change nothing; xg2AddDrums spreads an oversized first frame over more frames (12 songs lost the enhanced version silently).
   - Known limits: Thunder Force II 13 and Elemental Master 16 keep only the original (no free FM channel for FM6).
+- ZIP import (zip.js): one album per folder with music, cover of the folder or its parents, .m3u order, one level of nested ZIPs, 64 MiB per file. Test: node mdmusic/tool/test-zip.cjs
+- Next phase (user, 2026-12-23): SN7 snares stay untouched and only the kick is placed from the rhythm (E-SWAT Level 3, Double Dragon Mission 1 are wrong today: 4/128 kicks; Mission 4 77/96); YM2612 drums made of a single patch at several pitches (Thunder Force III 04, 16, 21). The 0.79 precision above came from a wrong song pair.
