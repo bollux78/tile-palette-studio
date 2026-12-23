@@ -113,7 +113,15 @@ async function parseFile(name,bytes,rate=14700,hq=false){
  }
  const t={name,bytes,kind,rate,chip,alts};const d=trackDuration(t);t.duration=d.ms===null&&vgmDuration?vgmDuration:d;return t
 }
+// The copies for the PCM volume are optional: without room for them the ROM is built without.
 async function build(list,options){
+ if(!options.pcm)return buildROM(list,options)
+ try{return await buildROM(list,options)}catch(e){
+  if(!/ROM cheia/.test(e.message))throw e
+  return {...await buildROM(list,{...options,pcm:false}),noVolume:true}
+ }
+}
+async function buildROM(list,options){
  const {limit,engine,fm,allowed,sf}=options,ssf=limit>4,mids=list.filter(t=>t.kind===1),base=engine===4?0x60000:262144
  if(!list.length||list.length>playlistMax(options))throw Error('Selecione de 1 a '+playlistMax(options)+' músicas')
  const report=options.progress?async(p,label)=>{options.progress(p,label);await new Promise(r=>setTimeout(r,0))}:async()=>{}
@@ -201,6 +209,14 @@ async function build(list,options){
   const a=pos;rom.set(bytes,pos);rom.fill(t.hq?(t.bytes[8]?136:0):128,pos+bytes.length,pos+n);pos+=n
   const entry={t,bytes,a,n};stored.push(entry);return entry
  }
+ const pool=new Map(),limitROM=ssf?limit*MiB:4*MiB-256
+ function volume(e,t){
+  if(e.volume!==undefined)return e.volume
+  const from=ssf?Math.floor(e.a/524288)*524288:0,to=ssf?from+3*MiB:limitROM
+  return e.volume=pcmVolumeTables(rom,e,t.kind,pool,(n,k)=>{
+   const p=align(pos,k);if(p+n>limitROM)throw Error('ROM cheia');if(p+n>to)return -1;pos=p+n;return p
+  },(a,n)=>a>=from&&a+n<=to)
+ }
  for(let i=0;i<list.length;i++){
   await report(0.60+0.30*i/list.length,'Gravando faixa '+(i+1)+' de '+list.length+'…')
   const t=list[i],p=table+i*64
@@ -210,8 +226,10 @@ async function build(list,options){
    else{a=addr[mi];v.setUint16(p+14,mi++)}
   }
   else{
-   ({a,n}=place(t.bytes,t))
-   t.placed=(t.alts||[]).map(x=>{const e=place(x,t);return [e.a,e.n]})
+   const pcm=options.pcm&&(t.kind===2||t.kind===3),put=x=>{const e=place(pcm&&t.kind===3?xg2Pairs(x)||x:x,t);return [e.a,e.n,pcm&&(t.kind===2||xg2Pairs(x))?volume(e,t):0]}
+   const first=put(t.bytes);[a,n]=first
+   t.placed=(t.alts||[]).map(put)
+   const levels=[first,...t.placed].map(x=>x[2]);t.volume=levels.some(Boolean)?levels:null
   }
   v.setUint32(p,a);v.setUint32(p+4,n);v.setUint32(p+8,rate);v.setUint16(p+12,t.kind)
   const d=trackDuration(t)

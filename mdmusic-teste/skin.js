@@ -1,5 +1,5 @@
 // 05EI: full-size SGDK artwork, independent cover palette, and revised playlist.
-const SKIN_TITLE_FREE=0x1bc00,SKIN_TITLE_END=0x20000
+const SKIN_TITLE_FREE=0x1d000,SKIN_TITLE_END=0x20000
 function installSkin(rom,table){
  const b=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16)),v=new DataView(rom.buffer)
  const patch=(p,old,hex)=>{if(!b(old).every((x,i)=>rom[p+i]===x))throw Error('Núcleo incompatível com interface gráfica: '+p.toString(16));rom.set(b(hex),p)}
@@ -8,10 +8,20 @@ function installSkin(rom,table){
  if([[0x16000,0x17600],[0x13010,0x13c10],[0x19400,SKIN_TITLE_FREE]].some(([a,z])=>rom.subarray(a,z).some(x=>x)))throw Error('Área gráfica ocupada no stub')
  rom.set(b(SKIN_CODE),0x16000);v.setUint32(0x11008,table)
  if(SKIN_ART.tileCount!==226||b(SKIN_ART.tiles).length!==0x1c40)throw Error('Arte incompatível')
+ if(SKIN_EXTRA.length>0x2800||rom.subarray(0x1bc00,SKIN_TITLE_FREE).some(x=>x))throw Error('Área da ajuda ocupada no stub')
+ rom.set(b(SKIN_EXTRA),0x1bc00)
  rom.set(b(SKIN_ART.tiles),0x19400);rom.set(b(SKIN_ART.map),0x1b040)
  rom.set(b(SKIN_ART.palette),0x1b900);rom.set(b(SKIN_ART.detail),0x1b980);rom.set(b(SKIN_ART.status),0x1ba00);rom.set(b(SKIN_ART.activity),0x1ba40)
+ const text=(p,old,now)=>{if(now.length>old.length)throw Error('Texto longo');patch(p,[...enc.encode(old)].map(x=>x.toString(16).padStart(2,'0')).join(''),[...enc.encode(now.padEnd(old.length))].map(x=>x.toString(16).padStart(2,'0')).join(''))}
  jump(0x39bde,'4eb900039664',SKIN_ENTRY.init,'4eb9')
  jump(0x3fdae,'4eb900039188',SKIN_ENTRY.coldscreen,'4eb9')
+ // Loop switch, PCM volume and help (tool/extra.s).
+ jump(0x3a2e6,'4ef90003fc60',SKIN_ENTRY.started)
+ jump(0x3a86c,'7000303900fffa04',SKIN_ENTRY.next)
+ jump(0x330ca,'527900fffa04',SKIN_ENTRY.midinext)
+ jump(0x39e54,'4a806600000a',SKIN_ENTRY.midipad)
+ text(0x39358,'C   PAUSE       START   LIST','C   PAUSE       START   HELP')
+ text(0x3a994,'START   BACK TO PLAYLIST','START HELP  C+B PLAYLIST')
  jump(0x39cc0,'48e73000362f000e',SKIN_ENTRY.control)
  jump(0x39cdc,'70003002c0bc00000080',SKIN_ENTRY.buttons)
  for(const p of [0x3306c,0x3a12e,0x3a3fa])jump(p,'33fc816400c00004',SKIN_ENTRY.enable,'4eb9')
@@ -58,7 +68,7 @@ function versionNames(t){
 }
 function skinTitleSize(list){
  const covers=new Set(list.map(t=>t.album?.cover).filter(Boolean))
- return covers.size*832+list.reduce((n,t)=>n+align(84+Math.max(29,clean(t.name).length+sourceFormat(t).length+10),2)+(t.alts?.length?4+12*t.alts.length:0),0)+224
+ return covers.size*832+list.reduce((n,t)=>n+align(88+Math.max(29,clean(t.name).length+sourceFormat(t).length+10),2)+(t.alts?.length?4+16*t.alts.length+4:4),0)+224
 }
 function skinTitles(list,rom,table,start,end){
  const v=new DataView(rom.buffer)
@@ -82,7 +92,7 @@ function skinTitles(list,rom,table,start,end){
   const title=prefix+clean(t.name),ring=title.length>29?title+'    ':title
   const txt=enc.encode(ring.padEnd(29))
   if(ring.length>32767)throw Error('Nome excede limite')
-  const p=alloc(84+txt.length)
+  const p=alloc(88+txt.length)
   v.setUint32(table+i*64+52,p)
   v.setUint16(p,txt.length);v.setUint16(p+2,Math.ceil((i+1)*28/list.length))
   const count='TRACK '+(i+1)+'/'+list.length
@@ -97,7 +107,9 @@ function skinTitles(list,rom,table,start,end){
   const tail=durationText(trackDuration(t))
   rom.set(enc.encode(title.slice(0,36-tail.length).trimEnd().padEnd(37-tail.length,' ')+tail),p+42)
   v.setUint32(p+80,covers.get(t.album?.cover)||0)
-  rom.set(txt,p+84)
+  rom.set(txt,p+88)
+  // PCM volume: for each version, where its sample tables are, counted from the song data.
+  if(t.volume){const q=alloc(4*t.volume.length);v.setUint32(p+84,q);t.volume.forEach((x,j)=>v.setUint32(q+4*j,x))}
  })
  return pos
 }
