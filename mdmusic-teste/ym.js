@@ -40,7 +40,7 @@ function ymKeys(b){
  while(p<b.length&&b[p]!==0x66){const n=vgmLength(b,p);if(!n)break;if(b[p]===0x52&&b[p+1]===0x28&&b[p+2]>15)return true;p+=n}
  return false
 }
-function ymTranslate(b,kit,{track=false}={}){
+function ymTranslate(b,kit,{track=false,drums=false}={}){ // drums: leave FM6 to the DAC
  const names=ymChips(b);if(!names)return null
  const v=new DataView(b.buffer,b.byteOffset,b.length),u=p=>v.getUint32(p,true),version=u(8),start=version>=0x150&&u(52)?52+u(52):64
  const head=p=>p+4<=start?u(p):0,clock=c=>(head(YM_CLOCK[c])||(c==='opl'?head(0x58):c==='opl3'?Math.round((head(0x60)&0x3fffffff)*288/684):0))&0x3fffffff
@@ -95,7 +95,7 @@ function ymTranslate(b,kit,{track=false}={}){
  // The second chip of a pair has the top bit of the register number set.
  const toneWrite=(map,o,q,t)=>{const k=TONE_CMD[o][0],x=map.get(k+((k==='sn'?o===0x30:q[0]>>7)&&map.has(k+1)?1:0));x.write(o,['ws','vsu','sn','k5289','msm5232','mikey'].includes(k)?q:[q[0]&127,...q.subarray(1)],t)}
  const rhythm=chips.some(x=>x.c.startsWith('opl')&&list.some(e=>chipOf.get(e[1])===x&&YM_CMD[e[1]][2]===0&&e[2]===0xbd&&e[3]&32&&e[3]&31)||x.c==='opna'&&list.some(e=>chipOf.get(e[1])===x&&!YM_CMD[e[1]][2]&&e[2]===0x10&&!(e[3]&128)&&e[3]&63))
- const dac=track||rhythm||hits.length>0,physN=dac?5:6,phys=Array.from({length:physN},()=>({owner:null,cache:new Map(),keyed:0}))
+ const dac=track||drums||rhythm||hits.length>0,physN=dac?5:6,phys=Array.from({length:physN},()=>({owner:null,cache:new Map(),keyed:0}))
  const special=chips.find(x=>x.v&&x.c.startsWith('opn')&&list.some(e=>chipOf.get(e[1])===x&&!YM_CMD[e[1]][2]&&e[2]===0x27&&e[3]&0xc0))
  for(const x of chips)if((x.c==='opna'||x.c==='opnb')&&list.some(e=>chipOf.get(e[1])===x&&!YM_CMD[e[1]][2]&&e[2]>7&&e[2]<11&&e[3]&31))for(const q of x.v)q.cut=YM_OPNA_CUT
  if(names.length>1)for(const q of voices)q.cut=Math.max(q.cut||0,5)

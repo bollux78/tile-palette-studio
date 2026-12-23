@@ -84,3 +84,11 @@
 - tones.js: K005289 (PROM no bloco 0xc3), MSM5232 (envelopes analógicos), Mikey (Atari Lynx, laço dos registradores) e POKEY (polinômios). Pacotes reais: Galactic Warriors, Metal Soldier Isaac II, S.T.U.N. Runner. Semelhança 0,69 a 0,85 no emulador; POKEY 0,59 com uma música só. Galactic Warriors fase 1: 469 KB -> 7 KB.
 - Testados com música real: K007232 (Vulcan Venture), K054539 (X-Men), MSM5205 (Back to the Future), YMF271 (Raiden Fighters, Tetris Plus). Os pacotes de uPD7759 (Prehistoric Isle, Thunder Force AC) não têm o chip nas músicas.
 - Decisão do usuário (2026-12-23): remover depois os chips que só tocam como uma gravação única: QSound, C140/C219, C352, X1-010, MultiPCM, SCSP, YMF271, ES5503, ICS2115, BSMT2000 e o YMF278B sem FM. Por enquanto continuam, com a caixinha para deixá-los fora.
+
+## FLUID-P: detecção de bateria por comportamento
+- Pedido do usuário (2026-12-23): detecção real, sem correções por jogo.
+- FM3 em modo especial: fmdNotes guarda a afinação de cada operador ($A8-$AE) e fmdRender sintetiza com ela; se só a bateria usava o modo, fmdPlan devolve o FM3 ao modo normal (`plain`) e o FM6 pode mudar para lá. Super Hang-On, Super Monaco GP, parte do Altered Beast.
+- Canal só de sons de altura fixa = percussão, mesmo sem ruído (tambores com acento, tímpanos). A sobra de um canal quase todo de bateria também é bateria.
+- Auditoria (lab/audit2.js, 1.191 VGMs de Mega Drive com 15 s ou mais): com ENHANCED 598 -> 624, sem bateria 115 -> 96, plano nulo 8 -> 5, e 466 já usam DAC. lab/reg.js compara a detecção antiga e a nova (cópia antiga em /tmp/fmd-old.js).
+- groove.js: música de outro chip sem bateria nenhuma ganha uma no ENHANCED. Acha o passo pela soma de Fourier dos inícios das notas, decide entre divisão por 2 ou 3 pela repetição das frases, e ancora o compasso no ponto de loop. Silpheed (PC-88): 13 de 14.
+- Limite: Altered Beast 1 usa duas vozes no FM3 e os seis canais o tempo todo.

@@ -90,6 +90,10 @@ async function parseFile(name,bytes,rate=14700,hq=false){
    [bytes,ext]=await make(yam.vgm,yam.hits)
    const plan=track||yam.hits.length?null:fmdPlan(yam.vgm,yam.kit)
    if(plan)try{const [x,e]=await make(plan.vgm,plan.hits);if(e===ext)alts=[x]}catch(e){console.info('FM ENHANCED indisponível · '+name+' · '+e.message)}
+   // No drums at all in the song: the enhanced version adds some that follow its beat.
+   if(!track&&!yam.hits.length&&!plan&&!alts.length)try{
+    const beat=songGroove(yam.vgm);if(beat){const low=ymTranslate(source,yam.kit,{drums:true}),[x,e]=await make(low.vgm,beat);if(e===ext)alts=[x]}
+   }catch(e){console.info('Bateria nova indisponível · '+name+' · '+e.message)}
   }else if(cd||dual||fm||psg){
    chip=fm?'YM2413':dual?'SN76489 x2':psg?'SN76489':'';ext='xgc'
    if(fm)alts=[segaFM(source,await fluidKit())]

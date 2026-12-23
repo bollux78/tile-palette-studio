@@ -7,7 +7,8 @@ const FMD_DT=[[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
  [1,1,1,1,2,2,2,2,2,3,3,3,4,4,4,5,5,6,6,7,8,8,9,10,11,12,13,14,16,16,16,16],
  [2,2,2,2,2,3,3,3,4,4,4,5,5,6,6,7,8,8,9,10,11,12,13,14,16,17,19,20,22,22,22,22]]
 // regs: 28 operator bytes ($30..$9C, register order S1 S3 S2 S4) + $B0. pitches: raw $A4/$A0 per frame.
-function fmdRender(p,pitches,hold,mask,seconds=.4){
+// ops: raw pitches per frame of operators 1-3 when the channel is in special mode (one each).
+function fmdRender(p,pitches,hold,mask,seconds=.4,own=null){
  const n=Math.floor(FMD_FS*seconds),out=new Float32Array(n),alg=p[28]&7,fb=p[28]>>3&7,slot=[0,2,1,3]
  const ops=slot.map((r,i)=>({mul:p[r]&15,dt:p[r]>>4&7,tl:p[4+r]&127,ks:p[8+r]>>6,ar:p[8+r]&31,d1:p[12+r]&31,d2:p[16+r]&31,sl:(p[20+r]>>4===15?31:p[20+r]>>4)*32,rr:(p[20+r]&15)*2+1,lv:1023,st:0,ph:0,inc:0,on:mask>>i&1}))
  const step=(o,r,kc)=>{if(!r)return 0;const x=Math.min(63,2*r+(kc>>(3-o.ks)));return (4+(x&3))/8*2**((x>>2)-11)/3}
@@ -16,13 +17,13 @@ function fmdRender(p,pitches,hold,mask,seconds=.4){
  for(let i=0;i<n;i++){
   const f=Math.floor(i*60/FMD_FS)
   if(f!==frame){
-   frame=f;const raw=pitches[Math.min(f,pitches.length-1)],fn=raw&2047,bl=raw>>11&7;kc=bl<<2|FMD_KC[fn>>7]
-   for(const o of ops){const d=FMD_DT[o.dt&3][kc]*(o.dt&4?-1:1);o.inc=((fn<<bl>>1)+d)*(o.mul||.5)/1048576;if(f>=hold)o.st=3}
+   frame=f
+   for(const [j,o] of ops.entries()){const from=own&&j<3?own[j]:pitches,raw=from[Math.min(f,from.length-1)],fn=raw&2047,bl=raw>>11&7;kc=o.kc=bl<<2|FMD_KC[fn>>7];const d=FMD_DT[o.dt&3][kc]*(o.dt&4?-1:1);o.inc=((fn<<bl>>1)+d)*(o.mul||.5)/1048576;if(f>=hold)o.st=3}
   }
   for(const o of ops){
-   if(o.st===0){const s=step(o,o.ar,kc);o.lv-=(o.lv+1)*Math.min(1,s/16*(2*o.ar+(kc>>(3-o.ks))>=62?99:1));if(o.lv<=1){o.lv=0;o.st=1}}
-   else if(o.st===1){o.lv+=step(o,o.d1,kc);if(o.lv>=o.sl)o.st=2}
-   else o.lv+=step(o,o.st===3?o.rr:o.d2,kc)
+   if(o.st===0){const s=step(o,o.ar,o.kc);o.lv-=(o.lv+1)*Math.min(1,s/16*(2*o.ar+(kc>>(3-o.ks))>=62?99:1));if(o.lv<=1){o.lv=0;o.st=1}}
+   else if(o.st===1){o.lv+=step(o,o.d1,o.kc);if(o.lv>=o.sl)o.st=2}
+   else o.lv+=step(o,o.st===3?o.rr:o.d2,o.kc)
    if(o.lv>1023)o.lv=1023
    o.ph=(o.ph+o.inc)%1
   }
@@ -66,7 +67,7 @@ function fmdFeatures(w){
 // Notes of the six FM channels. Times in samples of the VGM.
 function fmdNotes(b){
  const v=new DataView(b.buffer,b.byteOffset,b.length),u=p=>v.getUint32(p,true)
- let p=u(8)>=0x150&&u(52)?52+u(52):64,time=0,pool=0,dac=0;const reg=[new Uint8Array(256),new Uint8Array(256)],hi=new Uint8Array(6),raw=new Uint16Array(6),on=new Array(6).fill(null),notes=[],dacTimes=[]
+ let p=u(8)>=0x150&&u(52)?52+u(52):64,time=0,pool=0,dac=0;const reg=[new Uint8Array(256),new Uint8Array(256)],hi=new Uint8Array(6),raw=new Uint16Array(6),three=new Uint16Array(3),on=new Array(6).fill(null),notes=[],dacTimes=[]
  let special=false,dacOn=false
  const patch=c=>{const r=reg[c>2?1:0],x=new Uint8Array(29),k=c%3;for(let j=0;j<7;j++)for(let i=0;i<4;i++)x[j*4+i]=r[0x30+j*16+i*4+k];x[28]=r[0xb0+k]&63;return x}
  while(p<b.length){
@@ -85,10 +86,12 @@ function fmdNotes(b){
    if(!q&&r===0x27)special=!!(d&0xc0)
    if(!q&&r===0x28){
     const c=(d&3)+(d&4?3:0);if((d&3)===3)continue
-    if(d>>4){if(!on[c]){const n={c,time,at,patch:patch(c),mask:d>>4,pitch:[[time,raw[c]]],end:Infinity,special:c===2&&special,muted:c===5&&dacOn};on[c]=n;notes.push(n)}}
+    if(d>>4){if(!on[c]){const n={c,time,at,patch:patch(c),mask:d>>4,pitch:[[time,raw[c]]],end:Infinity,special:c===2&&special,ops:c===2&&special?[0,1,2].map(j=>[[time,three[j]]]):null,muted:c===5&&dacOn};on[c]=n;notes.push(n)}}
     else if(on[c]){on[c].end=time;on[c].off=at;on[c]=null}
    }
    if(r>=0xa0&&r<0xa3){const c=q*3+(r&3);raw[c]=(reg[q][r+4]&63)<<8|d;const n=on[c]??notes.findLast?.(x=>x.c===c);if(n&&time-n.time<8000)n.pitch.push([time,raw[c]])}
+   // Special mode: $A9, $AA and $A8 are operators 1, 2 and 3; $A2 stays with the fourth.
+   if(!q&&r>=0xa8&&r<0xab){const j=[2,0,1][r-0xa8];three[j]=(reg[0][r+4]&63)<<8|d;const n=on[2]??notes.findLast?.(x=>x.c===2);if(n?.ops&&time-n.time<8000)n.ops[j].push([time,three[j]])}
    // TL written right after the key still belongs to the note.
   }else if(op===0x50||op===0x4f)p++
   else if(op>=0x90&&op<=0x95){if(op===0x93||op===0x95){dac+=100;dacTimes.push(time)}p+=op===0x90||op===0x91||op===0x95?4:op===0x92?5:op===0x93?10:1}
@@ -108,10 +111,12 @@ function fmdNotes(b){
 function fmdDetect(info){
  const groups=new Map(),hz=x=>(x&2047)*2**(x>>11&7)*FMD_FS/2097152
  for(const n of info.notes){
-  if(n.special||n.muted||n.pitch[0][1]===0&&n.pitch.length<2)continue
-  n.trace=[];let j=0
-  for(let i=0;i<10;i++){while(j+1<n.pitch.length&&n.pitch[j+1][0]<=n.time+i*735+367)j++;n.trace.push(n.pitch[j][1])}
-  const key=[...n.patch].filter((x,i)=>i<4||i>7).join()+':'+n.mask
+  if(n.special&&n.mask!==15||n.muted||n.pitch[0][1]===0&&n.pitch.length<2)continue
+  const follow=list=>{const t=[];let j=0;for(let i=0;i<10;i++){while(j+1<list.length&&list[j+1][0]<=n.time+i*735+367)j++;t.push(list[j][1])}return t}
+  n.trace=follow(n.pitch);n.free=n.ops?n.ops.map(follow):null
+  // The same patch with its operators tuned apart in another way is another sound.
+  const apart=n.free?n.free.map(t=>Math.round(Math.log2(Math.max(1,hz(t[1]))/Math.max(1,hz(n.trace[1])))*4)).join():''
+  const key=[...n.patch].filter((x,i)=>i<4||i>7).join()+':'+n.mask+':'+apart
   if(!groups.has(key))groups.set(key,[]);groups.get(key).push(n)
  }
  // Drivers often release a drum after one frame and let it ring while the pitch falls:
@@ -126,7 +131,7 @@ function fmdDetect(info){
   const count=new Map();for(const n of a){const k=Math.round(Math.log2(Math.max(1,hz(n.trace[0])))*12);count.set(k,(count.get(k)||0)+1)}
   const rank=[...count].sort((x,y)=>y[1]-x[1]),fixed=rank.slice(0,3).reduce((s,x)=>s+x[1],0)/a.length,first=rank[0][1]/a.length
   const same=a.filter(n=>Math.round(Math.log2(Math.max(1,hz(n.trace[0])))*12)===rank[0][0]),e=same[same.length>>1]
-  const hold=Math.max(1,(e.end-e.time)/735),wave=fmdRender(e.patch,e.trace,hold,e.mask),f=fmdFeatures(wave);if(!f)continue
+  const hold=Math.max(1,(e.end-e.time)/735),wave=fmdRender(e.patch,e.trace,hold,e.mask,.4,e.free),f=fmdFeatures(wave);if(!f)continue
   const fall=hz(e.trace[0])/hz(Math.min(...e.trace.slice(0,Math.max(2,Math.min(8,Math.ceil(hold))))))
   const g={notes:a,...f,fall,fixed,first,hz:hz(e.trace[0]),hold,ch:[...new Set(a.map(n=>n.c))],kind:'',e}
   // Share of the notes that slide down by themselves.
@@ -151,7 +156,7 @@ function fmdDetect(info){
   const all=info.notes.filter(n=>n.c===c&&!n.muted).length,share=()=>out.filter(g=>g.kind).reduce((s,g)=>s+g.notes.filter(n=>n.c===c).length,0)/all
   if(!all||share()<.5)continue
   for(const g of out)if(!g.kind&&g.ch.includes(c)&&g.tone<.3&&(g.open||g.decay>14)&&g.first>.9&&g.attack<=3&&g.notes.filter(n=>n.c===c).length>g.notes.length*.8)g.kind='crash'
-  for(const g of out)if(!g.kind&&!g.open&&g.decay<16&&g.attack<=3&&(share()>.85&&g.ch.length===1&&g.ch[0]===c||share()>.6&&g.fixed>.9&&g.notes.length>=4&&g.ch.includes(c)))g.kind=g.tone<.4?'noise':'tom'
+  for(const g of out)if(!g.kind&&!g.open&&g.decay<16&&g.attack<=3&&(share()>.85&&g.ch.length===1&&g.ch[0]===c||share()>.6&&g.fixed>.9&&g.notes.length>=4&&g.notes.filter(n=>n.c===c).length>g.notes.length*.6))g.kind=g.tone<.4?'noise':'tom'
  }
  // A drum channel: different sounds take turns, each with its own pitch or its own slide.
  // Melodies and basses change pitch; a single repeated sound is not enough.
@@ -163,7 +168,9 @@ function fmdDetect(info){
   if(n<all.length*.75){set=mine.filter(([g,n])=>n>=12&&(g.kind||g.attack<=3&&g.fixed>.9&&(g.first>.65&&g.slides>.8||g.first>.9&&g.slides>.4&&g.tone<.7)));n=set.reduce((s,x)=>s+x[1],0)}
   if(all.length<12||n<20||set.length<2)continue
   const noise=set.some(([g])=>g.tone<.6&&g.centre>1500),slid=set.filter(([g])=>g.slides>.8||g.first>.9&&g.slides>.4).length
-  if(!noise&&slid<2)continue
+  // Nothing but sounds of one pitch each, and one of them dives: also a drum channel.
+  const only=n>=all.length*.95&&set.every(([g])=>g.first>.9&&g.attack<=2)&&slid>0
+  if(!noise&&slid<2&&!only)continue
   const open=set.map(x=>x[0]).filter(g=>!g.kind||g.kind==='tom'||g.kind==='body'||g.kind==='kick'||g.kind==='snare'&&g.tone>.3)
   const toms=open.filter(g=>g.first<.62&&g.tone>.6),rest=open.filter(g=>!toms.includes(g)).sort((a,b)=>a.centre-b.centre)
   // Next to a real kick, a low sound that moves between pitches is a floor tom or surdo.
@@ -176,6 +183,18 @@ function fmdDetect(info){
   // Kick plus one higher drum and nothing else: that one plays the snare part.
   if(many.length===1&&many[0].kind==='kick'&&toms.length===1&&!snares&&toms[0].notes.length>=many[0].notes.length*.3)toms[0].kind='snare'
   if(many.length>1&&many.every(g=>g.kind==='snare')&&many[0].centre<many.at(-1).centre*.75)many[0].kind='kick'
+ }
+ // A channel that belongs to sounds of fixed pitch is percussion, whatever its rhythm: war drums
+ // with accents, timpani on two or three pitches, a hi-hat that rings. Melodies and pedal notes
+ // either move or sing (tone close to 1, long).
+ for(let c=0;c<6;c++){
+  const all=info.notes.filter(n=>n.c===c&&!n.muted);if(all.length<24)continue
+  const mine=out.map(g=>[g,g.notes.filter(n=>n.c===c).length]).filter(([g,n])=>n>g.notes.length*.8)
+  const still=g=>g.first>.95||g.fixed>.97&&g.slides>.8,solid=mine.filter(([g])=>still(g)&&g.attack<=3&&!g.open&&g.decay<=15&&(g.tone<.8||g.slides>.8)),near=mine.filter(([g])=>g.kind||still(g)&&g.attack<=6&&(g.centre>5000||g.slides>.8||g.decay<=15))
+  const n=[...new Set([...solid,...near])].reduce((s,x)=>s+x[1],0)
+  if(!solid.length||solid.reduce((s,x)=>s+x[1],0)<all.length*.25||n<all.length*.93)continue
+  const has=out.some(g=>['snare','noise','body'].includes(g.kind)&&g.notes.length>=8) // one snare is enough
+  for(const [g] of new Set([...solid,...near]))if(!g.kind)g.kind=has&&g.centre<=5000&&!(g.low>.6&&g.centre<1400)?(g.low>.3||g.centre<2500?'tom':'hat'):g.centre>5000?(g.decay>8&&g.notes.length<all.length*.2?'open':'hat'):g.first<=.95||g.low>.6&&g.hz>=110?'tom':g.low>.6&&g.centre<1400?'kick':'snare'
  }
  // One low sound that always starts on the same pitch and dives: a kick on its own.
  for(const g of out)if(!g.kind&&g.notes.length>=16&&g.first>.9&&g.fixed>.95&&g.slides>.9&&g.glide>1.5&&g.low>.6)g.kind='kick'
@@ -191,6 +210,12 @@ function fmdDetect(info){
   const high=g.notes.filter(n=>f(n)>top/1.6),deep=g.notes.filter(n=>f(n)<=top/1.6)
   if(high.length<4||deep.length<4)continue
   out.splice(out.indexOf(g),1,{...g,notes:deep,kind:'kick',e:deep[deep.length>>1]},{...g,notes:high,kind:'snare',e:high[high.length>>1]})
+ }
+ // The few sounds left over in a channel that is drums from beginning to end.
+ for(let c=0;c<6;c++){
+  const all=info.notes.filter(n=>n.c===c&&!n.muted).length,on=(g)=>g.notes.filter(n=>n.c===c).length
+  const part=out.filter(g=>g.kind).reduce((s,g)=>s+on(g),0)/all;if(all<24||part<.88)continue
+  for(const g of out)if(!g.kind&&on(g)===g.notes.length&&(part>=.95||g.fixed>.95&&!g.open&&g.decay<=15&&g.attack<=3))g.kind=g.centre>5000?(g.decay>8?'open':'hat'):g.centre>1600||g.tone<.5?'snare':'tom'
  }
  const body=out.filter(g=>g.kind==='body').sort((a,b)=>a.centre-b.centre)
  // Kicks are low and dark; snares keep energy in the middle. Two dull sounds and no kick:

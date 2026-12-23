@@ -1,10 +1,12 @@
 // FM ENHANCED for Mega Drive VGMs: FM percussion found by fm-drums.js is muted and
 // played with the Fluid drums on the DAC; every other channel is untouched.
-function fmdPlan(b,kit){
+// FM3 can tune its operators apart. When only drums used that, it becomes an ordinary channel.
+function fmdPlan(b,kit){return fmdPlanWith(b,kit,true)||fmdPlanWith(b,kit,false)}
+function fmdPlanWith(b,kit,free3){
  const info=fmdNotes(b);if(!info)return null
  const groups=fmdDetect(info).filter(g=>g.kind),drum=new Map(groups.flatMap(g=>g.notes.map(n=>[n,g])))
  if(drum.size<4)return null
- const tail=9000,special=info.notes.some(n=>n.special),all=[...drum.keys()]
+ const tail=9000,apart=info.notes.some(n=>n.special),special=apart&&(!free3||info.notes.some(n=>n.special&&!drum.has(n))),all=[...drum.keys()]
  const own=info.notes.filter(n=>!drum.has(n)&&!n.muted),only=[0,1,2,3,4].filter(c=>!(c===2&&special)&&all.some(n=>n.c===c)&&!own.some(n=>n.c===c))
  // The DAC takes FM6. If some channel had nothing but drums, FM6 moves there for good;
  // otherwise its notes that meet a drum borrow whatever channel is idle at that moment.
@@ -24,6 +26,7 @@ function fmdPlan(b,kit){
   }
   if(kept.size===before)break
  }
+ if(!apart&&!free3||apart&&!special&&[...kept].some(n=>n.special))return null
  function gap(l,s){let g=1e9;for(const [,z] of l.notes)if(z<=s.time)g=Math.min(g,s.time-z);return g}
  const crash=groups.find(g=>g.kind==='crash')
  if(crash)kit={...kit,crash:fmdCrash(crash,kit)}
@@ -32,7 +35,7 @@ function fmdPlan(b,kit){
  const size=fluidToms(toms.map(x=>x[1])),tom=new Map(toms.map(([n],i)=>[n,size[i]]))
  for(const g of groups){
   const e=g.notes[g.notes.length>>1],car=[[3],[3],[3],[3],[2,3],[1,2,3],[1,2,3],[0,1,2,3]][e.patch[28]&7],tl=n=>Math.min(...car.map(i=>n.patch[4+i]))
-  const ref=drumRms(fmdRender(e.patch,e.trace,g.hold,e.mask,.2),FMD_FS)
+  const ref=drumRms(fmdRender(e.patch,e.trace,g.hold,e.mask,.2,e.free),FMD_FS)
   for(const n of g.notes){
    if(kept.has(n))continue
    const next=stay.find(m=>m.time>n.time),stop=next&&next.time<n.time+11025?next.time:undefined
@@ -46,19 +49,19 @@ function fmdPlan(b,kit){
  for(let i=hits.length-1;i>0;i--)for(let j=i-1;j>=0&&hits[i].time-hits[j].time<1500;j--)if(/^tom/.test(hits[i].kind)&&/^tom/.test(hits[j].kind)){hits[j].gain=Math.max(hits[j].gain,hits[i].gain);hits[j].kind=hits[i].kind<hits[j].kind?hits[i].kind:hits[j].kind;hits.splice(i,1);break}
  if(hits.length<4||muted.size<drum.size*.5)return null
  const quiet=[0,1,2,3,4,5].filter(c=>!(c===2&&special)&&all.some(n=>n.c===c)&&info.notes.every(n=>n.c!==c||muted.has(n))&&![...reloc.values()].includes(c))
- return {kit,vgm:fmdRewrite(b,new Set([...muted].map(n=>n.at)),new Set(quiet),move,new Map([...reloc].map(([n,c])=>[n.at,c]))),hits:hits.sort((x,y)=>x.time-y.time),info,move,
+ return {kit,vgm:fmdRewrite(b,new Set([...muted].map(n=>n.at)),new Set(quiet),move,new Map([...reloc].map(([n,c])=>[n.at,c])),apart&&!special),hits:hits.sort((x,y)=>x.time-y.time),info,move,
   moved:reloc.size,kept:kept.size,counts:Object.fromEntries(groups.map(g=>[g.kind,groups.filter(x=>x.kind===g.kind).reduce((s,x)=>s+x.notes.length,0)]))}
 }
 // The song's own cymbal as a 0.7 s sample, with the attack of the Fluid crash.
 function fmdCrash(g,kit){
- const e=g.notes[g.notes.length>>1],w=fmdRender(e.patch,e.trace,Math.max(g.hold,4),e.mask,.7),n=Math.floor(w.length*13983/FMD_FS)-2,out=new Float32Array(n),step=FMD_FS/13983
+ const e=g.notes[g.notes.length>>1],w=fmdRender(e.patch,e.trace,Math.max(g.hold,4),e.mask,.7,e.free),n=Math.floor(w.length*13983/FMD_FS)-2,out=new Float32Array(n),step=FMD_FS/13983
  for(let i=0;i<n;i++){let s=0,a=Math.floor(i*step),b=Math.floor((i+1)*step);for(let j=a;j<b;j++)s+=w[j];out[i]=s/(b-a)*Math.min(1,(n-i)/2800)}
  const own=drumRms(out)||1,k=kit.crash,wave=out.map((x,i)=>x/own*.2+(k.wave[i]||0)*.2/k.rms*.6),peak=wave.reduce((m,x)=>Math.max(m,Math.abs(x)),0)
  const y=wave.map(x=>x/Math.max(1,peak));return {wave:y,rms:drumRms(y)}
 }
 // Copy a VGM without the replaced key-ons, without drum-only channels, and with FM6 moved
 // for good (move) or note by note (reloc: position of the key-on -> borrowed channel).
-function fmdRewrite(b,mute,quiet,move,reloc=new Map()){
+function fmdRewrite(b,mute,quiet,move,reloc=new Map(),plain=false){ // plain: FM3 leaves its special mode
  const v=new DataView(b.buffer,b.byteOffset,b.length),u=p=>v.getUint32(p,true)
  let p=u(8)>=0x150&&u(52)?52+u(52):64;const loopAt=u(28)?28+u(28):-1,out=Array.from(b.subarray(0,p));let loop=0
  const code=c=>c>2?c+1:c,chip=Array.from({length:6},()=>new Int16Array(256).fill(-1)),put=(c,r,d)=>{if(r<0xa0||r>=0xb0){if(chip[c][r]===d)return;chip[c][r]=d}out.push(0x52+(c>2?1:0),r|c%3,d)},regs=Array.from({length:6},()=>new Int16Array(256).fill(-1))
@@ -85,6 +88,7 @@ function fmdRewrite(b,mute,quiet,move,reloc=new Map()){
   p+=n
   if(op===0x52||op===0x53){
    const q=op-0x52,r=b[at+1];let d=b[at+2]
+   if(plain&&!q){if(r===0x27)d&=0x3f;if(r>=0xa8&&r<0xb0)continue;if(r===0x27){out.push(op,r,d);continue}}
    if(!q&&r===0x28&&(d&3)!==3){
     let c=(d&3)+(d&4?3:0)
     if(mute.has(at))d&=15
