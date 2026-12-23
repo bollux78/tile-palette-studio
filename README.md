@@ -143,6 +143,8 @@ Copyright (C) 2026 Tile Palette Studio contributors
 
 Este programa é software livre: você pode redistribuí-lo e/ou modificá-lo sob os termos da **GNU General Public License**, versão 3 ou (a seu critério) qualquer versão posterior, publicada pela Free Software Foundation. Ele é distribuído na esperança de ser útil, mas **sem nenhuma garantia**. Veja o texto completo em [LICENSE](LICENSE).
 
+**As ROMs e os arquivos que você gera são seus.** Uma exceção à GPL permite distribuí-los sob os termos que você quiser, sem fornecer código-fonte, mesmo com o player do projeto dentro: veja [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md).
+
 O código de terceiros mantém a licença de cada autor: veja [THIRD-PARTY.md](THIRD-PARTY.md).
 
 `SPDX-License-Identifier: GPL-3.0-or-later`

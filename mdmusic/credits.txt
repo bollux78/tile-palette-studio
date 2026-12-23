@@ -1,4 +1,5 @@
 MDMusic Studio: GNU GPL 3 ou posterior, https://github.com/bollux78/tile-palette-studio/blob/main/LICENSE
+As ROMs geradas são de quem as gera, sem obrigações da GPL: https://github.com/bollux78/tile-palette-studio/blob/main/LICENSE-EXCEPTION.md
 Os componentes abaixo mantêm as licenças dos seus autores.
 
 MDMusic Studio 02 • Web
