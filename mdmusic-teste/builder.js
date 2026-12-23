@@ -54,6 +54,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
  }
  if(ext==='vgm'||ext==='vgz'){
   if(bytes.length<64||bytes.length>32*MiB||bytes[0]!==86||bytes[1]!==103||bytes[2]!==109||bytes[3]!==32)throw Error('Cabeçalho VGM inválido ou VGM acima de 32 MiB')
+  bytes=vgmHonest(bytes)
   const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length),n=v.getUint32(24,true)
   const start=v.getUint32(8,true)>=0x150&&v.getUint32(52,true)?52+v.getUint32(52,true):64
   if(start<64||start>=bytes.length)throw Error('Offset de dados VGM inválido')

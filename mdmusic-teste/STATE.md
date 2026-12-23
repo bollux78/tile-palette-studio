@@ -39,3 +39,6 @@
   - YM2612: kits made of one patch at several pitches (Thunder Force III 04, 16, 21), one-drum snare rolls (Midnight Resistance 09), floor toms next to a real kick (Midnight Resistance 07). fluidToms: 200 Hz is tom 3, the most common pitch keeps its own size.
   - psg2.js: two SN76489 (System E). The chip with noise keeps the real PSG; the other three tones are FM squares (level 0). Level 1: Dega voices on FM1-5, echo on FM6 and the two idle PSG tones. Level 2: Fluid drums, no FM6 echo.
   - Reference pairs SN7/FM: match by track number (Double Dragon, Phantasy Star). FM versions put the kick on the snare and halfway between snares.
+- Fourth round (05EJ-FLUID-D, 2026-12-23):
+  - vgm-chips.js: the header of some Master System rips declares a YM2612 that the song never writes to (Space Harrier 3-D). vgmHonest clears that clock, so the song is treated as SN76489.
+  - Kits where every hit is a "kick" are split by loudness: loud = kick, two or more steps softer = hi-hat. Kicks that agree with the FM version: Phantasy Star 96%, Space Harrier 3-D 91%.

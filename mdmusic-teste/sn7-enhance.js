@@ -145,6 +145,14 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
   if(s.length&&Math.max(...d)<Math.min(...d)*1.8){if(Math.min(...d)>=4)for(const g of list)if(g.kind!=='crash')g.kind='snare'}
   else if(s.length>1)s[0].kind='snare'
  }
+ // The same short bright noise plays kick (louder) and hi-hat (softer). Checked against the FM
+ // versions of Space Harrier 3-D and Phantasy Star, where this holds for nearly every hit.
+ if(kit)for(const g of [...list]){
+  if(g.kind!=='kick'||g.f<2500||g.sweep)continue
+  const lo=Math.min(...g.a.map(h=>h.a)),soft=g.a.filter(h=>h.a>=lo+2),loud=g.a.filter(h=>h.a<lo+2)
+  if(soft.length<g.n*.05||loud.length<4)continue
+  list.push({...g,a:soft,n:soft.length,v:avg(soft,h=>h.a),kind:'hat'});Object.assign(g,{a:loud,n:loud.length,v:avg(loud,h=>h.a)})
+ }
  const before=kit?frames.map(f=>f&&f.slice()):null
  // 3. Tone generators 1 and 2: state and note starts of every frame.
  const tones=SN7_VOICES.map(()=>({vol:new Uint8Array(n).fill(15),per:new Uint16Array(n),hit:new Uint8Array(n)}))
