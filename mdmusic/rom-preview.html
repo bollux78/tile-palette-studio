@@ -16,7 +16,10 @@ window.addEventListener('message',event=>{
  // EmulatorJS v4.2.3 accepts File directly and preserves its extension.
  const base='https://cdn.emulatorjs.org/4.2.3/data/'
  Object.assign(window,{
-  EJS_player:'#game',EJS_core:'genesis_plus_gx',EJS_gameUrl:file,
+  // Explicit Mega Drive system selects Genesis Plus GX without ambiguous SMS detection.
+  // In 4.2.3 only the Sega CD/32X control-settings branch labels A/B/C and X/Y/Z
+  // correctly. Sega CD uses the identical Mega Drive gamepad/RetroPad mapping.
+  EJS_player:'#game',EJS_core:'segaMD',EJS_controlScheme:'segaCD',EJS_gameUrl:file,
   EJS_gameName:file.name.replace(/\.bin$/i,''),EJS_pathtodata:base,
   EJS_startOnLoaded:true,EJS_threads:false,EJS_color:'#df353b',
   EJS_disableDatabases:true,EJS_disableLocalStorage:true,

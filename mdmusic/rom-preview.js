@@ -18,7 +18,7 @@
    document.getElementById('previewName').textContent=file.name
    const frame=document.createElement('iframe')
    frame.title='Emulador Mega Drive';frame.allow='autoplay; fullscreen; gamepad';frame.allowFullscreen=true
-   frame.src='rom-preview.html?v=1'
+   frame.src='rom-preview.html?v=2'
    frame.addEventListener('load',()=>{
     if(frame.isConnected&&dialog.open)frame.contentWindow.postMessage({type:'mdmusic-test-rom',file},location.origin)
    },{once:true})
