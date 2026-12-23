@@ -4,6 +4,7 @@ function rates(){
  const h=$('codec').value==='hq'
  $('rate').replaceChildren(...(h?[16000,13000,14700,19000,20600,25800]:[14700,13000,16000,19000,22050,32000]).map(r=>new Option(r+' Hz · '+r*(h?4:8)/1000+' kb/s'+(r>=25800?' · Turbo':''),r)))
 }
+$('chips').replaceChildren(...VGM_SUPPORTED.map(x=>Object.assign(document.createElement('li'),{textContent:x})))
 $('codec').addEventListener('change',rates);rates()
 let busy=false
 const customStubs=new Map(),publicFM=['DMXOPN2','Wohlstand XG','GS Papiezak']
@@ -158,7 +159,7 @@ $('go').onclick=async()=>{
  }else await generate(tracks.map(t=>pickVersions(t,versionsWanted())))
  progress(98,'Preparando download…')
  await new Promise(r=>setTimeout(r,0))
- const name=options.name.replace(/\.bin$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')||'MDMusic-v05EJ-FLUID-K'
+ const name=options.name.replace(/\.bin$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')||'MDMusic-v05EJ-FLUID-L'
  const links=parts.map(({rom},i)=>download(rom,name+(parts.length>1||!options.name?'-'+String(i+1).padStart(2,'0'):'')+'.bin',true))
  $('space').textContent='Ocupação real · '+parts.map(p=>mb(p.used)).join(' + ');$('bar').value=parts[0].used/MiB
  tell(links.length===1?'ROM pronta. Teste ou baixe o cartucho abaixo.':'Playlist dividida em '+links.length+' ROMs. Teste ou baixe cada parte abaixo.')
