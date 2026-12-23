@@ -20,6 +20,22 @@ window.addEventListener('message',event=>{
   // In 4.2.3 only the Sega CD/32X control-settings branch labels A/B/C and X/Y/Z
   // correctly. Sega CD uses the identical Mega Drive gamepad/RetroPad mapping.
   EJS_player:'#game',EJS_core:'segaMD',EJS_controlScheme:'segaCD',EJS_gameUrl:file,
+  // RetroPad IDs used by Genesis Plus GX; keep original gamepad bindings.
+  EJS_defaultControls:{0:{
+   0:{value:'s',value2:'BUTTON_2'},       // B
+   1:{value:'a',value2:'BUTTON_4'},       // A
+   2:{value:'space',value2:'SELECT'},    // Mode
+   3:{value:'enter',value2:'START'},
+   4:{value:'up arrow',value2:'DPAD_UP'},
+   5:{value:'down arrow',value2:'DPAD_DOWN'},
+   6:{value:'left arrow',value2:'DPAD_LEFT'},
+   7:{value:'right arrow',value2:'DPAD_RIGHT'},
+   8:{value:'f',value2:'BUTTON_1'},       // C
+   9:{value:'w',value2:'BUTTON_3'},       // Y
+   10:{value:'q',value2:'LEFT_TOP_SHOULDER'}, // X
+   11:{value:'e',value2:'RIGHT_TOP_SHOULDER'}, // Z
+   24:{value:'1'},25:{value:'2'},26:{value:'3'},27:{},28:{},29:{}
+  },1:{},2:{},3:{}},
   EJS_gameName:file.name.replace(/\.bin$/i,''),EJS_pathtodata:base,
   EJS_startOnLoaded:true,EJS_threads:false,EJS_color:'#df353b',
   EJS_disableDatabases:true,EJS_disableLocalStorage:true,
