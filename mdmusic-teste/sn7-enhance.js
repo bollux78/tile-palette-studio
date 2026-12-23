@@ -1,0 +1,161 @@
+// Enhanced mode for SN76489 songs, after the "Enhance PSG" option of Dega:
+// tone 1 becomes a bright synth, tone 2 a Moog-like bass, both with a 93 ms echo;
+// tone 3 and the noise generator stay on the real PSG of the Mega Drive.
+// Dega plays samples for this. Here the YM2612 plays patches of the MDMusic FM banks
+// chosen by spectral distance to those timbres: DMXOPN2 2 and Wohlstand XG 39, with
+// the carrier envelope left to the volume writes of the song.
+// Kicks and toms move to FM; snares get an FM body under the original noise.
+// Patch bytes: B0, then DT/MUL TL RS/AR AM/D1R D2R SL/RR for S1 S3 S2 S4.
+const SN7_VOICES=[
+ {tone:0,ch:0,echo:3,db:-4.6,ratio:1,p:'3901255e05021133269e0502117a2ed608051171009f00000c'},
+ {tone:1,ch:1,echo:4,db:-4.2,ratio:.5,p:'203619df07072030139f0906173537df06061631009f00000c'}
+]
+const SN7_ECHO={frames:6,db:-8.5}
+const NOISE_KIT={
+ kick:{ch:2,db:0,hold:5,hz:[210,120,78,60,52,48],p:'3902121f000d0700231e00140700081f02120800001e000e0a'},
+ tom:{ch:2,db:-4,hold:9,hz:[1.5,1.25,1.1,1.03,1],p:'3902121f000d0700231e00140700081f02120800001e000e08'},
+ snare:{ch:5,db:-6,hold:4,hz:[290,215,185],p:'3902121f000d0700231e00140700081f02120800001e000e0c'}
+}
+// frames[tick] = [[type,data...]] with type 16 tone / 24 volume; edited in place.
+// kit: second level, every drum from the Fluid bank (crashes keep the noise tail).
+function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
+ const n=last+1,vol=new Uint8Array(n).fill(15),reg=new Int8Array(n).fill(-1),per=new Uint16Array(n),wrote=new Uint8Array(n)
+ let latch=0,v=15,r=-1,p3=0
+ for(let t=0;t<n;t++){
+  for(const [,d] of frames[t]||[]){
+   if(d&128)latch=d>>4&7
+   if(latch===7)v=d&15
+   else if(latch===6){r=d&7;wrote[t]=1}
+   else if(latch===4)p3=d&128?(p3&0x3f0)|(d&15):(p3&15)|(d&63)<<4
+  }
+  vol[t]=v;reg[t]=r;per[t]=p3
+ }
+ // 1. Hits: silence -> sound, a jump of 6 dB, or a retrigger well after the last one.
+ const hits=[]
+ for(let t=first;t<n;t++){
+  const old=t?vol[t-1]:15,h=hits.at(-1)
+  if(vol[t]===15||reg[t]<0)continue
+  if(old===15||vol[t]+3<=old||(wrote[t]&&vol[t]<=old&&vol[t]<=(h?.first??15)&&t-(h?.t??-9)>4))hits.push({t,first:vol[t]})
+ }
+ hits.forEach((h,i)=>{
+  const stop=Math.min(n,hits[i+1]?.t??n);let z=h.t;while(z<stop&&vol[z]<15)z++
+  h.end=z;h.a=Math.min(...vol.slice(h.t,Math.min(z,h.t+3)))
+  let d=h.t;while(d<z&&vol[d]<h.a+6)d++
+  h.d=Math.max(1,d-h.t);h.len=z-h.t;h.cut=d===z&&z===hits[i+1]?.t
+  // Brightness: shift rate of the noise register during the loud part.
+  let s=0,w=0,tonal=0;const rates=[]
+  for(let t=h.t;t<h.t+Math.min(h.len,5);t++){
+   const k=reg[t]&3,f=k<3?clock/512/2**k:clock/32/Math.max(1,per[t]),g=2**(-vol[t]/3)
+   s+=Math.log2(f)*g;w+=g;rates.push(f);if(!(reg[t]&4))tonal+=g
+  }
+  h.f=2**(s/w);h.periodic=tonal>w/2
+  h.sweep=rates.length>1&&rates[0]/rates.at(-1)>1.4
+  h.keep=h.periodic||h.d>45 // tonal bass and ambience are not drums
+ })
+ const drums=hits.filter(h=>!h.keep)
+ // 2. Classify by groups of the same sound, relative to what the song uses.
+ const groups=new Map()
+ for(const h of drums){
+  const len=h.d<=3?0:h.d<=7?1:h.d<=14?2:3
+  const key=[Math.round(Math.log2(h.f)*2),len,+h.sweep].join();if(!groups.has(key))groups.set(key,[]);groups.get(key).push(h)
+ }
+ const avg=(a,f)=>a.reduce((s,x)=>s+f(x),0)/a.length
+ const list=[...groups.values()].map(a=>({a,n:a.length,f:2**avg(a,h=>Math.log2(h.f)),d:avg(a,h=>h.d),v:avg(a,h=>h.a),sweep:a[0].sweep,kind:''}))
+ for(const g of list)if(g.d>20)g.kind='crash';else if(g.f>=5000)g.kind=g.d>7?'open':'hat'
+ const low=list.filter(g=>!g.kind),strong=low.filter(g=>g.n>=Math.max(2,drums.length*.04)).sort((a,b)=>a.f*Math.sqrt(a.d)-b.f*Math.sqrt(b.d))
+ for(const g of low)g.kind=g.sweep||g.f<1200?(g.f>1500?'tom':'kick'):'snare'
+ if(strong.length>1&&!low.some(g=>g.kind==='kick')){
+  for(const g of low)if(g===strong[0]||Math.abs(Math.log2(g.f/strong[0].f))<.3&&g.d<=strong[0].d+1)g.kind='kick'
+ }
+ // Everything bright. One kind of sound is a snare, louder on the accents (checked against
+ // the FM Unit rhythm of the same songs in Golvellius); otherwise the longest one is.
+ if(!low.length){
+  const s=list.filter(g=>g.n>=drums.length*.08&&g.kind!=='crash').sort((a,b)=>b.d*2-b.v-(a.d*2-a.v)),d=s.map(g=>g.d)
+  if(s.length&&Math.max(...d)<Math.min(...d)*1.8){if(Math.min(...d)>=4)for(const g of list)if(g.kind!=='crash')g.kind='snare'}
+  else if(s.length>1)s[0].kind='snare'
+ }
+ // 3. Tone generators 1 and 2: state and note starts of every frame.
+ const tones=SN7_VOICES.map(()=>({vol:new Uint8Array(n).fill(15),per:new Uint16Array(n),hit:new Uint8Array(n)}))
+ const cur=tones.map(()=>[15,0]);latch=0
+ for(let t=0;t<n;t++){
+  for(const [,d] of frames[t]||[]){
+   if(d&128)latch=d>>4&7
+   const c=latch>>1;if(c>=tones.length)continue
+   if(latch&1){if((d&15)+2<cur[c][0])tones[c].hit[t]=1;cur[c][0]=d&15} // louder: a new note
+   else cur[c][1]=d&128?(cur[c][1]&0x3f0)|(d&15):(cur[c][1]&15)|(d&63)<<4
+  }
+  tones.forEach((q,c)=>{q.vol[t]=cur[c][0];q.per[t]=cur[c][1]})
+ }
+ const playing=(q,t)=>t>=0&&q.vol[t]<15&&q.per[t]>4
+ const used=tones.map(q=>q.vol.some((x,t)=>playing(q,t)))
+ if(kit&&!drums.length)return null
+ const fm=kit?[]:list.filter(g=>NOISE_KIT[g.kind])
+ if(!used.some(Boolean)&&!fm.length&&!kit)return null
+ // 4. PSG keeps tone 3 and the noise. Kicks and toms leave one frame of it as attack.
+ const skip=new Uint8Array(n),count={}
+ if(kit)for(const g of list)if(g.kind!=='crash')for(const h of g.a)for(let t=h.t;t<h.end;t++)skip[t]=1
+ for(const g of fm)if(g.kind!=='snare')for(const h of g.a)for(let t=h.t+1;t<h.end;t++)skip[t]=1
+ latch=0;let sent=15
+ for(let t=0;t<n;t++){
+  const f=frames[t]||[],q=[]
+  for(const o of f){
+   if(o[1]&128)latch=o[1]>>4&7
+   if(latch===4||latch===5||latch===6)q.push(o)
+  }
+  if(t===first)q.push([24,0x9f],[24,0xbf])
+  const x=skip[t]?15:vol[t]
+  if(x!==sent||t===first){q.push([24,0xf0|x]);sent=x}
+  if(q.length||f.length)frames[t]=q
+ }
+ // 5. FM events. Setup goes to frame 2, before any loop point.
+ const at=t=>frames[t]??=[],port=c=>c>2?48:32,key=c=>c>2?c+1:c,bytes=k=>k.p.match(/../g).map(x=>parseInt(x,16))
+ const carriers=b=>[[3],[3],[3],[3],[2,3],[1,2,3],[1,2,3],[0,1,2,3]][b[0]&7]
+ function patch(t,ch,b){
+  const q=at(t),c=ch%3
+  for(let i=0;i<4;i++)for(let j=0;j<6;j++)q.push([port(ch),0x30+j*16+i*4+c,b[1+i*6+j]])
+  q.push([port(ch),0xb0+c,b[0]],[port(ch),0xb4+c,0xc0])
+ }
+ function level(t,ch,b,att){for(const s of carriers(b))at(t).push([port(ch),0x40+s*4+ch%3,Math.min(127,Math.round(b[2+s*6]+att/.75))])}
+ function pitch(t,ch,hz){
+  let f=hz*2097152/(7670454/144),bl=0;while(f>1290&&bl<7){f/=2;bl++}
+  f=Math.min(2047,Math.round(f));at(t).push([port(ch),0xa4+ch%3,bl<<3|f>>8],[port(ch),0xa0+ch%3,f&255])
+ }
+ at(2).unshift([32,0x22,0],[32,0x27,0],[32,0x2b,0])
+ SN7_VOICES.forEach((k,c)=>{
+  if(!used[c])return
+  const q=tones[c],b=bytes(k)
+  for(const [ch,delay,db] of [[k.ch,0,k.db],[k.echo,SN7_ECHO.frames,k.db+SN7_ECHO.db]]){
+   patch(2,ch,b);let on=false,v=-1,p=-1
+   for(let t=first;t<n;t++){
+    const s=t-delay,active=playing(q,s),force=t===loop // the jump expects a complete state
+    if(!active){if(on||force)at(t).push([64,key(ch)]);on=false;continue}
+    const start=!on||q.hit[s]
+    if(start&&on)at(t).push([64,key(ch)])
+    if(start||force||q.per[s]!==p){p=q.per[s];pitch(t,ch,clock/32/p*k.ratio)}
+    if(start||force||q.vol[s]!==v){v=q.vol[s];level(t,ch,b,v*2-db)}
+    if(start||force)at(t).push([64,0xf0|key(ch)])
+    on=true
+   }
+  }
+ })
+ const play=[],loaded={}
+ for(const g of list){count[g.kind]=(count[g.kind]||0)+g.n;if(!kit&&NOISE_KIT[g.kind])for(const h of g.a)play.push([h.t,g.kind,h])}
+ play.sort((a,b)=>a[0]-b[0])
+ const nextOn={};let looped=loop<0
+ for(let i=play.length-1;i>=0;i--){const c=NOISE_KIT[play[i][1]].ch;play[i][3]=nextOn[c]??n;nextOn[c]=play[i][0]}
+ for(const [,k] of play){const c=NOISE_KIT[k].ch;if(!loaded[c]){loaded[c]=k;patch(2,c,bytes(NOISE_KIT[k]))}}
+ for(const [t,name,h,next] of play){
+  const k=NOISE_KIT[name],b=bytes(k)
+  if(!looped&&t>=loop){looped=true;for(const c in loaded)loaded[c]=''}
+  at(t).push([64,key(k.ch)])
+  if(loaded[k.ch]!==name){loaded[k.ch]=name;patch(t,k.ch,b)}
+  level(t,k.ch,b,h.a*2-k.db)
+  const root=name==='tom'?Math.max(80,Math.min(220,h.f/14)):1
+  pitch(t,k.ch,k.hz[0]*root);at(t).push([64,0xf0|key(k.ch)])
+  for(let j=1;j<k.hz.length&&t+j<Math.min(next,n);j++)pitch(t+j,k.ch,k.hz[j]*root)
+  const off=t+k.hold;if(off<Math.min(next,last))at(off).push([64,key(k.ch)])
+ }
+ const db={kick:0,snare:-1,tom:-3,hat:-9,open:-8,crash:-7}
+ const pcm=kit?drumBank(list.flatMap(g=>g.a.map(h=>({t:h.t,kind:g.kind,gain:10**((db[g.kind]-h.a*2)/20)}))),kit):undefined
+ return {pcm,tones:used.filter(Boolean).length,hits:drums.length,...count,kept:hits.length-drums.length}
+}

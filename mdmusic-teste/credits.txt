@@ -1,0 +1,58 @@
+MDMusic Studio: GNU GPL 3 ou posterior, https://github.com/bollux78/tile-palette-studio/blob/main/LICENSE
+As ROMs geradas são de quem as gera, sem obrigações da GPL: https://github.com/bollux78/tile-palette-studio/blob/main/LICENSE-EXCEPTION.md
+Os componentes abaixo mantêm as licenças dos seus autores.
+
+MDMusic Studio 02 • Web
+MIDI e FluidR3 GM — créditos e licenças da coleção do MDMidi Studio:
+https://bollux78.github.io/tile-palette-studio/mdmidi/credits.txt
+Bancos FM públicos: DMXOPN2, Wohlstand XG, GS Papiezak.
+Conversão local SGDK XGM2Tool: https://github.com/Stephane-D/SGDK
+Revisão d63c5bd24088bf4ef0cdb8ff371e0399ad6023fb, compilada para JavaScript
+com TeaVM. Adaptamos a entrada, a saída e a reamostragem PCM para o navegador.
+TeaVM: https://teavm.org/ (Apache License 2.0)
+MIT License - Copyright (c) 2025 Stephane Dallongeville
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE
+OR OTHER DEALINGS IN THE SOFTWARE.
+MIT License
+
+Copyright (c) 2012-2026 vladikcomper
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Master System FM Unit (YM2413) and SN76489 enhanced mode
+fm2413.js and sn7-enhance.js are original MDMusic code (GPL-3.0-or-later, see LICENSE).
+Behaviour of the YM2413 checked against emu2413 by Mitsutaka Okazaki, the core used by
+Dega (https://github.com/Plombo/dega), and Nuked-OPLL by Nuke.YKT. No code from Dega
+(non-commercial licence) or Nuked-OPLL (GPL) is included; the 15 instrument settings are
+the register values of the YM2413 chip itself.
+The enhanced mode follows the design of Dega's Enhance PSG option (voices per channel, note
+detection and echo time). Dega's samples are not included: patches 2 and 117 of DMXOPN2 and
+39 of Wohlstand XG, with adjusted envelopes, stand in for them.
+
+Enhanced drums for VGM songs (drum-pcm.js, fm-drums.js, fm-enhance.js)
+Original MDMusic code. Samples: FluidR3 GM, the same bank as the MIDI engine. XGM2 packing rules from SGDK (MIT).

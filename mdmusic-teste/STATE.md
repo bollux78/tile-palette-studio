@@ -1,0 +1,26 @@
+# MDMusic 05EJ
+- Base: approved 05EG (4771c3fe02647bb77ec4c7000421f645dc3357ee). No changes to audio driver cores. Cover conversion center-crops to a square before scaling to fill all 25 tiles. It uses the original Tile Palette Studio Diagonal2 algorithm at 35%, automatically, with the existing single cover palette.
+- Approved SGDK artwork: 320×224, 179 source tiles, palettes 0–1 used in art. 214 unique compiled art tiles, padded to 226. Palette 2 gray text, palette 3 independent cover. Cover 40×40 at x34..38, y3..7; VRAM $9c40..$9f5f.
+- 14 list rows x2..38 (37 chars), cursor x1, no scrollbar; 29-char album/title, 37-char footer, header status/version use compact 4×6 glyphs within the red field, no diagonal overlap. Loop marker no longer shown. B toggles display in playlist without stopping sound; START preserves native detailed player.
+- MOD visualizer reads actual channel levels; other formats show a rotating playback indicator (not amplitude), freezes on pause. Covers override both. GIF initial frame only; folder cover priority cover/folder/front/album/capa, then natural filename order.
+- Test commands (repo root): node mdmusic/tool/demo05ef.cjs; node mdmusic/tool/check05ef.cjs. Demo is original music/abstract artwork and contains MOD/no cover, MIDI/cover, WAV/no cover. Musashi VDP harness passed with both 04G/06E; checks GUI, cover/palette, B, pause, detail, 512-track SSF metadata. 05EG was approved on real hardware. 05EH passed both Musashi VDP harnesses and exact Diagonal2 pixel parity with the shared Studio kernel on gradient, solid, black and alpha samples. 05EH cover appeared on real hardware with letterboxing; 05EI removes generated letterboxing. 05EI cover fill approved on real hardware.
+- Next: confirm browser emulation audio/playback. True per-channel meters on non-MOD engines remain an enhancement. A packed 6px body font would increase the playlist to 49 characters but is a separate renderer experiment.
+
+- Web-only preview: per-ROM Testar ROM button, lazy iframe, pinned EmulatorJS 4.2.3 / Genesis Plus GX, direct local File handoff, close tears down instance; original downloads and ROM firmware 05EI unchanged. Test: node mdmusic/tool/check-preview.cjs. Browser playback demonstrated by user. Explicit segaMD system and segaCD control-label scheme fix the 4.2.3 shared-core detection bug (SMS two-button menu); identical six-button Mega Drive mapping. Control fix pending user confirmation.
+- Preview keyboard defaults: A/S/F for Mega Drive A/B/C, Q/W/E for X/Y/Z, Enter/Space for Start/Mode, arrows unchanged. Original RetroPad gamepad bindings preserved.
+
+## 05EJ: YM2413 and SN76489 (approved on real hardware 2026-12-22)
+- YM2413 VGM (Master System FM Unit) -> native XGC. fm2413.js: operator maths is equivalent, so OPLL registers map to OPN2 (attack +4, other rates +3, 0.75 dB TL, KSR->KS 2/0). Up to 6 voices plus rhythm: FM1, 2, 4, 5 and two 2-op voices on FM3 special mode; rhythm rendered to 14 kHz PCM. Up to 7 voices without rhythm; more than that steals the quietest one. Half-sine instruments (1, 8, 10, 11) use fitted settings (OPLL_FIT).
+- SN76489 VGM: two versions in ROM. Original is byte-identical to 05EI. Enhanced (sn7-enhance.js) follows Dega's Enhance PSG: tone 1 -> FM1 synth (DMXOPN2 2), tone 2 -> FM2 bass one octave down (Wohlstand XG 39), echo of both 6 frames later at -8.5 dB on FM4/FM5; tone 3 and noise stay on the PSG. Kick/tom -> FM3 with one frame of noise, snare = real noise + FM6 body. A new note is a volume rise of more than 2 steps, as in Dega. See below for the version table.
+- Player: A on the song already playing (list) or A in the detailed player swaps the version and restarts the song. Hooks in tool/skin.py: alt, swap, aplay, load, footertext, chiptext.
+- Test: node mdmusic/tool/test-sn7.cjs
+
+## Experiment 05EJ-FLUID (not yet approved on real hardware)
+- A cycles the versions of the playing VGM song: FM / FM ENHANCED (YM2612 and YM2413), SN7 ORIGINAL / ENHANCED 1 (Dega style) / ENHANCED 2 (1 + Fluid drums). Original data is unchanged.
+- Version table: song+61 = number of enhanced versions, song+8 = table in the fixed bank: name0.l, then address.l, size.l, name.l each. $fffa2a = chosen version, $11006 = at power on. RAM $fffa2c..$fffa50 holds the composed footer. Hooks in tool/skin.py: alt, level, swap, aplay, load, footertext, chiptext, chiptext3.
+- drum-pcm.js: Fluid drums of the MIDI engine as XGM/XGM2 samples, one per 2 dB step. The MIDI driver itself cannot run beside XGM. drumMix premixes overlapping hits on one channel: the XGM2 driver lags on dense songs with two or three.
+- fm-drums.js: renders each YM2612 patch and classifies it (decay, noise, low energy, pitch use). fm-enhance.js: mutes those notes, moves FM6 melodies to a drum-only channel or lends idle channels note by note (the DAC silences FM6), converts with SGDK and inserts PCM commands. The driver always unpacks: xg2Pack follows XGCPacker rules.
+- VGMs without samples that SGDK rejects (frame too long) fall back to a direct XGC (mdXGC).
+- PSG VGMs with the Game Gear stereo command ($4F) are accepted.
+- Noise drum classes were checked against the FM Unit rhythm of the same songs: Golvellius (used for tuning) 99%, Wonder Boy III 96%, Double Dragon 86%, Phantasy Star 79%.
+- Test: node mdmusic/tool/test-sn7.cjs

@@ -1,0 +1,156 @@
+// Finds percussion played by YM2612 FM channels in a Mega Drive VGM.
+// Every patch is judged by how it sounds: one note is synthesized from the registers and
+// must decay fast and be either noisy/inharmonic or a falling sweep, at few fixed pitches.
+const FMD_FS=7670454/144,FMD_KC=[0,0,0,0,0,0,0,1,2,3,3,3,3,3,3,3]
+const FMD_DT=[[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+ [0,0,0,0,1,1,1,1,1,1,1,1,2,2,2,2,2,3,3,3,4,4,4,5,5,6,6,7,8,8,8,8],
+ [1,1,1,1,2,2,2,2,2,3,3,3,4,4,4,5,5,6,6,7,8,8,9,10,11,12,13,14,16,16,16,16],
+ [2,2,2,2,2,3,3,3,4,4,4,5,5,6,6,7,8,8,9,10,11,12,13,14,16,17,19,20,22,22,22,22]]
+// regs: 28 operator bytes ($30..$9C, register order S1 S3 S2 S4) + $B0. pitches: raw $A4/$A0 per frame.
+function fmdRender(p,pitches,hold,mask,seconds=.4){
+ const n=Math.floor(FMD_FS*seconds),out=new Float32Array(n),alg=p[28]&7,fb=p[28]>>3&7,slot=[0,2,1,3]
+ const ops=slot.map((r,i)=>({mul:p[r]&15,dt:p[r]>>4&7,tl:p[4+r]&127,ks:p[8+r]>>6,ar:p[8+r]&31,d1:p[12+r]&31,d2:p[16+r]&31,sl:(p[20+r]>>4===15?31:p[20+r]>>4)*32,rr:(p[20+r]&15)*2+1,lv:1023,st:0,ph:0,inc:0,on:mask>>i&1}))
+ const step=(o,r,kc)=>{if(!r)return 0;const x=Math.min(63,2*r+(kc>>(3-o.ks)));return (4+(x&3))/8*2**((x>>2)-11)/3}
+ let kc=0,f1=0,f2=0,frame=-1
+ const op=(o,mod)=>{const a=o.lv+o.tl*8;return a>=1023||!o.on?0:Math.sin(2*Math.PI*(o.ph+mod))*2**(-a/64)}
+ for(let i=0;i<n;i++){
+  const f=Math.floor(i*60/FMD_FS)
+  if(f!==frame){
+   frame=f;const raw=pitches[Math.min(f,pitches.length-1)],fn=raw&2047,bl=raw>>11&7;kc=bl<<2|FMD_KC[fn>>7]
+   for(const o of ops){const d=FMD_DT[o.dt&3][kc]*(o.dt&4?-1:1);o.inc=((fn<<bl>>1)+d)*(o.mul||.5)/1048576;if(f>=hold)o.st=3}
+  }
+  for(const o of ops){
+   if(o.st===0){const s=step(o,o.ar,kc);o.lv-=(o.lv+1)*Math.min(1,s/16*(2*o.ar+(kc>>(3-o.ks))>=62?99:1));if(o.lv<=1){o.lv=0;o.st=1}}
+   else if(o.st===1){o.lv+=step(o,o.d1,kc);if(o.lv>=o.sl)o.st=2}
+   else o.lv+=step(o,o.st===3?o.rr:o.d2,kc)
+   if(o.lv>1023)o.lv=1023
+   o.ph=(o.ph+o.inc)%1
+  }
+  const M=4 // full scale operator = 4 cycles
+  const a=op(ops[0],fb?(f1+f2)*M/2**(8-fb):0);f2=f1;f1=a
+  const [,B,C,D]=ops;let y
+  if(alg===0)y=op(D,M*op(C,M*op(B,M*a)))
+  else if(alg===1)y=op(D,M*op(C,M*(a+op(B,0))))
+  else if(alg===2)y=op(D,M*(a+op(C,M*op(B,0))))
+  else if(alg===3)y=op(D,M*(op(B,M*a)+op(C,0)))
+  else if(alg===4)y=op(B,M*a)+op(D,M*op(C,0))
+  else if(alg===5)y=op(B,M*a)+op(C,M*a)+op(D,M*a)
+  else if(alg===6)y=op(B,M*a)+op(C,0)+op(D,0)
+  else y=a+op(B,0)+op(C,0)+op(D,0)
+  out[i]=y
+ }
+ return out
+}
+function fmdFFT(re,im){
+ const n=re.length
+ for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}}
+ for(let l=2;l<=n;l<<=1)for(let i=0;i<n;i+=l)for(let k=0;k<l/2;k++){
+  const a=-2*Math.PI*k/l,c=Math.cos(a),s=Math.sin(a),p=i+k,q=p+l/2,x=re[q]*c-im[q]*s,y=re[q]*s+im[q]*c
+  re[q]=re[p]-x;im[q]=im[p]-y;re[p]+=x;im[p]+=y
+ }
+}
+function fmdFeatures(w){
+ const q=Math.floor(FMD_FS/120),env=[]
+ for(let i=0;i+q<=w.length;i+=q){let s=0;for(let j=0;j<q;j++)s+=w[i+j]**2;env.push(Math.sqrt(s/q))}
+ const peak=Math.max(...env),at=env.indexOf(peak);if(!(peak>.002))return null
+ let t=at;while(t<env.length&&env[t]>peak*.126)t++ // -18 dB
+ const N=8192,re=new Float64Array(N),im=new Float64Array(N);for(let i=0;i<N;i++)re[i]=(w[i]||0)*(i<64?1:Math.cos(Math.PI/2*i/N)**2)
+ fmdFFT(re,im)
+ const hz=FMD_FS/N,P=[];let sum=0,cen=0,low=0,high=0
+ for(let i=2;i<Math.floor(16000/hz);i++){const x=re[i]**2+im[i]**2;P.push(x);sum+=x;cen+=x*i*hz;if(i*hz<220)low+=x;if(i*hz>3500)high+=x}
+ // Peakiness: share of the energy in the 24 strongest bins. Tones are close to 1, noise is low.
+ const top=[...P].sort((a,b)=>b-a).slice(0,24).reduce((a,b)=>a+b,0)/sum
+ return {peak,attack:at/2,decay:(t-at)/2,open:t>=env.length,centre:cen/sum,low:low/sum,high:high/sum,tone:top}
+}
+// Notes of the six FM channels. Times in samples of the VGM.
+function fmdNotes(b){
+ const v=new DataView(b.buffer,b.byteOffset,b.length),u=p=>v.getUint32(p,true)
+ let p=u(8)>=0x150&&u(52)?52+u(52):64,time=0,pool=0,dac=0;const reg=[new Uint8Array(256),new Uint8Array(256)],hi=new Uint8Array(6),raw=new Uint16Array(6),on=new Array(6).fill(null),notes=[],dacTimes=[]
+ let special=false,dacOn=false
+ const patch=c=>{const r=reg[c>2?1:0],x=new Uint8Array(29),k=c%3;for(let j=0;j<7;j++)for(let i=0;i<4;i++)x[j*4+i]=r[0x30+j*16+i*4+k];x[28]=r[0xb0+k]&63;return x}
+ while(p<b.length){
+  const at=p,op=b[p++]
+  if(op===0x66)break
+  else if(op===0x61){time+=v.getUint16(p,true);p+=2}
+  else if(op===0x62)time+=735
+  else if(op===0x63)time+=882
+  else if(op>=0x70&&op<0x80)time+=op-0x6f
+  else if(op>=0x80&&op<0x90){dac++;dacTimes.push(time);time+=op&15}
+  else if(op===0x67)p+=6+(u(p+2)&0x7fffffff)
+  else if(op===0x52||op===0x53){
+   const q=op-0x52,r=b[p],d=b[p+1];p+=2;reg[q][r]=d
+   if(!q&&r===0x2a){dac++;dacTimes.push(time)}
+   if(!q&&r===0x2b)dacOn=!!(d&128)
+   if(!q&&r===0x27)special=!!(d&0xc0)
+   if(!q&&r===0x28){
+    const c=(d&3)+(d&4?3:0);if((d&3)===3)continue
+    if(d>>4){if(!on[c]){const n={c,time,at,patch:patch(c),mask:d>>4,pitch:[[time,raw[c]]],end:Infinity,special:c===2&&special,muted:c===5&&dacOn};on[c]=n;notes.push(n)}}
+    else if(on[c]){on[c].end=time;on[c].off=at;on[c]=null}
+   }
+   if(r>=0xa0&&r<0xa3){const c=q*3+(r&3);raw[c]=(reg[q][r+4]&63)<<8|d;const n=on[c]??notes.findLast?.(x=>x.c===c);if(n&&time-n.time<8000)n.pitch.push([time,raw[c]])}
+   // TL written right after the key still belongs to the note.
+  }else if(op===0x50||op===0x4f)p++
+  else if(op>=0x90&&op<=0x95){if(op===0x93||op===0x95){dac+=100;dacTimes.push(time)}p+=op===0x90||op===0x91||op===0x95?4:op===0x92?5:op===0x93?10:1}
+  else if(op===0xe0)p+=4
+  else if(op>=0x30&&op<0x40)p++
+  else if(op>=0x40&&op<0x4f)p+=2
+  else if(op>=0x51&&op<0x60||op>=0xa0&&op<0xc0)p+=2
+  else if(op>=0xc0&&op<0xe0)p+=3
+  else if(op>=0xe1)p+=4
+  else return null
+ }
+ for(const n of notes)if(n.end===Infinity)n.end=time
+ return {notes,dac,dacTimes,time}
+}
+// Groups notes by patch, decides which patches are drums and which drum they are.
+// Long cymbals become 'crash': the Fluid ones last 0.18 s, so fm-enhance.js adds the FM tail.
+function fmdDetect(info){
+ const groups=new Map(),hz=x=>(x&2047)*2**(x>>11&7)*FMD_FS/2097152
+ for(const n of info.notes){
+  if(n.special||n.muted||n.pitch[0][1]===0&&n.pitch.length<2)continue
+  n.trace=[];let j=0
+  for(let i=0;i<10;i++){while(j+1<n.pitch.length&&n.pitch[j+1][0]<=n.time+i*735+367)j++;n.trace.push(n.pitch[j][1])}
+  const key=[...n.patch].filter((x,i)=>i<4||i>7).join()+':'+n.mask
+  if(!groups.has(key))groups.set(key,[]);groups.get(key).push(n)
+ }
+ const out=[]
+ for(const a of groups.values()){
+  // Judge the most common starting pitch.
+  const count=new Map();for(const n of a){const k=Math.round(Math.log2(Math.max(1,hz(n.trace[0])))*12);count.set(k,(count.get(k)||0)+1)}
+  const rank=[...count].sort((x,y)=>y[1]-x[1]),fixed=rank.slice(0,3).reduce((s,x)=>s+x[1],0)/a.length,first=rank[0][1]/a.length
+  const same=a.filter(n=>Math.round(Math.log2(Math.max(1,hz(n.trace[0])))*12)===rank[0][0]),e=same[same.length>>1]
+  const hold=Math.max(1,(e.end-e.time)/735),wave=fmdRender(e.patch,e.trace,hold,e.mask),f=fmdFeatures(wave);if(!f)continue
+  const fall=hz(e.trace[0])/hz(Math.min(...e.trace.slice(0,Math.max(2,Math.min(8,Math.ceil(hold))))))
+  const g={notes:a,...f,fall,fixed,first,hz:hz(e.trace[0]),hold,ch:[...new Set(a.map(n=>n.c))],kind:''}
+  if(a.length<4){out.push(g);continue}
+  const fast=!f.open&&f.decay<=14&&f.attack<=3,noisy=f.tone<.3||f.tone<.45&&f.high>.25
+  if(fast){
+   if(f.tone<.15||noisy&&fixed>.8)g.kind='noise'
+   else if(fall>=1.35&&fixed>.8&&f.centre<1500)g.kind='body'
+   else if(f.low>.6&&fixed>.85&&first>.6&&g.hz<70&&g.hz>20&&f.decay<=9)g.kind='kick'
+   // One pitch for the whole song, dull or slightly falling: a drum channel.
+   else if(info.dac<1000&&first>.95&&a.length>=12&&f.peak>.05&&(f.tone<.55||fall>=1.15&&f.tone<.85))g.kind='body'
+  }
+  if(g.kind==='noise'&&f.low>.4)g.kind='body'
+  out.push(g)
+ }
+ // With drums around, a dark short sound that never changes pitch is the kick.
+ if(out.some(g=>g.kind))for(const g of out)if(!g.kind&&g.notes.length>=8&&g.first>.97&&!g.open&&g.attack<=3&&g.decay<=17&&g.low>.75&&g.centre<1200&&g.hz>90)g.kind='kick'
+ // Long noisy cymbals, and the few other short notes of a channel that is mostly drums.
+ for(let c=0;c<6;c++){
+  const all=info.notes.filter(n=>n.c===c&&!n.muted).length,share=()=>out.filter(g=>g.kind).reduce((s,g)=>s+g.notes.filter(n=>n.c===c).length,0)/all
+  if(!all||share()<.5)continue
+  for(const g of out)if(!g.kind&&g.ch.includes(c)&&g.tone<.3&&(g.open||g.decay>14)&&g.first>.9&&g.attack<=3&&g.notes.filter(n=>n.c===c).length>g.notes.length*.8)g.kind='crash'
+  for(const g of out)if(!g.kind&&!g.open&&g.decay<16&&g.attack<=3&&(share()>.85&&g.ch.length===1&&g.ch[0]===c||share()>.6&&g.fixed>.9&&g.notes.length>=4&&g.ch.includes(c)))g.kind=g.tone<.4?'noise':'tom'
+ }
+ const body=out.filter(g=>g.kind==='body').sort((a,b)=>a.centre-b.centre)
+ // Kicks are low and dark; snares keep energy in the middle. Two dull sounds and no kick:
+ // the darker one plays that part.
+ for(const g of body)g.kind=g.centre>5000?(g.decay>8?'open':'hat'):g.low>.7&&g.centre<1400||g.hz<70&&g.low>.6?'kick':'snare'
+ if(body.length>1&&!out.some(g=>g.kind==='kick')&&body[0].centre<body.at(-1).centre*.85)body[0].kind='kick'
+ const noise=out.filter(g=>g.kind==='noise')
+ for(const g of noise)g.kind=g.centre>6000&&g.decay<=5.5||g.centre>7500?(g.decay>8?'open':'hat'):'snare'
+ // A song needs a backbeat: with several bright sounds and no snare, the longest and lowest is one.
+ if(noise.length>1&&!noise.some(g=>g.kind==='snare')){const s=[...noise].sort((a,b)=>b.decay*8000/b.centre-a.decay*8000/a.centre)[0];s.kind='snare'}
+ return out
+}
