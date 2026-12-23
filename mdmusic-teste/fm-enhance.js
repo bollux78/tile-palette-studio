@@ -241,7 +241,7 @@ function xg2AddDrums(b,plan,kit=plan.kit){
  const frameOf=t=>Math.max(0,Math.min(total-1,Math.floor((t+shift)/735)))
  const hits=plan.hits.map(h=>({...h,t:frameOf(h.time),stop:h.stop&&frameOf(h.stop)}))
  const ids=[];for(let i=0;i<124&&le(8+i*2)!==65535;i++)ids.push(le(8+i*2));if(!ids.length)ids.push(0)
- const bank=drumMix(hits,kit,{max:Math.min(30,123-ids.length),channel}),base=ids.length-1
+ const bank=plan.track?{samples:plan.track.samples,plays:plan.track.plays.map(([t,id])=>[frameOf(t),channel,id])}:drumMix(hits,kit,{max:Math.min(30,123-ids.length),channel}),base=ids.length-1
  const at=new Map(),add=(t,x)=>{if(!at.has(t))at.set(t,[]);at.get(t).push(x)}
  // The driver turns the DAC on while a sample plays and gives FM6 back afterwards.
  for(const [t,c,id] of bank.plays)add(t,[0x10|c,id?base+id:0])

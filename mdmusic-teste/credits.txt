@@ -56,3 +56,9 @@ detection and echo time). Dega's samples are not included: patches 2 and 117 of 
 
 Enhanced drums for VGM songs (drum-pcm.js, fm-drums.js, fm-enhance.js)
 Original MDMusic code. Samples: FluidR3 GM, the same bank as the MIDI engine. XGM2 packing rules from SGDK (MIT).
+
+rec.wasm: libvgm by Valley Bell and contributors (https://github.com/ValleyBell/libvgm), with sound
+cores from MAME (BSD-3-Clause and GPL-2.0-or-later), Genesis Plus GX, SameBoy (MIT, Lior Halphon),
+emu2413 and emu2149 (MIT, Mitsutaka Okazaki), NSFPlay (FDS), Mednafen (VSU, GPL-2.0-or-later), Gens
+(PWM, GPL-2.0-or-later) and superctr (QSound, YMF271, C352). Built from tool/rec; the wave half of the
+YMF278B is left out because its code is GPL-2.0 only.

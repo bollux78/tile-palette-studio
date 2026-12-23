@@ -43,8 +43,15 @@ async function midiStub(options){
  }
  return loadAsset('midi'+options.engine+'.bin')
 }
+function finishPCM(name,bytes,rate,hq,chip=''){
+ if(!hq){const t={name,bytes,kind:5,rate,chip,alts:[]};t.duration=trackDuration(t);return t}
+ if(rate>20600&&rate!==25800)throw Error('Taxa DPCM-HQ inválida')
+ bytes=encodeHQ(bytes,rate)
+ const mode=rate===25800?0x0cff:0x0a00|Math.min(255,Math.round(rate*256/20700))
+ return {name,bytes,kind:5,rate,hq:true,chip,driverRate:(mode<<16)+(rate>>1)}
+}
 async function parseFile(name,bytes,rate=14700,hq=false){
- let ext=name.split('.').pop().toLowerCase(),kind=0,vgmDuration=null,alts=[],chip=''
+ let ext=name.split('.').pop().toLowerCase(),kind=0,recorded=false,vgmDuration=null,alts=[],chip=''
  // Some archives store gzip-compressed VGM with the .vgm extension.
  if((ext==='vgm'||ext==='vgz')&&bytes[0]===31&&bytes[1]===139){
   const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(),parts=[]
@@ -59,19 +66,29 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   const start=v.getUint32(8,true)>=0x150&&v.getUint32(52,true)?52+v.getUint32(52,true):64
   if(start<64||start>=bytes.length)throw Error('Offset de dados VGM inválido')
   if(n)vgmDuration={ms:Math.round(n*1000/44100),loop:!!v.getUint32(28,true)}
-  const cd=segaCD(bytes),yam=cd?null:ymTranslate(bytes,await fluidKit())
+  let cd=null,yam=null,track=null
+  const vgmSource=bytes
+  try{
+  cd=segaCD(bytes)
+  if(!cd&&ymChips(bytes)){
+   // Sample chips without a translation become one recorded part beside the FM.
+   const rest=await recordVGM(bytes,44100,1);let power=0;for(let i=0;i<rest.length;i+=7)power+=rest[i]*rest[i]
+   const extra=Math.sqrt(power*7/Math.max(1,rest.length))>.0015
+   yam=ymTranslate(bytes,await fluidKit(),{track:extra})
+   if(extra)track=sampleTrack(await recordVGM(bytes,44100,2),44100,(yam.op===.5?2:4)*(yam.cut?.6:1),yam.total,yam.loop)
+  }
   const dual=cd||yam?null:segaPSG2(bytes),fm=cd||yam||dual?null:segaFM(bytes),psg=cd||yam||dual||fm?null:segaPSG(bytes)
   const source=bytes
   if(yam){
    // Other Yamaha chips: from here on it is a Mega Drive song, with samples when it had them.
    chip=yam.chip;ext='xg2'
-   const extra=hits=>({hits,kit:yam.kit,info:{notes:yam.notes.length?yam.notes:[{time:0}]},moved:0,kept:0})
+   const extra=hits=>({hits,kit:yam.kit,info:{notes:yam.notes.length?yam.notes:[{time:0}]},moved:0,kept:0,track})
    const make=async(vgm,hits)=>{
-    try{const x=await convertVGM(vgm);return [hits.length?xg2AddDrums(x,extra(hits)):x,'xg2']}
-    catch(e){console.info('XGC direto · '+name+' · '+e.message);return [mdXGC(vgm,hits.length?drumBank(hits.map(h=>({...h,t:3+Math.round(h.time/735),stop:h.stop&&3+Math.round(h.stop/735)})),yam.kit):undefined),'xgc']}
+    try{const x=await convertVGM(vgm);return [track||hits.length?xg2AddDrums(x,extra(hits)):x,'xg2']}
+    catch(e){if(track)throw e;console.info('XGC direto · '+name+' · '+e.message);return [mdXGC(vgm,hits.length?drumBank(hits.map(h=>({...h,t:3+Math.round(h.time/735),stop:h.stop&&3+Math.round(h.stop/735)})),yam.kit):undefined),'xgc']}
    };
    [bytes,ext]=await make(yam.vgm,yam.hits)
-   const plan=yam.hits.length?null:fmdPlan(yam.vgm,yam.kit)
+   const plan=track||yam.hits.length?null:fmdPlan(yam.vgm,yam.kit)
    if(plan)try{const [x,e]=await make(plan.vgm,plan.hits);if(e===ext)alts=[x]}catch(e){console.info('FM ENHANCED indisponível · '+name+' · '+e.message)}
   }else if(cd||dual||fm||psg){
    chip=fm?'YM2413':dual?'SN76489 x2':psg?'SN76489':'';ext='xgc'
@@ -80,6 +97,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
    if(psg)alts=[segaPSG(source,true),segaPSG(source,true,await fluidKit())]
    bytes=cd||dual||fm||psg
   }else{
+   const used=vgmScan(source);if(used[0x52]+used[0x53]<4&&used[0x50]<4)throw Error('chips sem tradução')
    chip='YM2612';const plan=fmdPlan(source,await fluidKit());let direct=false
    try{bytes=await convertVGM(source);ext='xg2'}catch(e){
     if(!fmdNotes(source)||fmdNotes(source).dac)throw e
@@ -88,8 +106,23 @@ async function parseFile(name,bytes,rate=14700,hq=false){
    if(plan)try{
     alts=[direct?mdXGC(plan.vgm,drumBank(plan.hits.map(h=>({...h,t:3+Math.round(h.time/735),stop:h.stop&&3+Math.round(h.stop/735)})),plan.kit)):xg2AddDrums(await convertVGM(plan.vgm),plan)]
    }catch(e){console.info('FM ENHANCED indisponível · '+name+' · '+e.message)}
+   // 32X: the PWM takes the DAC when the YM2612 does not use it.
+   if(used[0xb2]>200&&!direct&&!fmdNotes(source)?.dac)try{
+    const t=sampleTrack(await recordVGM(source,44100,1),44100,2,n,v.getUint32(28,true)?n-v.getUint32(32,true):-1)
+    bytes=xg2AddDrums(bytes,{hits:[],kit:{},info:{notes:fmdNotes(source)?.notes||[{time:0}]},moved:0,kept:0,track:t});alts=[];chip='YM2612 + PWM'
+   }catch(e){console.info('PWM ausente · '+name+' · '+e.message)}
   }
-  alts=alts.filter(Boolean)
+  }catch(e){
+   // Everything else is recorded from the emulator, one pass and a fade, like a WAV.
+   console.info('Gravando · '+name+' · '+e.message)
+   const loops=v.getUint32(28,true)>0,x=await recordVGM(vgmSource,44100,0,loops?5:0);let top=0;for(const y of x)top=Math.max(top,Math.abs(y))
+   if(top<.001)throw Error('música sem som no emulador')
+   for(let i=0;i<x.length;i++)x[i]*=.92/top
+   if(loops)for(let i=0,n=Math.min(x.length,5*44100);i<n;i++)x[x.length-1-i]*=i/n
+   const pcm=monoPCM(x,44100,rate),names=vgmNames(vgmSource);vgmDuration=null
+   return finishPCM(name,pcm,rate,hq,(names||'VGM')+' GRAVADO')
+  }
+  alts=alts.filter(Boolean);recorded=!!track||/PWM/.test(chip)
  }
  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length),le=i=>v.getUint16(i,true)
  if(['mid','midi','smf'].includes(ext)){
@@ -116,13 +149,8 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   if(v.getUint32(0)!==0x52494646||v.getUint32(8)!==0x57415645)throw Error('WAV RIFF inválido')
   bytes=wavPCM(bytes,rate)
  }else throw Error('Formato desconhecido')
- if(kind===5&&hq){
-  if(rate>20600&&rate!==25800)throw Error('Taxa DPCM-HQ inválida')
-  bytes=encodeHQ(bytes,rate)
-  const mode=rate===25800?0x0cff:0x0a00|Math.min(255,Math.round(rate*256/20700))
-  return {name,bytes,kind,rate,hq:true,driverRate:(mode<<16)+(rate>>1)}
- }
- const t={name,bytes,kind,rate,chip,alts};const d=trackDuration(t);t.duration=d.ms===null&&vgmDuration?vgmDuration:d;return t
+ if(kind===5)return finishPCM(name,bytes,rate,hq)
+ const t={name,bytes,kind,rate,chip,alts,recorded};const d=trackDuration(t);t.duration=d.ms===null&&vgmDuration?vgmDuration:d;return t
 }
 // The copies for the PCM volume are optional: without room for them the ROM is built without.
 async function build(list,options){
@@ -237,7 +265,7 @@ async function buildROM(list,options){
    else{a=addr[mi];v.setUint16(p+14,mi++)}
   }
   else{
-   const pcm=options.pcm&&(t.kind===2||t.kind===3),put=x=>{const e=place(pcm&&t.kind===3?xg2Pairs(x)||x:x,t);return [e.a,e.n,pcm&&(t.kind===2||xg2Pairs(x))?volume(e,t):0]}
+   const pcm=options.pcm&&!t.recorded&&(t.kind===2||t.kind===3),put=x=>{const e=place(pcm&&t.kind===3?xg2Pairs(x)||x:x,t);return [e.a,e.n,pcm&&(t.kind===2||xg2Pairs(x))?volume(e,t):0]}
    const first=put(t.bytes);[a,n]=first
    t.placed=(t.alts||[]).map(put)
    const levels=[first,...t.placed].map(x=>x[2]);t.volume=levels.some(Boolean)?levels:null

@@ -27,3 +27,5 @@ function vgmHonest(b){
  if(!drop.length)return b
  const x=b.slice(),w=new DataView(x.buffer);for(const p of drop)w.setUint32(p,0,true);return x
 }
+const VGM_COMMANDS={'SN76489':[0x50,0x30],'YM2413':[0x51,0xa1],'YM2612':[0x52,0x53],'YM2151':[0x54],'YM2203':[0x55],'YM2608':[0x56,0x57],'YM2610':[0x58,0x59],'YM3812':[0x5a],'YM3526':[0x5b],'Y8950':[0x5c],'YMZ280B':[0x5d],'YMF262':[0x5e,0x5f],'AY-3-8910':[0xa0],'RF5C68':[0xb0],'RF5C164':[0xb1],'PWM':[0xb2],'GAME BOY':[0xb3],'NES APU':[0xb4],'MULTIPCM':[0xb5],'UPD7759':[0xb6],'OKIM6258':[0xb7],'OKIM6295':[0xb8],'HUC6280':[0xb9],'K053260':[0xba],'POKEY':[0xbb],'WONDERSWAN':[0xbc],'SAA1099':[0xbd],'ES5506':[0xbe,0xd6],'GA20':[0xbf],'SEGA PCM':[0xc0],'QSOUND':[0xc4],'SCSP':[0xc5],'VSU':[0xc7],'X1-010':[0xc8],'YMF278B':[0xd0],'YMF271':[0xd1],'SCC':[0xd2],'K054539':[0xd3],'C140':[0xd4],'ES5503':[0xd5],'C352':[0xe1],'MIKEY':[0x40],'K007232':[0x41],'K005289':[0x42],'MSM5232':[0x43],'ICS2115':[0x44],'MSM5205':[0x32]}
+const vgmNames=b=>{const n=vgmScan(b);return Object.entries(VGM_COMMANDS).filter(([,c])=>c.some(x=>n[x]>4)).map(([k])=>k).slice(0,3).join(' + ')}

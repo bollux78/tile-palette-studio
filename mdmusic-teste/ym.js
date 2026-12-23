@@ -9,29 +9,37 @@
 const YM_OPN=7670454/144,YM_PSG=3579545/32
 const YM_SSG_OFFSET=0 // dB; at 0 the PSG sits 11 dB below a full FM operator, 1 dB less than in a YM2203
 const YM_OPNA_CUT=6 // YM2608/2610 with squares: FM 4.5 dB down, the squares are much louder there
-const YM_CMD={0x54:['opm',0,0],0xa4:['opm',1,0],0x55:['opn',0,0],0xa5:['opn',1,0],0x56:['opna',0,0],0x57:['opna',0,1],0xa6:['opna',1,0],0xa7:['opna',1,1],0x58:['opnb',0,0],0x59:['opnb',0,1],0xa8:['opnb',1,0],0xa9:['opnb',1,1],0x5a:['opl2',0,0],0xaa:['opl2',1,0],0x5b:['opl',0,0],0xab:['opl',1,0],0x5c:['opl',0,0],0xac:['opl',1,0],0x5e:['opl3',0,0],0x5f:['opl3',0,1],0xae:['opl3',1,0],0xaf:['opl3',1,1]}
-const YM_NAMES={opm:'YM2151',opn:'YM2203',opna:'YM2608',opnb:'YM2610',opl2:'YM3812',opl:'YM3526',opl3:'YMF262'}
-const YM_CLOCK={opm:0x30,opn:0x44,opna:0x48,opnb:0x4c,opl2:0x50,opl:0x54,opl3:0x5c}
+const YM_CMD={0x52:['opn2',0,0],0x53:['opn2',0,1],0xa2:['opn2',1,0],0xa3:['opn2',1,1],0x54:['opm',0,0],0xa4:['opm',1,0],0x55:['opn',0,0],0xa5:['opn',1,0],0x56:['opna',0,0],0x57:['opna',0,1],0xa6:['opna',1,0],0xa7:['opna',1,1],0x58:['opnb',0,0],0x59:['opnb',0,1],0xa8:['opnb',1,0],0xa9:['opnb',1,1],0x5a:['opl2',0,0],0xaa:['opl2',1,0],0x5b:['opl',0,0],0xab:['opl',1,0],0x5c:['opl',0,0],0xac:['opl',1,0],0x5e:['opl3',0,0],0x5f:['opl3',0,1],0xae:['opl3',1,0],0xaf:['opl3',1,1]}
+const YM_NAMES={opn2:'YM2612',opm:'YM2151',opn:'YM2203',opna:'YM2608',opnb:'YM2610',opl2:'YM3812',opl:'YM3526',opl3:'YMF262'}
+const YM_CLOCK={opn2:0x2c,opm:0x30,opn:0x44,opna:0x48,opnb:0x4c,opl2:0x50,opl:0x54,opl3:0x5c}
 const YM_CARRIERS=[[3],[3],[3],[3],[2,3],[1,2,3],[1,2,3],[0,1,2,3]] // register order S1 S3 S2 S4
 const YM_KIT={0:'kick',1:'snare',2:'crash',3:'hat',4:'tom3',5:'stick'} // YM2608 rhythm
 // Which chips play; null when the song belongs to another converter.
 function ymChips(b){
  const n=vgmScan(b);if(n[0x51]>8)return null
  // Some arcade boards log their DAC as a YM2612 without notes.
- if(n[0x52]+n[0x53]>8&&(!n[0x54]||ymKeys(b)))return null
- const found=new Set();for(const c in YM_CMD)if(n[c]>8)found.add(YM_CMD[c][0])
- return found.size?[...found]:null
+ // Boards with two YM2612, or one beside an RF5C68 (Sega System 18 and 32), are not a Mega Drive.
+ const twin=n[0xa2]+n[0xa3]>8||n[0xb0]>8&&n[0x52]+n[0x53]>8
+ if(!twin&&n[0x52]+n[0x53]>8&&(!n[0x54]||ymKeys(b)))return null
+ const found=new Set();for(const c in YM_CMD)if(n[c]>8&&(twin||YM_CMD[c][0]!=='opn2'))found.add(YM_CMD[c][0])
+ if(n[0xd0]>8)found.add('opl3')
+ const v=new DataView(b.buffer,b.byteOffset,b.length),sn=v.getUint32(12,true)&0x3fffffff,tones=Object.keys(TONE_CMD).some(c=>c!=='80'&&c!=='48'&&n[c]>8)||n[0xa0]>8||n[0x50]>8&&(sn<3500000||sn>3600000)
+ if(!found.size&&(!tones||n[0x52]+n[0x53]>8))return null
+ return [...found]
 }
+// Songs with NES or PC Engine samples: those are found by the translator itself.
+const ymTones=b=>{const n=vgmScan(b);return Object.keys(TONE_CMD).some(c=>n[c]>8)}
 function ymKeys(b){
  const v=new DataView(b.buffer,b.byteOffset,b.length);let p=v.getUint32(8,true)>=0x150&&v.getUint32(52,true)?52+v.getUint32(52,true):64
  while(p<b.length&&b[p]!==0x66){const n=vgmLength(b,p);if(!n)break;if(b[p]===0x52&&b[p+1]===0x28&&b[p+2]>15)return true;p+=n}
  return false
 }
-function ymTranslate(b,kit){
+function ymTranslate(b,kit,{track=false}={}){
  const names=ymChips(b);if(!names)return null
  const v=new DataView(b.buffer,b.byteOffset,b.length),u=p=>v.getUint32(p,true),version=u(8),start=version>=0x150&&u(52)?52+u(52):64
- const head=p=>p+4<=start?u(p):0,clock=c=>(head(YM_CLOCK[c])||(c==='opl'?head(0x58):0))&0x3fffffff
- const loopAt=u(28)?28+u(28):-1,chip=names.map(c=>YM_NAMES[c]).join(' + ')
+ const head=p=>p+4<=start?u(p):0,clock=c=>(head(YM_CLOCK[c])||(c==='opl'?head(0x58):c==='opl3'?Math.round((head(0x60)&0x3fffffff)*288/684):0))&0x3fffffff
+ const loopAt=u(28)?28+u(28):-1,seen=vgmScan(b)
+ const kinds=[...new Set(Object.entries(TONE_CMD).filter(([c])=>seen[c]>8).map(([,x])=>x[0]))],label=[...names.map(c=>YM_NAMES[c]),...kinds.map(k=>TONE_NAMES[k]),...seen[0xa0]>8?[TONE_NAMES.ay]:[]],chip=label.join(' + ')
  for(const c of names)if(!clock(c))throw Error(YM_NAMES[c]+' sem clock no cabeçalho')
  // 1. Commands.
  const list=[],blocks=[];let p=start,time=0,loop=-1,done=false
@@ -44,16 +52,19 @@ function ymTranslate(b,kit){
   else if(o===0x63)time+=882
   else if(o>=0x70&&o<0x80)time+=o-0x6f
   else if(YM_CMD[o])list.push([time,o,b[p+1],b[p+2]])
-  else if(o===0xa0||o===0x50||o===0x30)list.push([time,o,b[p+1],b[p+2]])
+  else if(o===0xd0){if(b[p+1]<2)list.push([time,0x5e+b[p+1],b[p+2],b[p+3]])} // OPL4: its FM half
+  else if(o===0xa0)list.push([time,o,b[p+1],b[p+2]])
   else if(o===0x67)blocks.push({type:b[p+2],data:b.subarray(p+7,p+n)})
-  else if(o>=0x90&&o<=0x95||o===0xb7||o===0xb8||o===0xc0)list.push([time,o,b.subarray(p+1,p+n)])
+  else if(o>=0x90&&o<=0x95||o===0xb7||o===0xb8||o===0xc0||TONE_CMD[o])list.push([time,o,b.subarray(p+1,p+n)])
   p+=n;if(time>44100*1200||list.length>4e6)throw Error(chip+' · faixa muito longa')
  }
  if(!time)throw Error('VGM incompleto')
  const total=time
  // 2. Voices.
- const voices=[],squares=[],hits=[],notes=[],sampleKit={},pcm=ymSamples(list,blocks,head,sampleKit)
+ const voices=[],squares=[],hits=[],notes=[],sampleKit={},pcm=track?[]:ymSamples(list,blocks,head,sampleKit)
  for(const h of pcm)hits.push(h)
+ if(!track&&kinds.includes('nes'))hits.push(...ymDMC(list,blocks,head(0x84)&0x3fffffff,sampleKit))
+ if(!track&&kinds.includes('huc'))hits.push(...ymDDA(list,sampleKit))
  const op=()=>[1,127,31,0,0,15] // DT/MUL, TL, KS/AR, AM/D1R, D2R, SL/RR
  const addVoice=x=>{const o={ops:[op(),op(),op(),op()],fb:0,pan:0xc0,hz:0,key:0,phys:-1,off:-1e9,since:-1e9,...x};voices.push(o);return o}
  const addSquare=x=>{const o={per:0,hz:0,att:99,noise:false,npsg:-1,...x};squares.push(o);return o}
@@ -63,7 +74,7 @@ function ymTranslate(b,kit){
   if(!list.some(e=>YM_CMD[e[1]]?.[0]===c&&YM_CMD[e[1]][1]===id))continue
   const k=clock(c),x={c,id,k,reg:[new Uint8Array(256),new Uint8Array(256)]}
   if(c==='opm'){x.v=Array.from({length:8},()=>addVoice({}));x.rate=Math.log2(k/64/YM_OPN)}
-  else if(c.startsWith('opn')){x.fs=k/(c==='opn'?72:144);x.v=Array.from({length:c==='opn'?3:6},()=>addVoice({}));x.rate=Math.log2(x.fs/YM_OPN);x.ssg=ymSSG(k/(c==='opn'?32:64),addSquare);x.special=0}
+  else if(c.startsWith('opn')){x.fs=k/(c==='opn'?72:144);x.v=Array.from({length:c==='opn'?3:6},()=>addVoice({}));x.rate=Math.log2(x.fs/YM_OPN);if(c!=='opn2')x.ssg=ymSSG(k/(c==='opn'?32:64),addSquare);x.special=0}
   else{x.fs=c==='opl3'?k/288:k/72;x.v=Array.from({length:c==='opl3'?18:9},()=>addVoice({two:true}));x.rate=Math.log2(x.fs/YM_OPN);x.m=x.v.map(()=>[0,0])}
   if(Math.abs(x.rate)<.25)x.rate=0
   chips.push(x)
@@ -73,8 +84,12 @@ function ymTranslate(b,kit){
  if(list.some(e=>e[1]===0xa0)){const k=head(0x74)&0x3fffffff||1789772;ay=[0,1].map(()=>ymSSG(k/16,addSquare))}
  // Voices that never play do not count.
  const sounding=ymUsed(list,chipOf)
+ const sources=new Map(),makeTones=add=>kinds.flatMap(k=>{const [c,[,p]]=Object.entries(TONE_CMD).find(([,x])=>x[0]===k),clk=head(p);return Array.from({length:clk>>>30&1&&k!=='scc'?2:1},(_,i)=>[k+i,TONE_CHIPS[k](add,clk&0x3fffffff)])})
+ for(const [k,x] of makeTones(addSquare))sources.set(k,x)
+ // The second chip of a pair has the top bit of the register number set.
+ const toneWrite=(map,o,q,t)=>{const k=TONE_CMD[o][0],x=map.get(k+((k==='sn'?o===0x30:q[0]>>7)&&map.has(k+1)?1:0));x.write(o,k==='ws'||k==='vsu'||k==='sn'?q:[q[0]&127,...q.subarray(1)],t)}
  const rhythm=chips.some(x=>x.c.startsWith('opl')&&list.some(e=>chipOf.get(e[1])===x&&YM_CMD[e[1]][2]===0&&e[2]===0xbd&&e[3]&32&&e[3]&31)||x.c==='opna'&&list.some(e=>chipOf.get(e[1])===x&&!YM_CMD[e[1]][2]&&e[2]===0x10&&!(e[3]&128)&&e[3]&63))
- const dac=rhythm||hits.length>0,physN=dac?5:6,phys=Array.from({length:physN},()=>({owner:null,cache:new Map(),keyed:0}))
+ const dac=track||rhythm||hits.length>0,physN=dac?5:6,phys=Array.from({length:physN},()=>({owner:null,cache:new Map(),keyed:0}))
  const special=chips.find(x=>x.v&&x.c.startsWith('opn')&&list.some(e=>chipOf.get(e[1])===x&&!YM_CMD[e[1]][2]&&e[2]===0x27&&e[3]&0xc0))
  for(const x of chips)if((x.c==='opna'||x.c==='opnb')&&list.some(e=>chipOf.get(e[1])===x&&!YM_CMD[e[1]][2]&&e[2]>7&&e[2]<11&&e[3]&31))for(const q of x.v)q.cut=YM_OPNA_CUT
  if(names.length>1)for(const q of voices)q.cut=Math.max(q.cut||0,5)
@@ -117,30 +132,46 @@ function ymTranslate(b,kit){
   if(x.phys>=0)keyw(x.phys,m)
  }
  // Squares: PSG tones while there are any, spare YM2612 channels for the notes the PSG cannot reach.
- const deep=squares.filter(q=>ymDeep(q,list,chipOf,ay)),spare=fixed?physN-live.length:0
- for(const q of deep.slice(0,spare)){q.fm=addVoice({fb:7,ops:[[1,127,31,0,0,15],[3,127,31,0,0,15],[5,127,31,0,0,15],[7,127,31,0,0,15]]})}
+ // Which voices need the YM2612: low notes and waves other than a square. A dry run tells.
+ const spare=fixed?physN-live.length:0,stat=squares.map(()=>({n:0,deep:0,shaped:0}));let top=99
+ {
+  const map=new Map(makeTones(()=>({ghost:true}))),ghosts=[...map.values()].flatMap(x=>x.q),real=[...sources.values()].flatMap(x=>x.q)
+  if(map.size){let i=0;for(let t=0;t<total;t+=735){while(i<list.length&&list[i][0]<=t){const [,o,q]=list[i++];if(TONE_CMD[o])toneWrite(map,o,q,list[i-1][0])}for(const x of map.values())x.update(t);ghosts.forEach((g,k)=>{if(!g.tone||g.att>=40)return;top=Math.min(top,g.att);const z=stat[squares.indexOf(real[k])];z.n++;if(g.hz<109)z.deep++;if(g.wave)z.shaped++})}}
+  for(const [k,q] of squares.entries())if(q.ssg){stat[k].n=1;stat[k].deep=ymDeep(q,list,chipOf,ay)?1:0}
+ }
+ // Chips with several volume controls in a row are often far from full scale: bring them up.
+ const quiet=top<90?Math.max(0,Math.min(14,top)):0,OFF=YM_SSG_OFFSET-quiet
+ const used=squares.map((q,k)=>({q,...stat[k]})).filter(x=>x.n),want=used.filter(x=>x.deep>x.n*.03||x.shaped>x.n*.1).sort((a,b)=>b.n-a.n),rest=used.filter(x=>!want.includes(x)).sort((a,b)=>b.n-a.n)
+ const onFM=want.slice(0,spare),onPSG=[...rest,...want.slice(spare)];while(onPSG.length>3&&onFM.length<spare)onFM.push(onPSG.shift())
+ for(const {q} of onFM)q.fm=addVoice({fb:7,ops:[[1,127,31,0,0,15],[3,127,31,0,0,15],[5,127,31,0,0,15],[7,127,31,0,0,15]]})
+ const free3=onPSG.length<3
  const tone=[null,null,null],tv=[-1,-1,-1],tp=[-1,-1,-1];let nv=-1,nm=-1
  function squaresOut(t,force){
   if(force){tv.fill(-1);tp.fill(-1);nv=nm=-1}
   let natt=99,nper=0
-  for(const s of [...ay||[],...chips.map(x=>x.ssg).filter(Boolean)])s.update(t)
+  for(const s of [...ay||[],...chips.map(x=>x.ssg).filter(Boolean),...sources.values()])s.update(t)
   for(const q of squares){
    const on=q.att<40&&q.tone&&q.hz>20&&q.hz<14000
    if(q.noise&&q.att<natt){natt=q.att;nper=q.nhz}
    if(q.fm){
-    if(on){q.fm.hz=q.hz;sendPitch(q.fm);const tl=i=>Math.min(127,Math.round([0,13,19,23][i]+(q.att+YM_SSG_OFFSET+10.2)/.75));for(let i=0;i<4;i++){q.fm.ops[i][1]=tl(i);sendOp(q.fm,i,1)}}
+    const shape=q.wave||(q.ssg||sources.size?YM_SQUARE:null)
+    if(on&&shape){
+     const k=q.fm;k.hz=q.hz;sendPitch(k)
+     if(k.wave!==shape){k.wave=shape;const p=ymPatch(shape);k.base=p.ops.map(x=>x[1]);k.ops=p.ops.map(x=>[...x]);k.fb=p.fb;if(k.phys>=0)sendAll(k)}
+     for(const i of [2,3]){k.ops[i][1]=Math.min(127,Math.max(0,Math.round(k.base[i]+(q.att+OFF+12.3)/.75)));sendOp(k,i,1)}
+    }else if(on){if(q.fm.wave){q.fm.wave=null;q.fm.fb=7;q.fm.ops=[1,3,5,7].map(m=>[m,127,31,0,0,15]);if(q.fm.phys>=0)sendAll(q.fm)}q.fm.hz=q.hz;sendPitch(q.fm);const tl=i=>Math.min(127,Math.round([0,13,19,23][i]+(q.att+OFF+10.2)/.75));for(let i=0;i<4;i++){q.fm.ops[i][1]=tl(i);sendOp(q.fm,i,1)}}
     key(q.fm,on?15:0,t);continue
    }
    if(!on&&q.npsg>=0){tone[q.npsg]=null;q.npsg=-1}
-   if(on&&q.npsg<0){let c=tone.indexOf(null);if(c<0){c=tone.reduce((a,x,i)=>x.att>tone[a].att?i:a,0);if(tone[c].att>q.att+3)tone[c].npsg=-1;else c=-1}if(c>=0){tone[c]=q;q.npsg=c}}
+   if(on&&q.npsg<0){let c=tone.indexOf(null);if(c===2&&free3)c=-1;if(c<0){c=tone.reduce((a,x,i)=>(x?.att??-99)>(tone[a]?.att??-99)?i:a,0);if(tone[c]&&tone[c].att>q.att+3)tone[c].npsg=-1;else c=-1}if(c>=0){tone[c]=q;q.npsg=c}}
   }
   tone.forEach((q,c)=>{
-   const vol=q?Math.min(15,Math.round((q.att+YM_SSG_OFFSET)/2)):15
+   const vol=q?Math.min(15,Math.max(0,Math.round((q.att+OFF)/2))):15
    if(q&&vol<15){let n=Math.round(YM_PSG/q.hz);while(n>1023)n=Math.round(n/2);if(n!==tp[c]){tp[c]=n;psg(0x80|c<<5|n&15);psg(n>>4)}}
    if(vol!==tv[c]){tv[c]=vol;psg(0x90|c<<5|vol)}
   })
-  const vol=natt<40?Math.min(15,Math.round((natt+YM_SSG_OFFSET)/2)):15
-  if(vol<15){const m=nper>5000?4:nper>2500?5:6;if(m!==nm){nm=m;psg(0xe0|m)}}
+  const vol=natt<40?Math.min(15,Math.max(0,Math.round((natt+OFF)/2))):15
+  if(vol<15){if(free3){const n=Math.max(1,Math.min(1023,Math.round(YM_PSG/nper)));if(n!==tp[2]){tp[2]=n;psg(0xc0|n&15);psg(n>>4)}if(nm!==7){nm=7;psg(0xe7)}}else{const m=nper>5000?4:nper>2500?5:6;if(m!==nm){nm=m;psg(0xe0|m)}}}
   if(vol!==nv){nv=vol;psg(0xf0|vol)}
  }
  // 4. Play the registers.
@@ -167,7 +198,7 @@ function ymTranslate(b,kit){
    if(x){const port=YM_CMD[o][2];x.reg[port][r]=d
     if(x.c==='opm')ymOPM(x,r,d,t,api);else if(x.c.startsWith('opn'))ymOPN(x,port,r,d,t,api);else ymOPL(x,port,r,d,t,api)}
    else if(o===0xa0&&ay)ay[r>>7].write(r&15,d)
-   else if(o===0x50)psg(r)
+   else if(TONE_CMD[o])toneWrite(sources,o,r,t)
   }
   if(hasSquares)squaresOut(t)
  }
@@ -175,8 +206,8 @@ function ymTranslate(b,kit){
  const h=new Uint8Array(256+out.length),w=new DataView(h.buffer);h.set([86,103,109,32]);w.setUint32(4,h.length-4,true);w.setUint32(8,0x160,true);w.setUint32(12,3579545,true);w.setUint32(24,total,true)
  if(loopPos>=0&&total>loop){w.setUint32(28,256+loopPos-28,true);w.setUint32(32,total-loop,true)}
  w.setUint32(36,60,true);w.setUint16(40,9,true);h[42]=16;w.setUint32(44,7670454,true);w.setUint32(52,256-52,true);h.set(out,256)
- ymTranslate.info={chip,voices:live.length,squares:squares.length,deep:deep.length,hits:hits.length,kinds:new Set(hits.map(h=>h.kind)).size,fixed}
- return {vgm:h,chip,hits,notes,kit:{...kit,...sampleKit}}
+ ymTranslate.info={chip,voices:live.length,squares:squares.length,fm:onFM.length,psg:onPSG.length,hits:hits.length,kinds:new Set(hits.map(h=>h.kind)).size,fixed}
+ return {vgm:h,chip,hits,notes,total,loop,kit:{...kit,...sampleKit},op:names.length?Math.min(...names.map(c=>c==='opm'||c==='opn'||c==='opn2'?.5:.125*(c.startsWith('opl')?1:2))):.5,cut:voices.some(x=>x.cut)}
 }
 // Voices that ever get a key-on.
 function ymUsed(list,chipOf){
@@ -228,8 +259,9 @@ function ymDeep(q,list,chipOf,ay){
 const ymNear=(a,x)=>a.reduce((b,y,i)=>Math.abs(y-x)<Math.abs(a[b]-x)?i:b,0)
 const YM_LFO=[3.98,5.56,6.02,6.37,6.88,9.63,48.1,72.2],YM_PMS=[0,3.4,6.7,10,14,20,40,80],YM_AMS=[0,1.4,5.9,11.8]
 function ymOPN(x,port,r,d,t,a){
+ if(x.c==='opn2'&&!port&&r>0x28&&r<0x30)return
  if(!port){
-  if(r<16){x.ssg.now=t;x.ssg.write(r,d);return}
+  if(r<16){if(!x.ssg)return;x.ssg.now=t;x.ssg.write(r,d);return}
   if(x.c==='opna'&&r>=0x10&&r<0x1e){
    if(r===0x10&&!(d&128))for(let k=0;k<6;k++)if(d>>k&1)a.hits.push({time:t,kind:YM_KIT[k],gain:10**(-((63-(x.reg[0][0x11]&63))+(31-(x.reg[0][0x18+k]&31)))*.75/20)*1.1})
    return
