@@ -79,3 +79,8 @@
 - Com MIDI tocando valem os comandos do motor, também na playlist: A + lados banco, A + cima/baixo volume FM, B + cima/baixo volume PCM, C + lados salta 10 s (`midihold`, `midipad`, `track`). A e B sozinhos agem ao soltar. Banco e volumes passam para a próxima música. Ajuda: página 2 tem os comandos de MIDI e a 3 é a licença.
 - `BANK` $fffa64 (255 = banco inicial da ROM), `BTEXT` $fffa66 (18). Os dois motores usam $ff0002; a leitura de $10006 na partida (0xbb6 no 04G, 0x8f6 no 06E) passa por bank4/bank6, para a escolha valer nas próximas músicas.
 - Conversor de jogos de Master System: o usuário quer só o ENHANCED 1.
+
+## FLUID-O: chips de tom que eram gravados viram notas
+- tones.js: K005289 (PROM no bloco 0xc3), MSM5232 (envelopes analógicos), Mikey (Atari Lynx, laço dos registradores) e POKEY (polinômios). Pacotes reais: Galactic Warriors, Metal Soldier Isaac II, S.T.U.N. Runner. Semelhança 0,69 a 0,85 no emulador; POKEY 0,59 com uma música só. Galactic Warriors fase 1: 469 KB -> 7 KB.
+- Testados com música real: K007232 (Vulcan Venture), K054539 (X-Men), MSM5205 (Back to the Future), YMF271 (Raiden Fighters, Tetris Plus). Os pacotes de uPD7759 (Prehistoric Isle, Thunder Force AC) não têm o chip nas músicas.
+- Decisão do usuário (2026-12-23): remover depois os chips que só tocam como uma gravação única: QSound, C140/C219, C352, X1-010, MultiPCM, SCSP, YMF271, ES5503, ICS2115, BSMT2000 e o YMF278B sem FM. Por enquanto continuam, com a caixinha para deixá-los fora.

@@ -90,10 +90,10 @@ function ymTranslate(b,kit,{track=false}={}){
  if(list.some(e=>e[1]===0xa0)){const k=(head(0x74)&0x3fffffff||1789772)/(start>0x79&&b[0x79]&16?2:1);ay=[0,1].map(()=>ymSSG(k/16,addSquare))}
  // Voices that never play do not count.
  const sounding=ymUsed(list,chipOf)
- const sources=new Map(),makeTones=add=>kinds.flatMap(k=>{const [c,[,p]]=Object.entries(TONE_CMD).find(([,x])=>x[0]===k),clk=head(p);const two=Array.from({length:clk>>>30&1&&k!=='scc'?2:1},(_,i)=>[k+i,TONE_CHIPS[k](add,clk&0x3fffffff,b)]);if(k==='sn'&&clk>>>31&&two[1]){two[0][1].mate=two[1][1];two[1][1].mate=two[0][1];two[1][1].noisy=true}return two})
+ const sources=new Map(),makeTones=add=>kinds.flatMap(k=>{const [c,[,p]]=Object.entries(TONE_CMD).find(([,x])=>x[0]===k),clk=head(p);const two=Array.from({length:clk>>>30&1&&k!=='scc'?2:1},(_,i)=>[k+i,TONE_CHIPS[k](add,clk&0x3fffffff,b,blocks)]);if(k==='sn'&&clk>>>31&&two[1]){two[0][1].mate=two[1][1];two[1][1].mate=two[0][1];two[1][1].noisy=true}return two})
  for(const [k,x] of makeTones(addSquare))sources.set(k,x)
  // The second chip of a pair has the top bit of the register number set.
- const toneWrite=(map,o,q,t)=>{const k=TONE_CMD[o][0],x=map.get(k+((k==='sn'?o===0x30:q[0]>>7)&&map.has(k+1)?1:0));x.write(o,k==='ws'||k==='vsu'||k==='sn'?q:[q[0]&127,...q.subarray(1)],t)}
+ const toneWrite=(map,o,q,t)=>{const k=TONE_CMD[o][0],x=map.get(k+((k==='sn'?o===0x30:q[0]>>7)&&map.has(k+1)?1:0));x.write(o,['ws','vsu','sn','k5289','msm5232','mikey'].includes(k)?q:[q[0]&127,...q.subarray(1)],t)}
  const rhythm=chips.some(x=>x.c.startsWith('opl')&&list.some(e=>chipOf.get(e[1])===x&&YM_CMD[e[1]][2]===0&&e[2]===0xbd&&e[3]&32&&e[3]&31)||x.c==='opna'&&list.some(e=>chipOf.get(e[1])===x&&!YM_CMD[e[1]][2]&&e[2]===0x10&&!(e[3]&128)&&e[3]&63))
  const dac=track||rhythm||hits.length>0,physN=dac?5:6,phys=Array.from({length:physN},()=>({owner:null,cache:new Map(),keyed:0}))
  const special=chips.find(x=>x.v&&x.c.startsWith('opn')&&list.some(e=>chipOf.get(e[1])===x&&!YM_CMD[e[1]][2]&&e[2]===0x27&&e[3]&0xc0))

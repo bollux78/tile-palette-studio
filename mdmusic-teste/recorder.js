@@ -5,7 +5,7 @@ let recWasm=null
 let opl4ROM=null
 const OPL4_HELP='falta a ROM de samples do YMF278B. Carregue a sua yrw801.rom em "ROM do YMF278B (MoonSound)" e adicione a música de novo.'
 async function recorder(){
- recWasm??=loadAsset('rec.wasm').then(b=>WebAssembly.compile(b)).catch(e=>{recWasm=null;throw e})
+ recWasm??=loadAsset('rec.wasm?v=05ejo').then(b=>WebAssembly.compile(b)).catch(e=>{recWasm=null;throw e})
  const module=await recWasm;let x
  const mem=()=>new DataView(x.memory.buffer),none=()=>0
  const wasi={fd_write:(fd,p,n,w)=>{let s=0;for(let i=0;i<n;i++)s+=mem().getUint32(p+8*i+4,true);mem().setUint32(w,s,true);return 0},proc_exit:c=>{throw Error('emulador '+c)},environ_sizes_get:(a,b)=>{mem().setUint32(a,0,true);mem().setUint32(b,0,true);return 0},clock_time_get:(i,p,o)=>{mem().setBigUint64(o,0n,true);return 0}}

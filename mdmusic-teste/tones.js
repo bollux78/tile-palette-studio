@@ -165,10 +165,100 @@ const TONE_CHIPS={
     }
    }
   }}
+ },
+ // Konami K005289 (Bubble System): two 32-step waves from a PROM that the VGM carries.
+ k5289(add,clk,b,blocks){
+  clk=clk||3579545;const prom=new Uint8Array(512).fill(255),q=[0,1].map(()=>add({})),v=q.map(()=>({ctl:0,next:0,f:4095})),keys={}
+  for(const {type,data} of blocks||[])if(type===0xc3){const a=data[0]|data[1]<<8;if(a<512)prom.set(data.subarray(2,2+512-a),a)}
+  const wave=k=>keys[k]??=(()=>{const w=Array.from(prom.subarray(k*32,k*32+32),y=>((y&15)-8)/8);return w.every(y=>y===w[0])?'':ymWave(w)})()
+  return {q,write(o,[h,l]){const a=h>>4&7,d=(h&15)<<8|l,x=v[a&1];if(a<2)x.ctl=d;else if(a<4)x.next=0xfff-d;else if(a<6)x.f=x.next},update(){
+   v.forEach((x,c)=>{const k=wave(c*8+(x.ctl>>5&7)),z=q[c];z.hz=clk/32/(x.f+1);z.tone=(x.ctl&15)>0&&x.f>8&&k!=='';z.att=dbOf(x.ctl&15,15);z.wave=k||null})
+  }}
+ },
+ // OKI MSM5232: eight voices, each a sum of squares one octave apart, with analogue envelopes.
+ msm5232(add,clk){
+  clk=clk||2119040;const C=[506,478,451,426,402,379,358,338,319,301,284,268,253],VOL=[];for(let i=0,db=0,k=1.5;i<16;i++,db+=k,k+=.125)VOL[15-i]=10**(-db/20)
+  const q=Array.from({length:8},()=>add({})),v=q.map(()=>({n:-1,noise:false,st:-1,e:0})),g=[0,1].map(()=>({ar:0,dr:0,ctl:0,vol:15})),out=new Uint8Array(11).fill(128,0,8),ck=[clk&255,clk>>8&255,clk>>16&255,clk>>>24];let last=0
+  const duty=i=>1<<(i&4?i&5:i),scale=()=>clk/2119040,AR=i=>duty(i&7)*870e-6/scale(),DR=i=>duty(i&7)*(i&8?.101:.0174)/scale()
+  function step(dt){v.forEach((x,c)=>{
+   const y=g[c>>2];if(x.st===0){x.e=1-(1-x.e)*Math.exp(-dt/AR(y.ar));if(!(y.ctl&16)&&x.e>=.8){x.st=1}}
+   else if(x.st>0){x.e*=Math.exp(-dt/(x.st===1?DR(y.dr):DR(0)));if(x.e<.003)x.st=-1,x.e=0}
+  })}
+  return {q,write(o,[a,d],t){
+   this.update(t)
+   if(a<8){const x=v[a];if(d&128){x.noise=d>=0xd8;if(!x.noise)x.n=Math.min(0x57,d&127);x.st=0;if(x.e<.5&&!(g[a>>2].ctl&16))x.e=Math.max(x.e,.5)}else x.st=g[a>>2].ctl&16?1:2}
+   else if(a<10)g[a-8].ar=d&7
+   else if(a<12)g[a-10].dr=d&15
+   else if(a<14){const y=g[a-12];if(d&16)for(let i=0;i<4;i++)if(v[(a-12)*4+i].st===1)v[(a-12)*4+i].st=0;y.ctl=d}
+   else if(a>=16&&a<27)out[a-16]=Math.min(128,d)
+   else if(a===30||a===31)g[a-30].vol=d&15
+   else if(a>=32&&a<36){ck[a-32]=d;if(a===35)clk=(ck[0]|ck[1]<<8|ck[2]<<16|ck[3]<<24)>>>0||clk}
+  },update(t){
+   if(t>last){step((t-last)/44100);last=t}
+   v.forEach((x,c)=>{
+    const z=q[c],y=g[c>>2],o=(c>>2)*4,on=[8,4,2,1].map((m,i)=>y.ctl&m?out[o+i]/128:0) // 2', 4', 8', 16'
+    z.att=99;z.tone=z.noise=false;const sum=on[0]+on[1]+on[2]+on[3];if(x.st<0||!sum||x.n<0&&!x.noise)return
+    z.att=dbOf(x.e*VOL[y.vol],1)-20*Math.log10(sum/2)
+    if(x.noise){z.noise=true;z.nhz=clk/256;return}
+    const p=x.n<13?C[x.n]:x.n===0x57?13:C[(x.n-1)%12+1],div=x.n<13||x.n===0x57?7:7-Math.floor((x.n-1)/12),s=[Math.max(0,div-3),Math.max(0,div-2),Math.max(0,div-1),div],low=Math.min(...s.filter((_,i)=>on[i])),top=Math.max(...s.filter((_,i)=>on[i]))
+    const len=2<<top-low,w=Array.from({length:len},(_,k)=>on.reduce((a,m,i)=>a+(m?m*(k>>s[i]-low&1?1:-1):0),0)/sum)
+    z.hz=2*clk/p/(2<<top);z.tone=true;z.wave=len===2?null:ymWave(w.map(y=>Math.round(y*64)/64))
+   })
+  }}
+ },
+ // Atari Lynx (Mikey): four shift registers with free taps. Short loops are notes, long ones noise.
+ mikey(add){
+  const q=[0,1,2,3].map(()=>add({})),r=q.map(()=>new Uint8Array(8)),att=new Uint8Array(4).fill(255),known={};let pan=0,st=0
+  function loop(x){ // the output from the current state, until it repeats
+   const taps=x[1]&0x3f|(x[1]&0xc0)<<4|x[5]&0x80,sum=x[5]&32,start=x[3]|(x[7]&0xf0)<<4,vol=Math.abs(x[0]<<24>>24),key=[taps,sum,start,sum?vol:0].join()
+   if(key in known)return known[key]
+   const next=s=>{let k=s&taps,p=0;while(k){p^=1;k&=k-1}return s<<1&0xffe|p^1};let s=start;for(let i=0;i<4096;i++)s=next(s)
+   const from=s,bits=[];do{s=next(s);bits.push(s&1?1:-1)}while(s!==from&&bits.length<4096)
+   if(bits.every(y=>y===bits[0]))return known[key]=null
+   if(bits.length>140)return known[key]={noise:true}
+   let w=bits,gain=1
+   if(sum){let y=0;w=[];for(let i=0;i<bits.length*3;i++){y=Math.max(-128,Math.min(127,y+bits[i%bits.length]*vol));if(i>=bits.length*2)w.push(y)}const lo=Math.min(...w),hi=Math.max(...w);if(hi===lo)return known[key]=null;gain=(hi-lo)/2/127;w=w.map(y=>(y-(lo+hi)/2)/((hi-lo)/2))}
+   // A sequence whose second half mirrors the first may hold several cycles.
+   let n=w.length;for(let k=1;k<=w.length/2;k++)if(w.length%k===0&&w.every((y,i)=>Math.abs(y-w[i%k])<1e-6)){n=k;break}
+   w=w.slice(0,n);return known[key]={n,gain,sum,wave:n===2?null:ymWave(w.map(y=>Math.round(y*64)/64))}
+  }
+  return {q,write(o,[a,d]){if(a>=0x20&&a<0x40)r[a-0x20>>3][a&7]=d;else if(a>=0x40&&a<0x44)att[a&3]=d;else if(a===0x44)pan=d;else if(a===0x50)st=d},update(){
+   q.forEach((z,c)=>{
+    const x=r[c],vol=Math.abs(x[0]<<24>>24),side=s=>st>>c+s&1?0:pan>>c+s&1?(s?att[c]>>4:att[c]&15)/15:1,lr=Math.max(side(0),side(4));z.tone=z.noise=false;z.att=99
+    if(!vol||!lr||!(x[5]&8)||!(x[5]&16)||(x[5]&7)===7)return
+    const k=loop(x),rate=1e6/2**(x[5]&7)/(x[4]+1);if(!k)return
+    z.att=dbOf((k.sum?k.gain:vol/127)*lr,1)
+    if(k.noise){z.noise=true;z.nhz=rate;if(x[5]&32)z.att=dbOf(Math.min(1,vol*3/127)*lr,1);return}
+    z.hz=rate/k.n;z.tone=true;z.wave=k.wave
+   })
+  }}
+ },
+ // Atari POKEY: four dividers, clean or mixed with polynomial counters.
+ pokey(add,clk){
+  clk=clk||1789772;const r=new Uint8Array(16),q=[0,1,2,3].map(()=>add({})),poly=(n,a)=>{let s=1;const w=[];for(let i=0;i<(1<<n)-1;i++){w.push(s&1);s=s>>1|((s^s>>a)&1)<<n-1}return w},P4=poly(4,1),P5=poly(5,2),known={}
+  function loop(kind,P){ // output bit after each step of the divider
+   const key=kind+':'+P%465;if(key in known)return known[key];let o=0,t=0;const w=[]
+   for(let i=0;i<2*930;i++){t+=P;if(kind&4||P5[t%31])o=(kind&1)?o^1:kind&2?P4[t%15]:0;if(i>=930)w.push(o?1:-1)}
+   if(w.every(y=>y===w[0]))return known[key]=null
+   for(let k=2;k<=140;k++)if(w.every((y,i)=>i<k||y===w[i-k]))return known[key]={n:k,wave:k===2?null:ymWave(w.slice(0,k))}
+   return known[key]={noise:true}
+  }
+  return {q,write(o,[a,d]){r[a&15]=d},update(){
+   const ctl=r[8],base=ctl&1?114:28
+   for(let c=0;c<4;c++){
+    const z=q[c],x=r[c*2+1],v=x&15;z.tone=z.noise=false;z.att=99
+    const joined=c<2?ctl&16:ctl&8,fast=c<2?ctl&64:ctl&32;if(!v||x&16||joined&&!(c&1))continue
+    const f=r[c*2],P=joined?fast?r[c*2-2]+256*f+7:(r[c*2-2]+256*f+1)*base:fast&&!(c&1)?f+4:(f+1)*base,kind=(x&128?4:0)|(x&32?1:x&64?2:0),rate=clk/P;z.att=dbOf(v,15)
+    if(!(kind&3)){z.noise=true;z.nhz=rate;continue}
+    const k=loop(kind,P);if(!k){z.att=99;continue}
+    if(k.noise){z.noise=true;z.nhz=rate;continue}
+    z.hz=rate/k.n;z.tone=z.hz<14000;z.wave=k.wave
+   }
+  }}
  }
 }
-const TONE_CMD={0x50:['sn',0x0c],0x30:['sn',0x0c],0xb4:['nes',0x84],0xb3:['gb',0x80],0xb9:['huc',0xa4],0xd2:['scc',0x9c],0xbd:['saa',0xc8],0xbc:['ws',0xc0],0xc6:['ws',0xc0],0xc7:['vsu',0xc4]}
-const TONE_NAMES={sn:'PSG SN76489',nes:'NES APU',gb:'GAME BOY',huc:'HUC6280',scc:'SCC',saa:'SAA1099',ws:'WONDERSWAN',vsu:'VSU',ay:'AY-3-8910'}
+const TONE_CMD={0x50:['sn',0x0c],0x30:['sn',0x0c],0xb4:['nes',0x84],0xb3:['gb',0x80],0xb9:['huc',0xa4],0xd2:['scc',0x9c],0xbd:['saa',0xc8],0xbc:['ws',0xc0],0xc6:['ws',0xc0],0xc7:['vsu',0xc4],0x42:['k5289',0xec],0x43:['msm5232',0xf4],0x40:['mikey',0xe4],0xbb:['pokey',0xb0]}
+const TONE_NAMES={sn:'PSG SN76489',nes:'NES APU',gb:'GAME BOY',huc:'HUC6280',scc:'SCC',saa:'SAA1099',ws:'WONDERSWAN',vsu:'VSU',k5289:'K005289',msm5232:'MSM5232',mikey:'MIKEY',pokey:'POKEY',ay:'AY-3-8910'}
 // FM patch for a wave: two pairs of operators (algorithm 4) fitted to its first 24 harmonics.
 // Returns [fb/alg, operators] where the carrier levels belong to a wave of full scale.
 const ymPatches=new Map()
