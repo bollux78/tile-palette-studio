@@ -21,8 +21,9 @@ for(const [n,name] of Object.entries(programs)){
 }
 function tell(s,error=false){$('msg').textContent=s;$('msg').className=error?'error':''}
 function download(bytes,name,save){
- const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(new Blob([bytes]));a.textContent=name+' · '+mb(bytes.length)
- if(save){urls.push(a.href);$('results').append(document.createElement('p'),a)}
+ const file=save?new File([bytes],name,{type:'application/octet-stream'}):new Blob([bytes])
+ const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(file);a.textContent=name+' · '+mb(bytes.length)
+ if(save){urls.push(a.href);const row=document.createElement('div');row.className='rom-result';row.append(a,makeRomTestButton(file));$('results').append(row)}
  else{a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
  return a
 }
@@ -130,7 +131,7 @@ $('go').onclick=async()=>{
  const name=options.name.replace(/\.bin$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')||'MDMusic-v05EI'
  const links=parts.map(({rom},i)=>download(rom,name+(parts.length>1||!options.name?'-'+String(i+1).padStart(2,'0'):'')+'.bin',true))
  $('space').textContent='Ocupação real · '+parts.map(p=>mb(p.used)).join(' + ');$('bar').value=parts[0].used/MiB
- tell(links.length===1?'ROM pronta. O link também está abaixo do botão.':'Playlist dividida em '+links.length+' ROMs. Salve cada parte abaixo.')
+ tell(links.length===1?'ROM pronta. Teste ou baixe o cartucho abaixo.':'Playlist dividida em '+links.length+' ROMs. Teste ou baixe cada parte abaixo.')
  if(links.length===1)links[0].click()
  $('goFill').style.width='100%';$('goLabel').textContent='Gerar novamente · 100%'
  }catch(e){resetProgress();tell(e.message,true)}finally{button.setAttribute('aria-busy','false');lock(false)}

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MDMusic · Testar ROM</title>
+<style>html,body,#game{margin:0;width:100%;height:100%;background:#080808}body{color:#eceef3;font:14px system-ui}#status{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:20px;margin:0;pointer-events:none;z-index:2}#status[hidden]{display:none}</style></head>
+<body><div id="game"></div><p id="status" role="status">Aguardando ROM…</p>
+<script>
+'use strict'
+const statusEl=document.getElementById('status')
+let started=false
+window.addEventListener('message',event=>{
+ if(started||event.source!==parent||event.origin!==location.origin||event.data?.type!=='mdmusic-test-rom')return
+ const file=event.data.file
+ if(!(file instanceof File)||!file.size||!file.name.toLowerCase().endsWith('.bin'))return
+ started=true
+ statusEl.textContent='Carregando Genesis Plus GX…'
+ // File is structured-cloned from the generator, never hosted or uploaded.
+ // EmulatorJS v4.2.3 accepts File directly and preserves its extension.
+ const base='https://cdn.emulatorjs.org/4.2.3/data/'
+ Object.assign(window,{
+  EJS_player:'#game',EJS_core:'genesis_plus_gx',EJS_gameUrl:file,
+  EJS_gameName:file.name.replace(/\.bin$/i,''),EJS_pathtodata:base,
+  EJS_startOnLoaded:true,EJS_threads:false,EJS_color:'#df353b',
+  EJS_disableDatabases:true,EJS_disableLocalStorage:true,
+  EJS_ready:()=>{statusEl.hidden=true;clearTimeout(timeout)}
+ })
+ const fail=()=>{statusEl.hidden=false;statusEl.textContent='Não foi possível carregar o emulador. Feche e tente novamente ou baixe a ROM.'}
+ const timeout=setTimeout(fail,60000)
+ const script=document.createElement('script')
+ script.src=base+'loader.js';script.referrerPolicy='no-referrer'
+ script.onerror=()=>{clearTimeout(timeout);fail()}
+ document.head.appendChild(script)
+})
+</script></body></html>
