@@ -61,4 +61,5 @@ rec.wasm: libvgm by Valley Bell and contributors (https://github.com/ValleyBell/
 cores from MAME (BSD-3-Clause and GPL-2.0-or-later), Genesis Plus GX, SameBoy (MIT, Lior Halphon),
 emu2413 and emu2149 (MIT, Mitsutaka Okazaki), NSFPlay (FDS), Mednafen (VSU, GPL-2.0-or-later), Gens
 (PWM, GPL-2.0-or-later) and superctr (QSound, YMF271, C352). The YMF278B is ymfm by
-Aaron Giles (BSD-3-Clause). Built from tool/rec. The YRW801 sample ROM is not included.
+Aaron Giles (BSD-3-Clause). Source and build script:
+https://github.com/bollux78/tile-palette-studio/tree/main/mdmusic/tool/rec The YRW801 sample ROM is not included.
