@@ -294,6 +294,7 @@ async function buildROM(list,options){
  for(let p of [288,336])rom.set(enc.encode(clean(options.name||'MDMUSIC STUDIO 05').slice(0,48)),p)
  rom[400]=74;rom.set(enc.encode('JUE'),496)
  const size=ssf?limit*MiB:align(pos,256)
+ if(rom.subarray(0x17e00,0x18000).some(x=>x))throw Error('Silêncio do driver XGM ocupado')
  v.setUint32(416,0);v.setUint32(420,size-1);v.setUint32(424,0xff0000);v.setUint32(428,0xffffff)
  let sum=0
  for(let start=512;start<size;start+=MiB){

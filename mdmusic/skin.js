@@ -11,13 +11,16 @@ function installSkin(rom,table){
  if(SKIN_EXTRA.length>0x2800||rom.subarray(0x1bc00,SKIN_TITLE_FREE).some(x=>x))throw Error('Área da ajuda ocupada no stub')
  rom.set(b(SKIN_EXTRA),0x1bc00)
  // Picture behind the list: tiles, then its map (tool/logo.py).
- if(SKIN_ART.logo.length+SKIN_ART.logoMap.length>0x3c00)throw Error('Fundo da lista grande demais')
- rom.set(b(SKIN_ART.logo+SKIN_ART.logoMap),0x17600)
+ // $17e00-$17fff stays empty: the XGM driver plays it as silence on the PCM channels that are idle.
+ if(SKIN_ART.logo.length>0x2800||SKIN_ART.logoMap.length>0x1000)throw Error('Fundo da lista grande demais')
+ rom.set(b(SKIN_ART.logoMap),0x17600);rom.set(b(SKIN_ART.logo),0x18000)
  rom.set(b(SKIN_ART.tiles),0x19400);rom.set(b(SKIN_ART.map),0x1b040)
  rom.set(b(SKIN_ART.palette),0x1b900);rom.set(b(SKIN_ART.detail),0x1b980);rom.set(b(SKIN_ART.status),0x1ba00);rom.set(b(SKIN_ART.activity),0x1ba40)
  const text=(p,old,now)=>{if(now.length>old.length)throw Error('Texto longo');patch(p,[...enc.encode(old)].map(x=>x.toString(16).padStart(2,'0')).join(''),[...enc.encode(now.padEnd(old.length))].map(x=>x.toString(16).padStart(2,'0')).join(''))}
  jump(0x39bde,'4eb900039664',SKIN_ENTRY.init,'4eb9')
  jump(0x3fdae,'4eb900039188',SKIN_ENTRY.coldscreen,'4eb9')
+ // XGM2: a resume order not yet obeyed also counts as playing, or the end of a pause would skip the song.
+ patch(0x36f36,'02400010e948','02400018eb48');for(const p of [0x3f46e,0x3f548])patch(p,'203c00000110','203c00000310')
  // Loop switch, PCM volume and help (tool/extra.s).
  jump(0x3a2e6,'4ef90003fc60',SKIN_ENTRY.started)
  jump(0x3a86c,'7000303900fffa04',SKIN_ENTRY.next)
