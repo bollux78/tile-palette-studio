@@ -92,3 +92,9 @@
 - Auditoria (lab/audit2.js, 1.191 VGMs de Mega Drive com 15 s ou mais): com ENHANCED 598 -> 624, sem bateria 115 -> 96, plano nulo 8 -> 5, e 466 já usam DAC. lab/reg.js compara a detecção antiga e a nova (cópia antiga em /tmp/fmd-old.js).
 - groove.js: música de outro chip sem bateria nenhuma ganha uma no ENHANCED. Acha o passo pela soma de Fourier dos inícios das notas, decide entre divisão por 2 ou 3 pela repetição das frases, e ancora o compasso no ponto de loop. Silpheed (PC-88): 13 de 14.
 - Limite: Altered Beast 1 usa duas vozes no FM3 e os seis canais o tempo todo.
+
+## FLUID-Q: bateria criada, calibrada com músicas reais
+- O usuário achou Silf of Wind rápida e aprovou Asteroid (mesmo encaixe depois da calibração). Referência: MIDI do Silpheed da Sierra (Quest Studios), a trilha inteira com bateria.
+- grooveFit: pontua cada par batida+lado com 29 medidas; pesos de um softmax sobre 191 músicas de 32 jogos com bateria conhecida e escondida (tool/groove). Em jogos fora do ajuste: 43% -> 73%. Regra à parte para compassos em 3 e para ruído esparso (vira caixa).
+- Hábitos medidos nas músicas reais: chimbal dobrado só com batida de 26 quadros ou mais; bumbo entre as batidas segue o baixo, depois do primeiro bumbo em músicas rápidas.
+- Contra a Sierra: Silf of Wind II caixa 0,95/1,00, bumbo 0,87/0,98; Silf of Wind I 0,74/0,78 (alinhamento pior). A Sierra não usa bateria em Double Star, Landing Base e King Jupiter; o usuário pediu que nenhuma fique sem.
