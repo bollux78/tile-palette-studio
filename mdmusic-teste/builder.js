@@ -59,10 +59,21 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   const start=v.getUint32(8,true)>=0x150&&v.getUint32(52,true)?52+v.getUint32(52,true):64
   if(start<64||start>=bytes.length)throw Error('Offset de dados VGM inválido')
   if(n)vgmDuration={ms:Math.round(n*1000/44100),loop:!!v.getUint32(28,true)}
-  const cd=segaCD(bytes)
-  const dual=cd?null:segaPSG2(bytes),fm=cd||dual?null:segaFM(bytes),psg=cd||dual||fm?null:segaPSG(bytes)
+  const cd=segaCD(bytes),yam=cd?null:ymTranslate(bytes,await fluidKit())
+  const dual=cd||yam?null:segaPSG2(bytes),fm=cd||yam||dual?null:segaFM(bytes),psg=cd||yam||dual||fm?null:segaPSG(bytes)
   const source=bytes
-  if(cd||dual||fm||psg){
+  if(yam){
+   // Other Yamaha chips: from here on it is a Mega Drive song, with samples when it had them.
+   chip=yam.chip;ext='xg2'
+   const extra=hits=>({hits,kit:yam.kit,info:{notes:yam.notes.length?yam.notes:[{time:0}]},moved:0,kept:0})
+   const make=async(vgm,hits)=>{
+    try{const x=await convertVGM(vgm);return [hits.length?xg2AddDrums(x,extra(hits)):x,'xg2']}
+    catch(e){console.info('XGC direto · '+name+' · '+e.message);return [mdXGC(vgm,hits.length?drumBank(hits.map(h=>({...h,t:3+Math.round(h.time/735),stop:h.stop&&3+Math.round(h.stop/735)})),yam.kit):undefined),'xgc']}
+   };
+   [bytes,ext]=await make(yam.vgm,yam.hits)
+   const plan=yam.hits.length?null:fmdPlan(yam.vgm,yam.kit)
+   if(plan)try{const [x,e]=await make(plan.vgm,plan.hits);if(e===ext)alts=[x]}catch(e){console.info('FM ENHANCED indisponível · '+name+' · '+e.message)}
+  }else if(cd||dual||fm||psg){
    chip=fm?'YM2413':dual?'SN76489 x2':psg?'SN76489':'';ext='xgc'
    if(fm)alts=[segaFM(source,await fluidKit())]
    if(dual)alts=[segaPSG2(source,1),segaPSG2(source,2,await fluidKit())]
