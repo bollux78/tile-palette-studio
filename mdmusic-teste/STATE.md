@@ -42,3 +42,6 @@
 - Fourth round (05EJ-FLUID-D, 2026-12-23):
   - vgm-chips.js: the header of some Master System rips declares a YM2612 that the song never writes to (Space Harrier 3-D). vgmHonest clears that clock, so the song is treated as SN76489.
   - Kits where every hit is a "kick" are split by loudness: loud = kick, two or more steps softer = hi-hat. Kicks that agree with the FM version: Phantasy Star 96%, Space Harrier 3-D 91%.
+- Fifth round (05EJ-FLUID-E, 2026-12-23):
+  - sn7Backbeat: PSG songs whose noise has only snares and light hits get a plain 4/4. A beat tracker follows the snares, the kick goes halfway between them (with or without a hit there), snares away from the beat become hi-hat accents, fills of three or more stay. Asked for by ear on Astro Warrior and E-SWAT. Not used when two light hits are 10 dB apart (Double Dragon) or the noise has a real kick.
+  - One folder or ZIP in the playlist names the ROM after the game (ui.js, nameROM); a typed name wins.

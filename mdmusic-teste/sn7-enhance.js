@@ -78,6 +78,51 @@ function sn7Kicks(list){
  }
  return out
 }
+// The 4/4 of a song whose noise has snares and hi-hats but no low sound: follow the snares with
+// a beat tracker, put the kick halfway between them, and leave only fills away from the beat.
+// Asked for by ear on Astro Warrior and E-SWAT, where the accents of the noise follow the bass.
+// Returns null, or {kick:[t], drop:Set of snare times that become hi-hat accents or kicks}.
+function sn7Backbeat(list,last){
+ const of=(...k)=>list.filter(g=>k.includes(g.kind)).flatMap(g=>g.a.map(h=>h.t)).sort((a,b)=>a-b)
+ const S=of('snare'),light=of('hat','open'),hits=[...S,...light].sort((a,b)=>a-b)
+ if(S.length<8||light.length<S.length*.25)return null
+ // Light hits 10 dB apart are two real pieces, kick and hi-hat (Double Dragon, against its FM version).
+ const v=list.filter(g=>['hat','open'].includes(g.kind)&&g.n>=light.length*.1).map(g=>g.v);if(Math.max(...v)-Math.min(...v)>=5)return null
+ const on=new Float32Array(last+4);for(const t of S)for(const [d,w] of [[-2,.5],[-1,.9],[0,1],[1,.9],[2,.5]])if(t+d>=0)on[t+d]=Math.max(on[t+d],w)
+ // Follow one spacing: small steps around it are cheap, any other jump costs two and a half snares.
+ function follow(B){
+  const n=last+1,sum=new Float32Array(n),from=new Int32Array(n).fill(-1);let far=0,farAt=-1,best=0
+  for(let t=0;t<n;t++){
+   let s=0,f=-1
+   const q=t-Math.round(B*.6);if(q>=0&&sum[q]-2.5>far){far=sum[q]-2.5;farAt=q}
+   if(far>s){s=far;f=farAt}
+   for(let d=-2;d<=2;d++){const p=t-Math.round(B)-d;if(p>=0&&sum[p]-Math.abs(d)*.08>s){s=sum[p]-Math.abs(d)*.08;f=p}}
+   sum[t]=s+(on[t]||-.35);from[t]=f;if(sum[t]>sum[best])best=t
+  }
+  const at=[];for(let t=best;t>=0;t=from[t])at.push(t);return at.reverse()
+ }
+ let top=null
+ for(let B=28;B<=88;B++){
+  const at=follow(B),good=at.filter(t=>on[t]>=.5).length,score=good/(S.length**.35*at.length**.65)*(1-Math.abs(Math.log2(B/52))*.12)
+  if(!top||score>top.score)top={B,at,good,score}
+ }
+ if(top.good<S.length*.4||top.good<top.at.length*.5)return null
+ const near=(a,t,w)=>a.reduce((p,x)=>Math.abs(x-t)<=w&&(p===null||Math.abs(x-t)<Math.abs(p-t))?x:p,null)
+ const at=top.at.map(t=>near(S,t,2)??t),gap=at.slice(1).map((t,i)=>t-at[i]).sort((a,b)=>a-b),B=gap[gap.length>>1]
+ const kick=new Set(),beat=new Set(at.map(t=>near(S,t,2)).filter(t=>t!==null)),drop=new Set(),fill=new Set()
+ for(let i=0,j;i<S.length;i=j){for(j=i+1;j<S.length&&S[j]-S[j-1]<=B*.3;)j++;if(j-i>=3)for(let k=i;k<j;k++)fill.add(S[k])}
+ const mids=[];if(on[at[0]]>=.5)mids.push(at[0]-B/2)
+ at.forEach((t,i)=>{const z=at[i+1];if(z&&Math.abs(z-t-B)<=B*.15)mids.push((t+z)/2);else if(z){mids.push(t+B/2);if(z-B/2>t+B*.75)mids.push(z-B/2)}else mids.push(t+B/2)})
+ for(const m of mids){
+  if(m<-3||m>last-3)continue
+  const h=near(hits,m,Math.max(2,B*.07))
+  if(h!==null){if(!fill.has(h))kick.add(h);continue}
+  // Nothing sounds there: only inside the rhythm, never in a pause.
+  if(near(hits,m-B/4,B/3)!==null&&near(hits,m+B/4,B/3)!==null)kick.add(Math.max(0,Math.round(m)))
+ }
+ for(const t of S)if(!beat.has(t)&&!fill.has(t))drop.add(t)
+ return {kick:[...kick].sort((a,b)=>a-b),drop,B,score:top.score}
+}
 // frames[tick] = [[type,data...]] with type 16 tone / 24 volume; edited in place.
 // kit: second level, every drum from the Fluid bank (crashes keep the noise tail).
 function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
@@ -244,8 +289,12 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
  const all=list.flatMap(g=>g.a.map(h=>({t:h.t,f:h.f,kind:g.kind,gain:loudness(g.kind,h.a)})))
  if(kit){
   const toms=all.filter(h=>h.kind==='tom'),size=fluidToms(toms.map(h=>h.f/14));toms.forEach((h,i)=>h.kind=size[i])
-  const kicks=all.filter(h=>h.kind==='kick').length,clear=kicks<drums.length*.04?sn7Kicks(list):null,loud=loudness('kick',0)
-  if(clear)for(const t of clear){all.push({t,kind:'kick',gain:loud});count.kick=(count.kick||0)+1}
+  const kicks=all.filter(h=>h.kind==='kick').length,plain=kicks<drums.length*.04,four=plain?sn7Backbeat(list,last):null,clear=plain&&!four?sn7Kicks(list):null,loud=loudness('kick',0)
+  if(four){
+   for(const h of all)if(h.kind==='snare'&&four.drop.has(h.t)){h.kind='hat';h.gain=loudness('hat',typical.hat??typical.open??0)*1.25}
+   for(const t of four.kick){all.push({t,kind:'kick',gain:loud});count.kick=(count.kick||0)+1}
+  }
+  else if(clear)for(const t of clear){all.push({t,kind:'kick',gain:loud});count.kick=(count.kick||0)+1}
   else{
    const groove=sn7Groove(list,before,first,last)
    if(kicks<groove.length*.5)for(const [t] of groove){

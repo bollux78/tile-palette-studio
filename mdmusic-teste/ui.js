@@ -30,7 +30,16 @@ function download(bytes,name,save){
 function resetProgress(){
  $('go').classList.remove('active');$('goFill').style.width='0%';$('goLabel').textContent='Gerar ROM .bin'
 }
+// One folder or ZIP in the playlist: the ROM takes the name of the game. A typed name always wins.
+let autoName=''
+const gameName=s=>s.replace(/\.zip$/i,'').replace(/_+/g,' ').replace(/\s*[([][^()[\]]*[)\]]/g,' ').replace(/\s+/g,' ').trim().slice(0,48)
+function nameROM(){
+ const box=$('romName');if(box.value.trim()!==autoName)return
+ const albums=new Set(tracks.map(t=>t.album)),one=albums.size===1&&[...albums][0]
+ box.value=autoName=one?gameName(one.name)||one.name.slice(0,48):''
+}
 function render(){
+ nameROM()
  resetProgress()
  $('results').replaceChildren();while(urls.length)URL.revokeObjectURL(urls.pop())
  $('count').textContent='Playlist · '+tracks.length+(tracks.length?' · '+durationText(sumDurations(tracks)):'');$('list').replaceChildren();$('albums').replaceChildren()
@@ -129,7 +138,7 @@ $('go').onclick=async()=>{
  }else await generate(tracks)
  progress(98,'Preparando download…')
  await new Promise(r=>setTimeout(r,0))
- const name=options.name.replace(/\.bin$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')||'MDMusic-v05EJ-FLUID-D'
+ const name=options.name.replace(/\.bin$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')||'MDMusic-v05EJ-FLUID-E'
  const links=parts.map(({rom},i)=>download(rom,name+(parts.length>1||!options.name?'-'+String(i+1).padStart(2,'0'):'')+'.bin',true))
  $('space').textContent='Ocupação real · '+parts.map(p=>mb(p.used)).join(' + ');$('bar').value=parts[0].used/MiB
  tell(links.length===1?'ROM pronta. Teste ou baixe o cartucho abaixo.':'Playlist dividida em '+links.length+' ROMs. Teste ou baixe cada parte abaixo.')
