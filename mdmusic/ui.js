@@ -4,6 +4,7 @@ function rates(){
  const h=$('codec').value==='hq'
  $('rate').replaceChildren(...(h?[16000,13000,14700,19000,20600,25800]:[14700,13000,16000,19000,22050,32000]).map(r=>new Option(r+' Hz · '+r*(h?4:8)/1000+' kb/s'+(r>=25800?' · Turbo':''),r)))
 }
+$('chips').replaceChildren(...VGM_SUPPORTED.map(x=>Object.assign(document.createElement('li'),{textContent:x})))
 $('codec').addEventListener('change',rates);rates()
 let busy=false
 const customStubs=new Map(),publicFM=['DMXOPN2','Wohlstand XG','GS Papiezak']
@@ -30,33 +31,49 @@ function download(bytes,name,save){
 function resetProgress(){
  $('go').classList.remove('active');$('goFill').style.width='0%';$('goLabel').textContent='Gerar ROM .bin'
 }
+// One folder or ZIP in the playlist: the ROM takes the name of the game. A typed name always wins.
+let autoName=''
+const gameName=s=>s.replace(/\.zip$/i,'').replace(/_+/g,' ').replace(/\s*[([][^()[\]]*[)\]]/g,' ').replace(/\s+/g,' ').trim().slice(0,48)
+function nameROM(){
+ const box=$('romName');if(box.value.trim()!==autoName)return
+ const albums=new Set(tracks.map(t=>t.album)),one=albums.size===1&&[...albums][0]
+ box.value=autoName=one?gameName(one.name)||one.name.slice(0,48):''
+}
+const versionsWanted=()=>({fm:$('keepFM').checked,sn1:$('keepSN1').checked,sn2:$('keepSN2').checked})
+// Songs that are one long recording can stay out of the ROM.
+const goesIn=t=>t.kind!==5||$('keepPCM').checked,inROM=()=>tracks.filter(goesIn)
 function render(){
+ nameROM()
+ const wanted=inROM(),left=tracks.length-wanted.length
  resetProgress()
  $('results').replaceChildren();while(urls.length)URL.revokeObjectURL(urls.pop())
- $('count').textContent='Playlist · '+tracks.length+(tracks.length?' · '+durationText(sumDurations(tracks)):'');$('list').replaceChildren();$('albums').replaceChildren()
+ $('count').textContent='Playlist · '+wanted.length+(wanted.length?' · '+durationText(sumDurations(wanted)):'')+(left?' · '+left+' fora da ROM':'');$('list').replaceChildren();$('albums').replaceChildren()
  const albums=[...new Set(tracks.map(t=>t.album))]
  if(albums.length>1||albums[0])for(const a of albums){const group=tracks.filter(t=>t.album===a),el=document.createElement('div');el.className='albumTotal';el.textContent=(a?.name||'Arquivos soltos')+' · '+group.length+' faixas · '+durationText(sumDurations(group));$('albums').append(el)}
  $('adv').hidden=$('engine').value!=='6'
  let n=tracks.some(t=>t.kind===1)&&$('engine').value==='4'?0x60000:262144
- tracks.forEach((t,i)=>{
-  if(t.kind===1||!tracks.slice(0,i).some(x=>x.kind===t.kind&&x.bytes.length===t.bytes.length&&x.bytes.every((b,j)=>t.bytes[j]===b)))n+=t.bytes.length+(t.enhanced?.length||0)
+ const keep=versionsWanted()
+ tracks.forEach((full,i)=>{
+  const t=pickVersions(full,keep)
+  if(goesIn(t)&&(t.kind===1||!tracks.slice(0,i).some(x=>x.kind===t.kind&&x.bytes.length===t.bytes.length&&x.bytes.every((b,j)=>t.bytes[j]===b))))n+=t.bytes.length+(t.alts||[]).reduce((n,x)=>n+x.length,0)
   const row=document.createElement('div'),num=document.createElement('b'),info=document.createElement('div'),s=document.createElement('span'),sub=document.createElement('small')
-  row.className='song';num.className='num';num.textContent=String(i+1).padStart(2,'0');s.textContent=t.name;sub.textContent=(t.album?t.album.name+' · ':'')+sourceFormat(t)+(/^VG[ZM]$/.test(sourceFormat(t))?(t.chip?' '+t.chip:'')+' → '+types[t.kind]+(t.enhanced?' · Original + Enhanced':t.chip==='YM2413'?' · YM2612 + PCM':''):t.kind===5?(t.hq?' → DPCM-HQ':' → PCM'):'')+' · '+Math.ceil((t.bytes.length+(t.enhanced?.length||0))/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'');info.append(s,sub);const time=document.createElement('b');time.className='duration';time.textContent=durationText(trackDuration(t));time.title='Duração de uma passagem';row.append(num,info,time)
+  row.className='song';num.className='num';num.textContent=goesIn(t)?String(wanted.indexOf(full)+1).padStart(2,'0'):'–';if(!goesIn(t))row.style.opacity='.45';s.textContent=t.name;sub.textContent=(t.album?t.album.name+' · ':'')+sourceFormat(t)+(/^VG[ZM]$/.test(sourceFormat(t))?(t.chip?' '+t.chip:'')+' → '+types[t.kind]+(t.alts?.length?' · '+versionNames(t).map(x=>x.replace(' (A)','')).join(' / '):''):t.kind===5?(t.hq?' → DPCM-HQ':' → PCM'):'')+' · '+Math.ceil((t.bytes.length+(t.alts||[]).reduce((n,x)=>n+x.length,0))/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'')+(goesIn(t)?'':' · fora da ROM');info.append(s,sub);const time=document.createElement('b');time.className='duration';time.textContent=durationText(trackDuration(t));time.title='Duração de uma passagem';row.append(num,info,time)
   function btn(text,title,fn){let b=document.createElement('button');b.textContent=text;b.title=title;b.onclick=()=>{if(!busy)fn()};row.append(b)}
   if(t.kind===2||t.kind===3)btn('↓','Salvar para SD',()=>download(t.bytes,t.name.replace(/\.[^.]+$/,t.kind===3?'.xg2':'.xgc')))
-  for(let [sym,j] of [['▲',i-1],['▼',i+1]])if(tracks[j])btn(sym,'Mover',()=>{tracks.splice(i,1);tracks.splice(j,0,t);render()})
+  for(let [sym,j] of [['▲',i-1],['▼',i+1]])if(tracks[j])btn(sym,'Mover',()=>{tracks.splice(i,1);tracks.splice(j,0,full);render()})
   btn('×','Excluir',()=>{tracks.splice(i,1);render()});$('list').append(row)
  })
- $('bar').max=+$('limit').value;$('bar').value=tracks.length?n/MiB:0;$('space').textContent='Estimativa mínima · '+mb(tracks.length?n:0)
- $('go').disabled=busy||!tracks.length
+ $('bar').max=+$('limit').value;$('bar').value=wanted.length?n/MiB:0;$('space').textContent='Estimativa mínima · '+mb(wanted.length?n:0)
+ $('go').disabled=busy||!wanted.length
  if(!tracks.length)$('list').textContent='Adicione faixas para montar a ROM.'
 }
-function lock(on){busy=on;for(const e of document.querySelectorAll('button,input,select'))e.disabled=on;$('go').disabled=on||!tracks.length}
+function lock(on){busy=on;for(const e of document.querySelectorAll('button,input,select'))e.disabled=on;$('go').disabled=on||!inROM().length}
 async function add(files){
  if(busy)return;lock(true);const errors=[]
  try{
- const entries=await files
- if(!entries.length)errors.push('Nenhum arquivo compatível encontrado.')
+ let entries=await files
+ if(entries.some(e=>zipName(e.f.name))){tell('Abrindo ZIP…');entries=await expandZips(entries,errors)}
+ if(!entries.length&&!errors.length)errors.push('Nenhum arquivo compatível encontrado.')
  for(const album of new Set(entries.map(e=>e.album).filter(Boolean))){
   if(album.coverFile)try{await loadCover(album)}catch(e){errors.push(album.name+' — capa ignorada: '+e.message)}
  }
@@ -88,10 +105,27 @@ $('customStub').onchange=async()=>{
  }catch(e){$('stubStatus').textContent=e.message;$('stubStatus').className='error';tell(e.message,true)}
  finally{$('customStub').value='';lock(false)}
 }
+// The YRW801 stays in this browser (IndexedDB), so it is asked for only once.
+const opl4Store=(mode,run)=>new Promise((ok,fail)=>{const o=indexedDB.open('mdmusic',1);o.onupgradeneeded=()=>o.result.createObjectStore('files');o.onerror=()=>fail(o.error);o.onsuccess=()=>{const t=o.result.transaction('files',mode),q=run(t.objectStore('files'));t.oncomplete=()=>{o.result.close();ok(q.result)};t.onerror=()=>fail(t.error)}})
+function setOPL4(b){opl4ROM=b;$('opl4Status').className='';$('opl4Status').textContent=b?'ROM carregada. Fica guardada neste navegador.':'Nenhuma ROM carregada.';$('resetOPL4').hidden=!b}
+opl4Store('readonly',s=>s.get('yrw801')).then(b=>{if(b&&!opl4ROM)setOPL4(new Uint8Array(b))}).catch(()=>{})
+$('opl4').onchange=async()=>{
+ const f=$('opl4').files[0];if(!f)return
+ try{
+  if(f.size!==2*MiB)throw Error('A yrw801.rom tem exatamente 2 MiB; este arquivo tem '+mb(f.size)+'.')
+  const b=new Uint8Array(await f.arrayBuffer())
+  // The first 384 entries describe samples inside the ROM itself.
+  let good=0;for(let i=0;i<384;i++){const p=i*12,at=(b[p]&63)<<16|b[p+1]<<8|b[p+2];if(b[p]>>6<3&&at>=0x1200&&at<2*MiB)good++}
+  if(good<200)throw Error('Este arquivo não parece ser a yrw801.rom.')
+  setOPL4(b);opl4Store('readwrite',s=>s.put(b.buffer,'yrw801')).catch(()=>{$('opl4Status').textContent='ROM carregada só para esta visita.'});tell('ROM do YMF278B carregada. Agora adicione as músicas.')
+ }catch(e){$('opl4Status').textContent=e.message;$('opl4Status').className='error'}
+ finally{$('opl4').value=''}
+}
+$('resetOPL4').onclick=()=>{setOPL4(null);opl4Store('readwrite',s=>s.delete('yrw801')).catch(()=>{})}
 $('resetStub').onclick=()=>{customStubs.delete(+$('engine').value);$('customStub').value='';refreshStub();render();tell('')}
 
 $('go').onclick=async()=>{
- if(busy||!tracks.length)return
+ const list=inROM();if(busy||!list.length)return
  render();lock(true)
  const button=$('go');button.classList.add('active');button.setAttribute('aria-busy','true')
  let shown=0,finished=0
@@ -103,12 +137,12 @@ $('go').onclick=async()=>{
  progress(0,'Montando a playlist…')
  try{
  await new Promise(r=>setTimeout(r,16))
- const options={limit:+$('limit').value,engine:+$('engine').value,customStub:customStubs.get(+$('engine').value)?.bytes,fm:$('fm').selectedIndex,sf:$('sf').files[0],compactLarge:$('compactLarge').checked,sn7:$('sn7').value,name:$('romName').value.trim(),allowed:new Set([...$('programs').querySelectorAll(':checked')].map(x=>+x.value))}
+ const options={limit:+$('limit').value,engine:+$('engine').value,customStub:customStubs.get(+$('engine').value)?.bytes,fm:$('fm').selectedIndex,sf:$('sf').files[0],compactLarge:$('compactLarge').checked,pcm:$('pcm').checked,version:+$('version').value,name:$('romName').value.trim(),allowed:new Set([...$('programs').querySelectorAll(':checked')].map(x=>+x.value))}
  const parts=[]
  const buildPart=ts=>build(ts,{...options,progress:(p,label)=>{
   // Estimate by completed tracks and the actual stage of the current build.
-  // Failed capacity probes do not count as completed tracks.
-  progress(2+93*(finished+ts.length*p)/tracks.length,label)
+  // Failed capacity probes do not count as completed list.
+  progress(2+93*(finished+ts.length*p)/list.length,label)
  }})
  async function generate(ts){
   try{parts.push(await buildPart(ts));finished+=ts.length}
@@ -123,15 +157,16 @@ $('go').onclick=async()=>{
    }
    parts.push(ok);finished+=lo;await generate(ts.slice(lo))}
  }
- if(options.engine===6&&(options.limit>4||tracks.length>12)&&tracks.every(t=>t.kind===1)){
-  parts.push(...await buildLargeMidiPlaylist(tracks,options,(p,label)=>progress(p*100,label)))
- }else await generate(tracks)
+ if(options.engine===6&&(options.limit>4||list.length>12)&&list.every(t=>t.kind===1)){
+  parts.push(...await buildLargeMidiPlaylist(list,options,(p,label)=>progress(p*100,label)))
+ }else await generate(list.map(t=>pickVersions(t,versionsWanted())))
  progress(98,'Preparando download…')
  await new Promise(r=>setTimeout(r,0))
- const name=options.name.replace(/\.bin$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')||'MDMusic-v05EI'
+ const name=options.name.replace(/\.bin$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')||'MDMusic-v05EJ-FLUID-R'
  const links=parts.map(({rom},i)=>download(rom,name+(parts.length>1||!options.name?'-'+String(i+1).padStart(2,'0'):'')+'.bin',true))
  $('space').textContent='Ocupação real · '+parts.map(p=>mb(p.used)).join(' + ');$('bar').value=parts[0].used/MiB
  tell(links.length===1?'ROM pronta. Teste ou baixe o cartucho abaixo.':'Playlist dividida em '+links.length+' ROMs. Teste ou baixe cada parte abaixo.')
+ if(parts.some(p=>p.noVolume))tell($('msg').textContent+' Sem espaço para o volume de PCM no console.')
  if(links.length===1)links[0].click()
  $('goFill').style.width='100%';$('goLabel').textContent='Gerar novamente · 100%'
  }catch(e){resetProgress();tell(e.message,true)}finally{button.setAttribute('aria-busy','false');lock(false)}

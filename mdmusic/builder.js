@@ -43,8 +43,15 @@ async function midiStub(options){
  }
  return loadAsset('midi'+options.engine+'.bin')
 }
+function finishPCM(name,bytes,rate,hq,chip=''){
+ if(!hq){const t={name,bytes,kind:5,rate,chip,alts:[]};t.duration=trackDuration(t);return t}
+ if(rate>20600&&rate!==25800)throw Error('Taxa DPCM-HQ inválida')
+ bytes=encodeHQ(bytes,rate)
+ const mode=rate===25800?0x0cff:0x0a00|Math.min(255,Math.round(rate*256/20700))
+ return {name,bytes,kind:5,rate,hq:true,chip,driverRate:(mode<<16)+(rate>>1)}
+}
 async function parseFile(name,bytes,rate=14700,hq=false){
- let ext=name.split('.').pop().toLowerCase(),kind=0,vgmDuration=null,enhanced=null,chip=''
+ let ext=name.split('.').pop().toLowerCase(),kind=0,recorded=false,vgmDuration=null,alts=[],chip=''
  // Some archives store gzip-compressed VGM with the .vgm extension.
  if((ext==='vgm'||ext==='vgz')&&bytes[0]===31&&bytes[1]===139){
   const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(),parts=[]
@@ -54,14 +61,74 @@ async function parseFile(name,bytes,rate=14700,hq=false){
  }
  if(ext==='vgm'||ext==='vgz'){
   if(bytes.length<64||bytes.length>32*MiB||bytes[0]!==86||bytes[1]!==103||bytes[2]!==109||bytes[3]!==32)throw Error('Cabeçalho VGM inválido ou VGM acima de 32 MiB')
+  bytes=vgmHonest(bytes)
   const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length),n=v.getUint32(24,true)
   const start=v.getUint32(8,true)>=0x150&&v.getUint32(52,true)?52+v.getUint32(52,true):64
   if(start<64||start>=bytes.length)throw Error('Offset de dados VGM inválido')
   if(n)vgmDuration={ms:Math.round(n*1000/44100),loop:!!v.getUint32(28,true)}
-  const cd=segaCD(bytes)
-  const fm=cd?null:segaFM(bytes),psg=cd||fm?null:segaPSG(bytes)
-  if(psg)enhanced=segaPSG(bytes,true)
-  if(cd||fm||psg){chip=fm?'YM2413':psg?'SN76489':'';bytes=cd||fm||psg;ext='xgc'}else{bytes=await convertVGM(bytes);ext='xg2'}
+  let cd=null,yam=null,track=null
+  const vgmSource=bytes
+  try{
+  cd=segaCD(bytes)
+  if(!cd&&ymChips(bytes)){
+   // Sample chips without a translation become one recorded part beside the FM.
+   const rest=await recordVGM(bytes,44100,1);let power=0;for(let i=0;i<rest.length;i+=7)power+=rest[i]*rest[i]
+   const extra=Math.sqrt(power*7/Math.max(1,rest.length))>.0015
+   yam=ymTranslate(bytes,await fluidKit(),{track:extra})
+   if(extra)track=sampleTrack(await recordVGM(bytes,44100,2),44100,(yam.op===.5?2:4)*(yam.cut?.6:1),yam.total,yam.loop)
+  }
+  const dual=cd||yam?null:segaPSG2(bytes),fm=cd||yam||dual?null:segaFM(bytes),psg=cd||yam||dual||fm?null:segaPSG(bytes)
+  const whole=bytes,source=vgmScan(bytes)[0xb2]?vgmWithout(bytes,0xb2):bytes
+  if(yam){
+   // Other Yamaha chips: from here on it is a Mega Drive song, with samples when it had them.
+   chip=yam.chip;ext='xg2'
+   const extra=hits=>({hits,kit:yam.kit,info:{notes:yam.notes.length?yam.notes:[{time:0}]},moved:0,kept:0,track})
+   const make=async(vgm,hits)=>{
+    try{const x=await convertVGM(vgm);return [track||hits.length?xg2AddDrums(x,extra(hits)):x,'xg2']}
+    catch(e){if(track)throw e;console.info('XGC direto · '+name+' · '+e.message);return [mdXGC(vgm,hits.length?drumBank(hits.map(h=>({...h,t:3+Math.round(h.time/735),stop:h.stop&&3+Math.round(h.stop/735)})),yam.kit):undefined),'xgc']}
+   };
+   [bytes,ext]=await make(yam.vgm,yam.hits)
+   const plan=track||yam.hits.length?null:fmdPlan(yam.vgm,yam.kit)
+   if(plan)try{const [x,e]=await make(plan.vgm,plan.hits);if(e===ext)alts=[x]}catch(e){console.info('FM ENHANCED indisponível · '+name+' · '+e.message)}
+   // No drums at all in the song: the enhanced version adds some that follow its beat.
+   if(!track&&!yam.hits.length&&!plan&&!alts.length)try{
+    const beat=songGroove(yam.vgm);if(beat){const low=ymTranslate(source,yam.kit,{drums:true}),[x,e]=await make(low.vgm,beat);if(e===ext)alts=[x]}
+   }catch(e){console.info('Bateria nova indisponível · '+name+' · '+e.message)}
+  }else if(cd||dual||fm||psg){
+   chip=fm?'YM2413':dual?'SN76489 x2':psg?'SN76489':'';ext='xgc'
+   if(fm)alts=[segaFM(source,await fluidKit())]
+   if(dual)alts=[segaPSG2(source,1),segaPSG2(source,2,await fluidKit())]
+   if(psg)alts=[segaPSG(source,true),segaPSG(source,true,await fluidKit())]
+   bytes=cd||dual||fm||psg
+  }else{
+   const used=vgmScan(source);if(used[0x52]+used[0x53]<4&&used[0x50]<4)throw Error('chips sem tradução')
+   chip='YM2612';const plan=fmdPlan(source,await fluidKit());let direct=false
+   try{bytes=await convertVGM(source).catch(()=>convertVGM(vgmTonePairs(source)));ext='xg2'}catch(e){
+    console.info('XGM2 recusou · '+name+' · '+e.message)
+    if(!fmdNotes(source)||fmdNotes(source).dac)throw e
+    bytes=mdXGC(source);ext='xgc';direct=true
+   }
+   if(plan)try{
+    alts=[direct?mdXGC(plan.vgm,drumBank(plan.hits.map(h=>({...h,t:3+Math.round(h.time/735),stop:h.stop&&3+Math.round(h.stop/735)})),plan.kit)):xg2AddDrums(await convertVGM(plan.vgm).catch(()=>convertVGM(vgmTonePairs(plan.vgm))),plan)]
+   }catch(e){console.info('FM ENHANCED indisponível · '+name+' · '+e.message)}
+   // 32X: the PWM takes the DAC when the YM2612 does not use it.
+   if(vgmScan(whole)[0xb2]>200&&!direct&&!fmdNotes(source)?.dac)try{
+    const t=sampleTrack(await recordVGM(whole,44100,1),44100,2,n,v.getUint32(28,true)?n-v.getUint32(32,true):-1)
+    bytes=xg2AddDrums(bytes,{hits:[],kit:{},info:{notes:fmdNotes(source)?.notes||[{time:0}]},moved:0,kept:0,track:t});alts=[];chip='YM2612 + PWM'
+   }catch(e){throw Error('PWM: '+e.message)}
+  }
+  }catch(e){
+   if(e.final)throw e
+   // Everything else is recorded from the emulator, one pass and a fade, like a WAV.
+   console.info('Gravando · '+name+' · '+e.message)
+   const loops=v.getUint32(28,true)>0,x=await recordVGM(vgmSource,44100,0,loops?5:0);let top=0;for(const y of x)top=Math.max(top,Math.abs(y))
+   if(top<.001)throw Error('música sem som no emulador')
+   for(let i=0;i<x.length;i++)x[i]*=.92/top
+   if(loops)for(let i=0,n=Math.min(x.length,5*44100);i<n;i++)x[x.length-1-i]*=i/n
+   const pcm=monoPCM(x,44100,rate),names=vgmNames(vgmSource);vgmDuration=null
+   return finishPCM(name,pcm,rate,hq,(names||'VGM')+' GRAVADO')
+  }
+  alts=alts.filter(Boolean);recorded=!!track||/PWM/.test(chip)
  }
  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length),le=i=>v.getUint16(i,true)
  if(['mid','midi','smf'].includes(ext)){
@@ -88,15 +155,18 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   if(v.getUint32(0)!==0x52494646||v.getUint32(8)!==0x57415645)throw Error('WAV RIFF inválido')
   bytes=wavPCM(bytes,rate)
  }else throw Error('Formato desconhecido')
- if(kind===5&&hq){
-  if(rate>20600&&rate!==25800)throw Error('Taxa DPCM-HQ inválida')
-  bytes=encodeHQ(bytes,rate)
-  const mode=rate===25800?0x0cff:0x0a00|Math.min(255,Math.round(rate*256/20700))
-  return {name,bytes,kind,rate,hq:true,driverRate:(mode<<16)+(rate>>1)}
- }
- const t={name,bytes,kind,rate,chip,enhanced};const d=trackDuration(t);t.duration=d.ms===null&&vgmDuration?vgmDuration:d;return t
+ if(kind===5)return finishPCM(name,bytes,rate,hq)
+ const t={name,bytes,kind,rate,chip,alts,recorded};const d=trackDuration(t);t.duration=d.ms===null&&vgmDuration?vgmDuration:d;return t
 }
+// The copies for the PCM volume are optional: without room for them the ROM is built without.
 async function build(list,options){
+ if(!options.pcm)return buildROM(list,options)
+ try{return await buildROM(list,options)}catch(e){
+  if(!/ROM cheia/.test(e.message))throw e
+  return {...await buildROM(list,{...options,pcm:false}),noVolume:true}
+ }
+}
+async function buildROM(list,options){
  const {limit,engine,fm,allowed,sf}=options,ssf=limit>4,mids=list.filter(t=>t.kind===1),base=engine===4?0x60000:262144
  if(!list.length||list.length>playlistMax(options))throw Error('Selecione de 1 a '+playlistMax(options)+' músicas')
  const report=options.progress?async(p,label)=>{options.progress(p,label);await new Promise(r=>setTimeout(r,0))}:async()=>{}
@@ -130,6 +200,9 @@ async function build(list,options){
  installSkin(rom,table)
  if(mids.length){
   rom[65542]=fm
+  // FM bank and levels chosen on the console outlive the song. Modified stubs may differ: they keep their own start.
+  for(const [at,op,from,entry] of engine===4?[[0xbb6,0x1439,6,'bank4'],[0xbda,0x1039,8,'fmlevel'],[0xbee,0x1039,9,'pcmlevel']]:[[0x8f6,0x1239,6,'bank6'],[0x908,0x1039,8,'fmlevel'],[0x91c,0x1039,9,'pcmlevel']])
+   if(v.getUint16(at)===op&&v.getUint32(at+2)===0x10000+from){v.setUint16(at,0x4eb9);v.setUint32(at+2,SKIN_ENTRY[entry])}
   const pad=engine===4?0xcfe:0xa44
   if(v.getUint16(pad)!==0x227c||v.getUint32(pad+2)!==0xa10003||v.getUint16(pad+20)!==0x1011||v.getUint16(pad+36)!==0x1211)throw Error('Controle MIDI incompatível')
   v.setUint16(pad,0x4eb9);v.setUint32(pad+2,0x33010)
@@ -184,17 +257,27 @@ async function build(list,options){
   const a=pos;rom.set(bytes,pos);rom.fill(t.hq?(t.bytes[8]?136:0):128,pos+bytes.length,pos+n);pos+=n
   const entry={t,bytes,a,n};stored.push(entry);return entry
  }
+ const pool=new Map(),limitROM=ssf?limit*MiB:4*MiB-256
+ function volume(e,t){
+  if(e.volume!==undefined)return e.volume
+  const from=ssf?Math.floor(e.a/524288)*524288:0,to=ssf?from+3*MiB:limitROM
+  return e.volume=pcmVolumeTables(rom,e,t.kind,pool,(n,k)=>{
+   const p=align(pos,k);if(p+n>limitROM)throw Error('ROM cheia');if(p+n>to)return -1;pos=p+n;return p
+  },(a,n)=>a>=from&&a+n<=to)
+ }
  for(let i=0;i<list.length;i++){
   await report(0.60+0.30*i/list.length,'Gravando faixa '+(i+1)+' de '+list.length+'…')
   const t=list[i],p=table+i*64
-  let n=t.bytes.length,a,rate=t.kind===2?0:t.driverRate||t.rate||0 // XGC: address of the enhanced version
+  let n=t.bytes.length,a,rate=t.kind===2||t.kind===3?0:t.driverRate||t.rate||0 // XGC/XG2: address of the version table
   if(t.kind===1){
    if(banked||banked4){const e=addr[mi++];a=e.addr;rate=e.rate;v.setUint16(p+14,e.id)}
    else{a=addr[mi];v.setUint16(p+14,mi++)}
   }
   else{
-   ({a,n}=place(t.bytes,t))
-   if(t.enhanced){const e=place(t.enhanced,t);rate=e.a;v.setUint32(p+60,e.n)} // loop flag is written below
+   const pcm=options.pcm&&!t.recorded&&(t.kind===2||t.kind===3),put=x=>{const e=place(pcm&&t.kind===3?xg2Pairs(x)||x:x,t);return [e.a,e.n,pcm&&(t.kind===2||xg2Pairs(x))?volume(e,t):0]}
+   const first=put(t.bytes);[a,n]=first
+   t.placed=(t.alts||[]).map(put)
+   const levels=[first,...t.placed].map(x=>x[2]);t.volume=levels.some(Boolean)?levels:null
   }
   v.setUint32(p,a);v.setUint32(p+4,n);v.setUint32(p+8,rate);v.setUint16(p+12,t.kind)
   const d=trackDuration(t)
@@ -205,7 +288,7 @@ async function build(list,options){
  if(ssf)skinTitles(list,rom,table,0x6e000,0x80000)
  else if(skinTitleSize(list)<=SKIN_TITLE_END-SKIN_TITLE_FREE)skinTitles(list,rom,table,SKIN_TITLE_FREE,SKIN_TITLE_END)
  else pos=skinTitles(list,rom,table,align(pos,2),rom.length)
- v.setUint16(0x11000,list.length);rom[0x11002]=+ssf;rom[0x11006]=options.sn7==='original'?0:1
+ v.setUint16(0x11000,list.length);rom[0x11002]=+ssf;rom[0x11006]=options.version??1
  v.setUint32(0,0xfffe00);v.setUint32(4,0x33000);v.setUint32(120,0x33004)
  rom.fill(32,256,512);rom.set(enc.encode(ssf?'SEGA SSF':'SEGA MEGA DRIVE'),256)
  for(let p of [288,336])rom.set(enc.encode(clean(options.name||'MDMUSIC STUDIO 05').slice(0,48)),p)

@@ -1,7 +1,8 @@
 // Single Sega PSG VGM -> native XGC. Preserve latch/data order, including
 // tone 2-linked noise and volume writes; quantize waits to the XGC frame clock.
 // enhanced: tones 1-2 and drums on the YM2612, see sn7-enhance.js (null if nothing to change).
-function segaPSG(b,enhanced=false){
+// kit: the second level, with Fluid drums.
+function segaPSG(b,enhanced=false,kit=null){
  if(b.length<64||b[0]!==86||b[1]!==103||b[2]!==109||b[3]!==32)return null
  const v=new DataView(b.buffer,b.byteOffset,b.length),u=p=>v.getUint32(p,true)
  const version=u(8),clock=u(12),rawClock=clock&0x3fffffff
@@ -35,6 +36,7 @@ function segaPSG(b,enhanced=false){
   else if(op===0x63)time+=wait50
   else if(op===0x64){const c=read(),n=word();if(c===0x62)wait60=n;else if(c===0x63)wait50=n;else bad('wait inválido')}
   else if(op>=0x70&&op<=0x7f)time+=op-0x6f
+  else if(op===0x4f)read() // Game Gear stereo mask
   else if(op===0x51){read();read()} // idle FM Unit; segaFM handles the real soundtracks
   else bad('comando 0x'+op.toString(16)+' não suportado')
   if(time>44100*1200||writes>1000000)bad('faixa muito longa')
@@ -44,7 +46,7 @@ function segaPSG(b,enhanced=false){
  for(let i=0;i<63;i++)h.setUint32(i*4,0x1ffff,true)
  head[254]=1 // XGC compiled format, 60 Hz
  const data=[],last=tick()
- if(enhanced){segaPSG.info=enhanceSN7(frames,3,last,loop,rawClock);if(!segaPSG.info)return null}
+ if(enhanced){const r=segaPSG.info=enhanceSN7(frames,3,last,loop,rawClock,kit);return r&&buildXGC(frames,last,loop,r.pcm)}
  let target=-1
  for(let i=0;i<=last;i++){
   if(i===loop)target=data.length

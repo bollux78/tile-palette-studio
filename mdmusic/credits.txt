@@ -53,3 +53,13 @@ the register values of the YM2413 chip itself.
 The enhanced mode follows the design of Dega's Enhance PSG option (voices per channel, note
 detection and echo time). Dega's samples are not included: patches 2 and 117 of DMXOPN2 and
 39 of Wohlstand XG, with adjusted envelopes, stand in for them.
+
+Enhanced drums for VGM songs (drum-pcm.js, fm-drums.js, fm-enhance.js)
+Original MDMusic code. Samples: FluidR3 GM, the same bank as the MIDI engine. XGM2 packing rules from SGDK (MIT).
+
+rec.wasm: libvgm by Valley Bell and contributors (https://github.com/ValleyBell/libvgm), with sound
+cores from MAME (BSD-3-Clause and GPL-2.0-or-later), Genesis Plus GX, SameBoy (MIT, Lior Halphon),
+emu2413 and emu2149 (MIT, Mitsutaka Okazaki), NSFPlay (FDS), Mednafen (VSU, GPL-2.0-or-later), Gens
+(PWM, GPL-2.0-or-later) and superctr (QSound, YMF271, C352). The YMF278B is ymfm by
+Aaron Giles (BSD-3-Clause). Source and build script:
+https://github.com/bollux78/tile-palette-studio/tree/main/mdmusic/tool/rec The YRW801 sample ROM is not included.

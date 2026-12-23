@@ -1,4 +1,4 @@
-# MDMusic 05EI
+# MDMusic 05EJ
 - Base: approved 05EG (4771c3fe02647bb77ec4c7000421f645dc3357ee). No changes to audio driver cores. Cover conversion center-crops to a square before scaling to fill all 25 tiles. It uses the original Tile Palette Studio Diagonal2 algorithm at 35%, automatically, with the existing single cover palette.
 - Approved SGDK artwork: 320×224, 179 source tiles, palettes 0–1 used in art. 214 unique compiled art tiles, padded to 226. Palette 2 gray text, palette 3 independent cover. Cover 40×40 at x34..38, y3..7; VRAM $9c40..$9f5f.
 - 14 list rows x2..38 (37 chars), cursor x1, no scrollbar; 29-char album/title, 37-char footer, header status/version use compact 4×6 glyphs within the red field, no diagonal overlap. Loop marker no longer shown. B toggles display in playlist without stopping sound; START preserves native detailed player.
@@ -9,9 +9,98 @@
 - Web-only preview: per-ROM Testar ROM button, lazy iframe, pinned EmulatorJS 4.2.3 / Genesis Plus GX, direct local File handoff, close tears down instance; original downloads and ROM firmware 05EI unchanged. Test: node mdmusic/tool/check-preview.cjs. Browser playback demonstrated by user. Explicit segaMD system and segaCD control-label scheme fix the 4.2.3 shared-core detection bug (SMS two-button menu); identical six-button Mega Drive mapping. Control fix pending user confirmation.
 - Preview keyboard defaults: A/S/F for Mega Drive A/B/C, Q/W/E for X/Y/Z, Enter/Space for Start/Mode, arrows unchanged. Original RetroPad gamepad bindings preserved.
 
-## Experiment 05EI-SN7 (not yet approved on real hardware)
+## 05EJ: YM2413 and SN76489 (approved on real hardware 2026-12-22)
 - YM2413 VGM (Master System FM Unit) -> native XGC. fm2413.js: operator maths is equivalent, so OPLL registers map to OPN2 (attack +4, other rates +3, 0.75 dB TL, KSR->KS 2/0). Up to 6 voices plus rhythm: FM1, 2, 4, 5 and two 2-op voices on FM3 special mode; rhythm rendered to 14 kHz PCM. Up to 7 voices without rhythm; more than that steals the quietest one. Half-sine instruments (1, 8, 10, 11) use fitted settings (OPLL_FIT).
-- SN76489 VGM: two versions in ROM. Original is byte-identical to 05EI. Enhanced (sn7-enhance.js) follows Dega's Enhance PSG: tone 1 -> FM1 synth (DMXOPN2 2), tone 2 -> FM2 bass one octave down (Wohlstand XG 39), echo of both 6 frames later at -8.5 dB on FM4/FM5; tone 3 and noise stay on the PSG. Kick/tom -> FM3 with one frame of noise, snare = real noise + FM6 body. A new note is a volume rise of more than 2 steps, as in Dega. song+8 = enhanced address, song+61..63 = size, $11006 = state at power on, RAM $fffa2a = current state.
+- SN76489 VGM: two versions in ROM. Original is byte-identical to 05EI. Enhanced (sn7-enhance.js) follows Dega's Enhance PSG: tone 1 -> FM1 synth (DMXOPN2 2), tone 2 -> FM2 bass one octave down (Wohlstand XG 39), echo of both 6 frames later at -8.5 dB on FM4/FM5; tone 3 and noise stay on the PSG. Kick/tom -> FM3 with one frame of noise, snare = real noise + FM6 body. A new note is a volume rise of more than 2 steps, as in Dega. See below for the version table.
 - Player: A on the song already playing (list) or A in the detailed player swaps the version and restarts the song. Hooks in tool/skin.py: alt, swap, aplay, load, footertext, chiptext.
 - Test: node mdmusic/tool/test-sn7.cjs
-- Not tested with commercial YM2413 rips: only original test songs. Two homebrew PSG songs used for noise drums.
+
+## Experiment 05EJ-FLUID (not yet approved on real hardware)
+- A cycles the versions of the playing VGM song: FM / FM ENHANCED (YM2612 and YM2413), SN7 ORIGINAL / ENHANCED 1 (Dega style) / ENHANCED 2 (1 + Fluid drums). Original data is unchanged.
+- Version table: song+61 = number of enhanced versions, song+8 = table in the fixed bank: name0.l, then address.l, size.l, name.l each. $fffa2a = chosen version, $11006 = at power on. RAM $fffa2c..$fffa50 holds the composed footer. Hooks in tool/skin.py: alt, level, swap, aplay, load, footertext, chiptext, chiptext3.
+- drum-pcm.js: Fluid drums of the MIDI engine as XGM/XGM2 samples, one per 2 dB step. The MIDI driver itself cannot run beside XGM. drumMix premixes overlapping hits on one channel: the XGM2 driver lags on dense songs with two or three.
+- fm-drums.js: renders each YM2612 patch and classifies it (decay, noise, low energy, pitch use). fm-enhance.js: mutes those notes, moves FM6 melodies to a drum-only channel or lends idle channels note by note (the DAC silences FM6), converts with SGDK and inserts PCM commands. The driver always unpacks: xg2Pack follows XGCPacker rules.
+- VGMs without samples that SGDK rejects (frame too long) fall back to a direct XGC (mdXGC).
+- PSG VGMs with the Game Gear stereo command ($4F) are accepted.
+- Noise drum classes were checked against the FM Unit rhythm of the same songs: Golvellius (used for tuning) 99%, Wonder Boy III 96%, Double Dragon 86%, Phantasy Star 79%.
+- Test: node mdmusic/tool/test-sn7.cjs
+- Second round (2026-12-23, after the user's first listening; still not approved on hardware):
+  - DAC output follows FM6 panning ($B6). Enhanced versions force both sides; before, songs with FM6 on one side played the Fluid drums there.
+  - fm-drums.js follows the pitch until the next note, not only while the key is down (Elemental Master releases drums after one frame), and recognises drum channels: several sounds taking turns, each with its own pitch or slide. Collection of 1663 VGMs: songs with FM drums found 628 -> 722.
+  - Two channels playing the same hits: one is muted without a second Fluid hit (g.layer).
+  - Extra Fluid pieces: six toms by pitch (fluidToms), second snare, side stick, ride. YM2413 toms that only double the bass drum are dropped.
+  - sn7Groove: songs whose noise has no kick get one on the strong beats found from hits and bass. Against the FM version of Double Dragon: precision 0.79, recall 0.47 (was 0). SN7 songs with noise and no kick: 53 of 114 -> 7.
+  - fmdRewrite drops writes that change nothing; xg2AddDrums spreads an oversized first frame over more frames (12 songs lost the enhanced version silently).
+  - Known limits: Thunder Force II 13 and Elemental Master 16 keep only the original (no free FM channel for FM6).
+- ZIP import (zip.js): one album per folder with music, cover of the folder or its parents, .m3u order, one level of nested ZIPs, 64 MiB per file. Test: node mdmusic/tool/test-zip.cjs
+- Third round (05EJ-FLUID-C, 2026-12-23):
+  - SN7 level 2: snares found by the detector are never moved. Kicks (sn7Kicks): with two loudness levels of the light noise the loud one is the kick (E-SWAT); with one level, the hit closest to the middle between two snares (Astro Warrior). sn7Groove only runs when the song has no such snares. A deep and an equally long and loud bright noise are kick and snare (Transformer).
+  - Fluid loudness follows the accents of each piece, not the chip volume: quiet low noise was 10 to 20 dB too soft.
+  - YM2612: kits made of one patch at several pitches (Thunder Force III 04, 16, 21), one-drum snare rolls (Midnight Resistance 09), floor toms next to a real kick (Midnight Resistance 07). fluidToms: 200 Hz is tom 3, the most common pitch keeps its own size.
+  - psg2.js: two SN76489 (System E). The chip with noise keeps the real PSG; the other three tones are FM squares (level 0). Level 1: Dega voices on FM1-5, echo on FM6 and the two idle PSG tones. Level 2: Fluid drums, no FM6 echo.
+  - Reference pairs SN7/FM: match by track number (Double Dragon, Phantasy Star). FM versions put the kick on the snare and halfway between snares.
+- Fourth round (05EJ-FLUID-D, 2026-12-23):
+  - vgm-chips.js: the header of some Master System rips declares a YM2612 that the song never writes to (Space Harrier 3-D). vgmHonest clears that clock, so the song is treated as SN76489.
+  - Kits where every hit is a "kick" are split by loudness: loud = kick, two or more steps softer = hi-hat. Kicks that agree with the FM version: Phantasy Star 96%, Space Harrier 3-D 91%.
+- Fifth round (05EJ-FLUID-E, 2026-12-23):
+  - sn7Backbeat: PSG songs whose noise has only snares and light hits get a plain 4/4. A beat tracker follows the snares, the kick goes halfway between them (with or without a hit there), snares away from the beat become hi-hat accents, fills of three or more stay. Asked for by ear on Astro Warrior and E-SWAT. Not used when two light hits are 10 dB apart (Double Dragon) or the noise has a real kick.
+  - One folder or ZIP in the playlist names the ROM after the game (ui.js, nameROM); a typed name wins.
+  - FLUID-F: offbeat kicks on the eighth notes, after a human drum arrangement of Astro Warrior stage 2 sent by the user (snare only on 2 and 4 in 51 bars; kicks on most other eighths). Accents of the noise that fall on an eighth note become kicks; without accents, the hit after every second kick.
+- Sixth round (05EJ-FLUID-G, 2026-12-23): player controls. tool/extra.s (GNU as, 0x1bc00, called through a jump table by skin.py) and volume.js.
+  - Loop off (default): a looping song plays two passes. XGM: ZRAM $0110/$013c = passes left, 0 repeats. XGM2: $0108/$0162 = passes left - 1, 255 repeats. Loop on repeats any song (MIDI, MOD and WAV restart). Buttons: C+right on, C+left off.
+  - C alone now pauses when released. C+B swaps playlist and player. START opens the help (window plane at VRAM $b000, text in tool/help.txt, 37 columns).
+  - PCM volume, C+up/down: -8, -4, 0, +4 dB. The ROM holds scaled copies of the samples and the 68000 rewrites the sample table at Z80 $1c00. XGM2 songs are repacked with two table entries per sample (xg2Pairs). Equal samples are shared. Thunder Force III complete: 1.8 -> 3.8 MB. If the ROM does not fit it is built without the copies. In a MIDI song the same buttons drive the PCM level of the MIDI engine; in its player C+left/right still seeks 10 s.
+  - RAM: $fffa52 loop, 53 C state, 54 volume 0-3, 55 help page, 56 message timer, 58 kind, 5c song address, 60 message. Song names in the fixed bank moved to 0x1d000. Record text starts at +88, +84 = offsets of the volume tables.
+  - Checked in Genesis Plus GX: loops in both drivers, levels in both drivers, MIDI, MOD, 15 MiB SSF with 89 songs, every copied sample compared with its source.
+- Seventh round (05EJ-FLUID-H, 2026-12-23): ym.js translates VGMs of YM2151, YM2203, YM2608, YM2610, YM3812, YM3526/Y8950 and YMF262 into a Mega Drive VGM, then the usual path (SGDK, FM ENHANCED when there are FM drums and no samples).
+  - More voices than channels: a new note takes the channel released longest ago, else the quietest note. Two chips of any kind are accepted. SSG goes to the PSG; notes below 109 Hz go to a spare FM channel or one octave up.
+  - Samples as DAC hits (xg2AddDrums): Sega PCM, OKIM6295, OKIM6258 (streams, or raw bytes cut into samples again), YM2612 used only as DAC (Mortal Kombat), rhythm of YM2608 and OPL as Fluid drums.
+  - Missing: ADPCM of YM2608/YM2610, QSound, Konami PCM, OPL waveforms other than sine (approximated), OPL3 four-operator voices, noise of YM2151.
+  - Semitone spectrum correlation with libvgm renderings: 0.7 to 0.99 (chance 0.1 to 0.5), 60 songs of 8 families, 14 of them in the emulator. Test: node mdmusic/tool/test-ym.cjs
+- FLUID-I (2026-12-23): the help keeps the graphic banner (window plane from line 3 down, playlist palettes, seven banner tiles at VRAM $be00 without the cover frame). Check boxes on the site choose which enhanced versions go into the ROM (pickVersions); the original always goes.
+- Next, asked for by the user (2026-12-23): more variety of FM sounds in SN7 ENHANCED. Today every song gets the same two patches (DMXOPN2 2 and Wohlstand XG 39, SN7_VOICES). Choose the patch per song and channel from register, note length, envelope and vibrato; the FM versions of the same songs (Phantasy Star, Double Dragon, Space Harrier 3-D) are the reference.
+- Eighth round (05EJ-FLUID-J, 2026-12-23): chips of all VGMs. builder.js tries, in this order: Sega CD, ym.js (FM chips plus the tone chips of tones.js), System E, YM2413, SN76489, YM2612 through SGDK, and at last a recording.
+  - recorder.js + rec.wasm: libvgm built with zig (tool/rec/build.sh). rec_open mode 0 = all, 1 = only chips without translation, 2 = every sample chip. Song beside FM: mode 1 is heard first; when it is not silent, mode 2 becomes a track of XGM2 samples (sampleTrack), at most 2 MiB or the whole song is recorded.
+  - tones.js: NES, Game Boy, HuC6280, SCC, SAA1099, WonderSwan, VSU, SN76489 at other clocks; AY-3-8910 through ymSSG. Waves become 4-operator patches fitted to 24 harmonics (ymPatch). Spare FM voices take low notes and waves, the PSG the rest. DMC and direct samples of the HuC6280 are DAC hits.
+  - Two YM2612, or one with an RF5C68 (System 18 and 32), go through ym.js: SGDK drops the second chip.
+  - Checked against libvgm: about 180 songs of 26 systems import without error; 40 of them compared in the emulator (0.57 to 0.96). No real song at hand for YM2610, SAA1099, WonderSwan, VSU, SCC, PWM, OPL4, C140, K054539, MultiPCM, SCSP and the rarer ones.
+  - Never: ES5506 (libvgm has no emulator), wave half of YMF278B (licence).
+- FLUID-K (2026-12-23): YMF278B through ymfm (BSD, tool/rec/ymfm and ymf278b_ymfm.cpp) in rec.wasm. Songs that only play samples are recorded whole. The YRW801 ROM comes from the user (ui.js, IndexedDB); without it the import stops with a message. Against the openMSX core with a made-up ROM: waveform correlation 0.97. The real ROM was never at hand.
+- Idea agreed with the user (2026-12-23), not started: Super Nintendo SPC as an 8-voice MOD, never as a recording. Emulate the SPC700 once to log the DSP registers (key on, pitch, volume, envelope, BRR sample per voice), then play the log on the console with software mixing. The PCM channels of XGM have no pitch control, so either every sample is stored once per note played (4 channels, big ROM) or the idle 68000 mixes 8 voices with pitch into Z80 RAM (new engine, about 570 cycles per output sample at 13.3 kHz). No echo.
+
+## FLUID-M: testes com músicas reais de 34 chips
+- Fontes: 412 VGMs exportados dos exemplos do Furnace 0.6.8.3 (`furnace -vgmout`) e a coleção registro-gamer. Bancada: `lab/cov.py` (importa, monta a ROM, toca no emulador, compara com a libvgm).
+- Corrigido: SCC uma oitava abaixo; ondas do VSU no endereço errado, ruído afinado, varredura e modulação da 5ª voz; Sunsoft 5B uma oitava acima (pino SEL do YM2149); T6W28 (Neo Geo Pocket); ruído periódico do SN76489 fora do Mega; varredura e voz do WonderSwan; PWM do 32X em VGM antigo; notas do PSG partidas em dois quadros, que o SGDK recusa (`vgmTonePairs`).
+- Caixinha "Músicas gravadas em PCM" (`keepPCM`): fora da ROM ficam as faixas kind 5.
+- A libvgm ignora ondas do VSU escritas com som ligado; várias músicas do Furnace fazem isso, então a semelhança delas sai baixa sem erro nosso.
+- Sem VGM para testar: MultiPCM, uPD7759, ES5506, SCSP, BSMT2000, YMF271, K054539, ES5503, Mikey, K007232, K005289, MSM5232, ICS2115, MSM5205.
+
+## FLUID-N: banco FM com MIDI
+- Com MIDI tocando valem os comandos do motor, também na playlist: A + lados banco, A + cima/baixo volume FM, B + cima/baixo volume PCM, C + lados salta 10 s (`midihold`, `midipad`, `track`). A e B sozinhos agem ao soltar. Banco e volumes passam para a próxima música. Ajuda: página 2 tem os comandos de MIDI e a 3 é a licença.
+- `BANK` $fffa64 (255 = banco inicial da ROM), `BTEXT` $fffa66 (18). Os dois motores usam $ff0002; a leitura de $10006 na partida (0xbb6 no 04G, 0x8f6 no 06E) passa por bank4/bank6, para a escolha valer nas próximas músicas.
+- Conversor de jogos de Master System: o usuário quer só o ENHANCED 1.
+
+## FLUID-O: chips de tom que eram gravados viram notas
+- tones.js: K005289 (PROM no bloco 0xc3), MSM5232 (envelopes analógicos), Mikey (Atari Lynx, laço dos registradores) e POKEY (polinômios). Pacotes reais: Galactic Warriors, Metal Soldier Isaac II, S.T.U.N. Runner. Semelhança 0,69 a 0,85 no emulador; POKEY 0,59 com uma música só. Galactic Warriors fase 1: 469 KB -> 7 KB.
+- Testados com música real: K007232 (Vulcan Venture), K054539 (X-Men), MSM5205 (Back to the Future), YMF271 (Raiden Fighters, Tetris Plus). Os pacotes de uPD7759 (Prehistoric Isle, Thunder Force AC) não têm o chip nas músicas.
+- Decisão do usuário (2026-12-23): remover depois os chips que só tocam como uma gravação única: QSound, C140/C219, C352, X1-010, MultiPCM, SCSP, YMF271, ES5503, ICS2115, BSMT2000 e o YMF278B sem FM. Por enquanto continuam, com a caixinha para deixá-los fora.
+
+## FLUID-P: detecção de bateria por comportamento
+- Pedido do usuário (2026-12-23): detecção real, sem correções por jogo.
+- FM3 em modo especial: fmdNotes guarda a afinação de cada operador ($A8-$AE) e fmdRender sintetiza com ela; se só a bateria usava o modo, fmdPlan devolve o FM3 ao modo normal (`plain`) e o FM6 pode mudar para lá. Super Hang-On, Super Monaco GP, parte do Altered Beast.
+- Canal só de sons de altura fixa = percussão, mesmo sem ruído (tambores com acento, tímpanos). A sobra de um canal quase todo de bateria também é bateria.
+- Auditoria (lab/audit2.js, 1.191 VGMs de Mega Drive com 15 s ou mais): com ENHANCED 598 -> 624, sem bateria 115 -> 96, plano nulo 8 -> 5, e 466 já usam DAC. lab/reg.js compara a detecção antiga e a nova (cópia antiga em /tmp/fmd-old.js).
+- groove.js: música de outro chip sem bateria nenhuma ganha uma no ENHANCED. Acha o passo pela soma de Fourier dos inícios das notas, decide entre divisão por 2 ou 3 pela repetição das frases, e ancora o compasso no ponto de loop. Silpheed (PC-88): 13 de 14.
+- Limite: Altered Beast 1 usa duas vozes no FM3 e os seis canais o tempo todo.
+
+## FLUID-Q: bateria criada, calibrada com músicas reais
+- O usuário achou Silf of Wind rápida e aprovou Asteroid (mesmo encaixe depois da calibração). Referência: MIDI do Silpheed da Sierra (Quest Studios), a trilha inteira com bateria.
+- grooveFit: pontua cada par batida+lado com 29 medidas; pesos de um softmax sobre 191 músicas de 32 jogos com bateria conhecida e escondida (tool/groove). Em jogos fora do ajuste: 43% -> 73%. Regra à parte para compassos em 3 e para ruído esparso (vira caixa).
+- Hábitos medidos nas músicas reais: chimbal dobrado só com batida de 26 quadros ou mais; bumbo entre as batidas segue o baixo, depois do primeiro bumbo em músicas rápidas.
+- Contra a Sierra: Silf of Wind II caixa 0,95/1,00, bumbo 0,87/0,98; Silf of Wind I 0,74/0,78 (alinhamento pior). A Sierra não usa bateria em Double Star, Landing Base e King Jupiter; o usuário pediu que nenhuma fique sem.
+## FLUID-R: PCM próprio, pulsos, caixa no canal do baixo, fundo da lista
+- `fmdNotes().played`: fração da música (meios segundos) em que o DAC toca som de verdade; silêncio enviado ao DAC não conta (Super Street Fighter II). Acima de 0,15 `fmdPlan` devolve null: música com PCM próprio não ganha ENHANCED (273 músicas perderam um ENHANCED errado; pedido do usuário com Golden Axe II).
+- Pulsos (chocalho, conga, 5 a 30 toques/s no mesmo tom) sem bumbo nem caixa por perto ficam em FM. Ruído (tone < 0,45) nunca é pulso. Conga aguda sobre um bumbo grave vira tom.
+- Caixa dentro da linha de baixo (chips de três vozes): som seco e mais claro, um toque isolado por vez, intervalo regular, nota copiada do baixo. The Legend of Silpheed: 64 caixas, a primeira em 35,6 s, sem bateria inventada.
+- Entrada tardia da bateria criada: testado seguir o baixo em 296 músicas reais, não melhora (88% começam com bateria); não mudou.
+- Tela: painel de cima sem alto-falante, título em 2 linhas de 32 (linhas 5 e 6), álbum na 7. Fundo do usuário no plano B ($e000, tiles em $1000, 1 px de rolagem), paleta 2 com as letras em $ccc; na ajuda e no player o plano B aponta para $4000 (vazio). Gerado por tool/logo.py (rodar uma vez sobre a arte sem fundo) + tool/skin.py. ROM: $17600.
