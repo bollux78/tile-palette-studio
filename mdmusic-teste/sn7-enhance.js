@@ -16,6 +16,49 @@ const NOISE_KIT={
  tom:{ch:2,db:-4,hold:9,hz:[1.5,1.25,1.1,1.03,1],p:'3902121f000d0700231e00140700081f02120800001e000e08'},
  snare:{ch:5,db:-6,hold:4,hz:[290,215,185],p:'3902121f000d0700231e00140700081f02120800001e000e0c'}
 }
+// Many songs use one noise for the whole kit, or no kick at all. The rhythm still says where it
+// goes: find the beat, find the side of it where the snares fall, and put kicks on the other
+// one, together with a hit or with a bass note. list: drum groups; returns [[t, hit or null]].
+function sn7Groove(list,frames,first,last){
+ const n=last+1,on=[[],[],[]],st=on.map(()=>[15,0]),old=on.map(()=>[15,0]);let latch=0
+ for(let t=0;t<n;t++){
+  for(const [,d] of frames[t]||[]){
+   if(d&128)latch=d>>4&7
+   const c=latch>>1;if(c>2)continue
+   if(latch&1)st[c][0]=d&15;else st[c][1]=d&128?(st[c][1]&0x3f0)|(d&15):(st[c][1]&15)|(d&63)<<4
+  }
+  if(t>=first)st.forEach(([v,p],c)=>{const [w,q]=old[c];if(v<15&&p>4&&(w===15||v+2<w||Math.abs(Math.log2(p/Math.max(1,q)))>.07))on[c].push([t,p,v])})
+  st.forEach((x,c)=>{old[c]=[...x]})
+ }
+ const mid=a=>{const x=a.map(y=>y[1]).sort((p,q)=>p-q);return x[x.length>>1]||0}
+ const bass=on.filter(a=>a.length>=16).sort((p,q)=>mid(q)-mid(p))[0]||[]
+ const hits=list.filter(g=>g.kind!=='crash').flatMap(g=>g.a.map(h=>({t:h.t,k:g.kind,w:(g.kind==='hat'?.4:1)*10**(-h.a/10)})))
+ const old_=hits.filter(h=>h.k==='kick').length
+ if(hits.length<16)return []
+ const ev=[...hits.map(h=>[h.t,h.w]),...bass.map(([t])=>[t,.5])]
+ const wave=(e,p)=>{let x=0,y=0,s=0;for(const [t,w] of e){const a=2*Math.PI*t/p;x+=w*Math.cos(a);y+=w*Math.sin(a);s+=w}return [Math.hypot(x,y)/(s||1),(Math.atan2(y,x)/2/Math.PI+1)%1*p]}
+ // Beat of 0.33 to 0.7 s: the beat, its half and its quarter all line up with events.
+ const part=ev.filter(([t])=>t<first+2400);let beat=0,top=0
+ for(let p=20;p<=42;p+=.05){const s=(wave(part,p)[0]+wave(part,p/2)[0]*1.2+wave(part,p/4)[0]*.6)*(1-Math.abs(Math.log2(p/29))*.35);if(s>top){top=s;beat=p}}
+ const near=(set,t)=>[0,1,-1].map(d=>set.get(t+d)).find(Boolean),at=new Map(hits.map(h=>[h.t,h])),low=new Map(bass.map(b=>[b[0],b])),out=[]
+ // Short windows follow tempo rounding, pauses and loops.
+ let side=0
+ for(let a=first;a<n;a+=480){
+  const z=Math.min(n,a+480),e=ev.filter(([t])=>t>=a-120&&t<z+120);if(e.length<6)continue
+  const [,phase]=wave(e,beat/2),score=[0,0];let pull=[0,0],grid=[]
+  for(let k=Math.ceil((a-phase)/(beat/2));;k++){const t=phase+k*beat/2;if(t>=z)break;grid.push([Math.round(t),k])}
+  // Which of the four half beats of a kick-snare pair is the backbeat?
+  const q=[0,0,0,0]
+  for(const [t,k] of grid){const h=near(at,t),b=near(low,t),i=(k%4+4)%4;if(h)q[i]+=h.k==='snare'?h.w*2:h.k==='kick'?-h.w*2:h.w*.3;if(b)q[i]-=.25}
+  const best=[0,1,2,3].map(i=>[q[i]-q[(i+2)%4],i]).sort((x,y)=>y[0]-x[0])[0]
+  const down=(best[1]+2)%4,strong=grid.filter(([,k])=>(k%4+4)%4===down)
+  for(const [t] of strong){const h=near(at,t),b=near(low,t);if(h||b)out.push([h?h.t:b[0],h||null])}
+  // The bass often pushes the kick half a beat before or after the strong beat.
+  for(const [t,k] of grid)if(((k%4+4)%4-down+4)%4===3||((k%4+4)%4-down+4)%4===1){const b=near(low,t),h=near(at,t);if(b&&h&&h.k!=='snare'&&h.k!=='kick'&&h.w>.5)out.push([h.t,h])}
+ }
+ sn7Groove.info={beat,old:old_,out:out.length}
+ return out
+}
 // frames[tick] = [[type,data...]] with type 16 tone / 24 volume; edited in place.
 // kit: second level, every drum from the Fluid bank (crashes keep the noise tail).
 function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
@@ -74,6 +117,7 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
   if(s.length&&Math.max(...d)<Math.min(...d)*1.8){if(Math.min(...d)>=4)for(const g of list)if(g.kind!=='crash')g.kind='snare'}
   else if(s.length>1)s[0].kind='snare'
  }
+ const groove=kit?sn7Groove(list,frames,first,last):[]
  // 3. Tone generators 1 and 2: state and note starts of every frame.
  const tones=SN7_VOICES.map(()=>({vol:new Uint8Array(n).fill(15),per:new Uint16Array(n),hit:new Uint8Array(n)}))
  const cur=tones.map(()=>[15,0]);latch=0
@@ -120,7 +164,7 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
   let f=hz*2097152/(7670454/144),bl=0;while(f>1290&&bl<7){f/=2;bl++}
   f=Math.min(2047,Math.round(f));at(t).push([port(ch),0xa4+ch%3,bl<<3|f>>8],[port(ch),0xa0+ch%3,f&255])
  }
- at(2).unshift([32,0x22,0],[32,0x27,0],[32,0x2b,0])
+ at(2).unshift([32,0x22,0],[32,0x27,0],[32,0x2b,0],[48,0xb6,0xc0])
  SN7_VOICES.forEach((k,c)=>{
   if(!used[c])return
   const q=tones[c],b=bytes(k)
@@ -156,6 +200,20 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
   const off=t+k.hold;if(off<Math.min(next,last))at(off).push([64,key(k.ch)])
  }
  const db={kick:0,snare:-1,tom:-3,hat:-9,open:-8,crash:-7}
- const pcm=kit?drumBank(list.flatMap(g=>g.a.map(h=>({t:h.t,kind:g.kind,gain:10**((db[g.kind]-h.a*2)/20)}))),kit):undefined
+ const all=list.flatMap(g=>g.a.map(h=>({t:h.t,f:h.f,kind:g.kind,gain:10**((db[g.kind]-h.a*2)/20)})))
+ if(kit){
+  const toms=all.filter(h=>h.kind==='tom'),size=fluidToms(toms.map(h=>h.f/14));toms.forEach((h,i)=>h.kind=size[i])
+  const kicks=all.filter(h=>h.kind==='kick').length
+  if(kicks<groove.length*.5){
+   const loud=Math.max(.35,...all.filter(h=>h.kind==='snare'||h.kind==='kick').map(h=>h.gain))
+   for(const [t] of groove){
+    const h=all.find(h=>h.t===t&&h.kind!=='crash')
+    if(h?.kind==='kick')continue
+    if(h?.kind==='snare'){h.kind='kick';continue}
+    all.push({t,kind:'kick',gain:loud*.8});count.kick=(count.kick||0)+1
+   }
+  }
+ }
+ const pcm=kit?drumBank(all,kit):undefined
  return {pcm,tones:used.filter(Boolean).length,hits:drums.length,...count,kept:hits.length-drums.length}
 }

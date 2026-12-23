@@ -13,11 +13,13 @@ function fmdPlan(b,kit){
  for(let pass=0;move<0&&pass<8;pass++){
   const six=own.filter(n=>n.c===5),hits=all.filter(n=>!kept.has(n)),busy=[...own.filter(n=>n.c!==5),...kept],before=kept.size;reloc=new Map()
   const lanes=[0,1,2,3,4].filter(c=>!(c===2&&special)).map(c=>({c,notes:busy.filter(n=>n.c===c).map(n=>[n.time,n.end])}))
-  for(const s of six){
+  let was;for(const s of six){
    const met=hits.filter(h=>h.time<s.end+1100&&h.time+tail>s.time);if(!met.length)continue
    // Leave room for the release of the previous note and for the attack of the next one.
-   const l=lanes.filter(l=>l.notes.every(([x,z])=>z+1500<=s.time||x>=s.end+735)).sort((p,q)=>gap(q,s)-gap(p,s))[0]
-   if(l){l.notes.push([s.time,s.end]);reloc.set(s,l.c)}
+   // Notes that follow each other on FM6 may do the same on the borrowed channel.
+   const l=lanes.filter(l=>l.notes.every(([x,z,lent])=>(lent?z:z+1500)<=s.time||x>=s.end+735)).sort((p,q)=>(q===was)-(p===was)||gap(q,s)-gap(p,s))[0]
+   was=l
+   if(l){l.notes.push([s.time,s.end,true]);reloc.set(s,l.c)}
    else for(const h of met)if(s.time<=h.time+2205&&h.c!==5)kept.add(h)
   }
   if(kept.size===before)break
@@ -26,18 +28,21 @@ function fmdPlan(b,kit){
  const crash=groups.find(g=>g.kind==='crash')
  if(crash)kit={...kit,crash:fmdCrash(crash,kit)}
  const stay=move<0?own.filter(n=>n.c===5&&!reloc.has(n)):[],hits=[],muted=new Set()
+ const toms=groups.filter(g=>g.kind==='tom').flatMap(g=>g.notes.map(n=>[n,g.f0*(n.trace[0]&2047)*2**(n.trace[0]>>11&7)/((g.e.trace[0]&2047)*2**(g.e.trace[0]>>11&7)||1)]))
+ const size=fluidToms(toms.map(x=>x[1])),tom=new Map(toms.map(([n],i)=>[n,size[i]]))
  for(const g of groups){
   const e=g.notes[g.notes.length>>1],car=[[3],[3],[3],[3],[2,3],[1,2,3],[1,2,3],[0,1,2,3]][e.patch[28]&7],tl=n=>Math.min(...car.map(i=>n.patch[4+i]))
   const ref=drumRms(fmdRender(e.patch,e.trace,g.hold,e.mask,.2),FMD_FS)
   for(const n of g.notes){
    if(kept.has(n))continue
    const next=stay.find(m=>m.time>n.time),stop=next&&next.time<n.time+11025?next.time:undefined
-   const gain=ref*10**((tl(e)-tl(n))*.75/20)/kit[g.kind].rms
-   hits.push({time:n.time,stop,kind:g.kind,gain:Math.max(.2,Math.min(g.kind==='hat'?.8:1.3,gain*(g.kind==='kick'?1.2:1)))});muted.add(n)
+   const kind=tom.get(n)||g.piece||g.kind,gain=ref*10**((tl(e)-tl(n))*.75/20)/kit[kind].rms
+   muted.add(n);if(g.layer)continue
+   hits.push({time:n.time,stop,kind,gain:Math.max(.2,Math.min(g.kind==='hat'?.8:1.3,gain*(g.kind==='kick'?1.2:1)))})
   }
  }
- if(hits.length<4||hits.length<drum.size*.5)return null
- const quiet=[0,1,2,3,4,5].filter(c=>(c!==5||move>=0)&&!(c===2&&special)&&all.some(n=>n.c===c)&&info.notes.every(n=>n.c!==c||muted.has(n))&&![...reloc.values()].includes(c))
+ if(hits.length<4||muted.size<drum.size*.5)return null
+ const quiet=[0,1,2,3,4,5].filter(c=>!(c===2&&special)&&all.some(n=>n.c===c)&&info.notes.every(n=>n.c!==c||muted.has(n))&&![...reloc.values()].includes(c))
  return {kit,vgm:fmdRewrite(b,new Set([...muted].map(n=>n.at)),new Set(quiet),move,new Map([...reloc].map(([n,c])=>[n.at,c]))),hits:hits.sort((x,y)=>x.time-y.time),info,move,
   moved:reloc.size,kept:kept.size,counts:Object.fromEntries(groups.map(g=>[g.kind,groups.filter(x=>x.kind===g.kind).reduce((s,x)=>s+x.notes.length,0)]))}
 }
@@ -53,16 +58,18 @@ function fmdCrash(g,kit){
 function fmdRewrite(b,mute,quiet,move,reloc=new Map()){
  const v=new DataView(b.buffer,b.byteOffset,b.length),u=p=>v.getUint32(p,true)
  let p=u(8)>=0x150&&u(52)?52+u(52):64;const loopAt=u(28)?28+u(28):-1,out=Array.from(b.subarray(0,p));let loop=0
- const code=c=>c>2?c+1:c,put=(c,r,d)=>out.push(0x52+(c>2?1:0),r|c%3,d),regs=Array.from({length:6},()=>new Int16Array(256).fill(-1))
+ const code=c=>c>2?c+1:c,chip=Array.from({length:6},()=>new Int16Array(256).fill(-1)),put=(c,r,d)=>{if(r<0xa0||r>=0xb0){if(chip[c][r]===d)return;chip[c][r]=d}out.push(0x52+(c>2?1:0),r|c%3,d)},regs=Array.from({length:6},()=>new Int16Array(256).fill(-1))
  const held=new Array(6).fill(0) // 1: playing a borrowed note, 2: patch must be restored
  let target=-1
  function load(c,from){
   for(let r=0x30;r<0xa0;r+=4)if(regs[from][r]>=0)put(c,r,regs[from][r])
-  for(const r of [0xb0,0xb4,0xa4,0xa0])if(regs[from][r]>=0)put(c,r,regs[from][r])
+  for(const r of [0xb0,0xb4,0xa4,0xa0])if(regs[from][r]>=0)put(c,r,regs[from][r]|(c===5&&r===0xb4?0xc0:0))
  }
+ // The DAC goes through the panning of FM6, whatever the song left there.
+ out.push(0x53,0xb6,0xc0)
  const release=()=>{out.push(0x52,0x28,code(target));held[target]=2;target=-1}
  while(p<b.length){
-  if(p===loopAt)loop=out.length
+  if(p===loopAt){loop=out.length;chip.forEach(x=>x.fill(-1))}
   const at=p,op=b[p];let n=1
   if(op===0x66){if(target>=0)release();held.forEach((h,c)=>h&&load(c,c));out.push(op);break}
   if(op===0x61)n=3
@@ -94,7 +101,7 @@ function fmdRewrite(b,mute,quiet,move,reloc=new Map()){
     else if(quiet.has(c))continue
     regs[c][a]=d
     if(c===5&&target>=0)put(target,a,d)
-    if(!held[c])put(c,a,d)
+    if(!held[c])put(c,a,c===5&&a===0xb4?d|0xc0:d)
     continue
    }
   }
@@ -190,7 +197,7 @@ function xg2Pack(cmds,target,fm){
   let from=0,i=0
   while(from<raw.length){
    let to=0;while(i<ends.length&&(ends[i]-from<256)&&to-from<32)to=ends[i++]
-   if(to<=from)throw Error('quadro XGM2 muito longo')
+   if(to<=from)throw Error('quadro XGM2 muito longo '+(ends[i]-from))
    let lit=[]
    for(let p=from;p<to;){
     let len=0,off=0
@@ -249,6 +256,19 @@ function xg2AddDrums(b,plan,kit=plan.kit){
    for(let i=0;i<c.wait;i++){if(i&&at.has(f+i)){wait(run);run=0;flush(f+i)}run++}
    wait(run);f+=left
   }else{out.push(c);f+=c.wait}
+ }
+ // The first frame loads every instrument and can pass the 255 bytes of a packed group: spread
+ // it over two or three frames, delaying the PSG stream by the same amount.
+ for(let from=0,again=true;again;){
+  again=false
+  for(let i=from,sum=0;i<out.length&&!out[i].end;i++){
+   sum+=out[i].data.length
+   if(sum>240){
+    const inside=target&&out.indexOf(target)<i,k=psgLoop?psg.cmds.indexOf(psgLoop):0
+    out.splice(i,0,{data:[0],wait:1});psg.cmds.splice(psgLoop&&inside?k+1:0,0,{data:[0],wait:1});from=i+1;again=true;break
+   }
+   if(out[i].wait)break
+  }
  }
  const F=xg2Pack(out,target,true),P=xg2Pack(psg.cmds,psgLoop,false),extra=bank.samples.reduce((n,x)=>n+x.length,0),r=new Uint8Array(256+s+extra+F.length+P.length),w=new DataView(r.buffer)
  r.set(b.subarray(0,8));r[1]=b[1]&1|8;w.setUint16(2,(s+extra)/256,true);w.setUint16(4,F.length/256,true);w.setUint16(6,P.length/256,true)

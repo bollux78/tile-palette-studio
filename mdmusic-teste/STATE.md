@@ -24,3 +24,11 @@
 - PSG VGMs with the Game Gear stereo command ($4F) are accepted.
 - Noise drum classes were checked against the FM Unit rhythm of the same songs: Golvellius (used for tuning) 99%, Wonder Boy III 96%, Double Dragon 86%, Phantasy Star 79%.
 - Test: node mdmusic/tool/test-sn7.cjs
+- Second round (2026-12-23, after the user's first listening; still not approved on hardware):
+  - DAC output follows FM6 panning ($B6). Enhanced versions force both sides; before, songs with FM6 on one side played the Fluid drums there.
+  - fm-drums.js follows the pitch until the next note, not only while the key is down (Elemental Master releases drums after one frame), and recognises drum channels: several sounds taking turns, each with its own pitch or slide. Collection of 1663 VGMs: songs with FM drums found 628 -> 722.
+  - Two channels playing the same hits: one is muted without a second Fluid hit (g.layer).
+  - Extra Fluid pieces: six toms by pitch (fluidToms), second snare, side stick, ride. YM2413 toms that only double the bass drum are dropped.
+  - sn7Groove: songs whose noise has no kick get one on the strong beats found from hits and bass. Against the FM version of Double Dragon: precision 0.79, recall 0.47 (was 0). SN7 songs with noise and no kick: 53 of 114 -> 7.
+  - fmdRewrite drops writes that change nothing; xg2AddDrums spreads an oversized first frame over more frames (12 songs lost the enhanced version silently).
+  - Known limits: Thunder Force II 13 and Elemental Master 16 keep only the original (no free FM channel for FM6).

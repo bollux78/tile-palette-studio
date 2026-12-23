@@ -178,6 +178,12 @@ function segaFM(b,kit=null){
   }
   // Volumes are normally written with the hit, sometimes just after it in the same update.
  }
+ // Many songs fire the tom with every bass drum to thicken it. The Fluid kick does not need it.
+ if(kit){
+  const bd=new Set(hits.filter(h=>h.d===0).map(h=>h.t)),toms=hits.filter(h=>h.d===2)
+  if(toms.length&&toms.filter(h=>bd.has(h.t)).length>toms.length*.85)for(let i=hits.length-1;i>=0;i--)if(hits[i].d===2)hits.splice(i,1)
+  const left=hits.filter(h=>h.d===2),size=fluidToms(left.map(h=>h.f[2][0]*2**h.f[2][1]*49716/524288));left.forEach((h,i)=>h.piece=size[i])
+ }
  const waves=new Map()
  for(const h of hits){
   h.hold=h.hold>=24?99:h.hold
@@ -187,7 +193,7 @@ function segaFM(b,kit=null){
  }
  if(kit&&!hits.length)return null
  if(kit)for(const w of waves.values()){
-  const kind=['kick','snare','tom','crash','hat'][w.h.d],k=kit[kind],g=Math.min(drumRms(w.w)/k.rms,1.2/10**(0/20)),own=w.w
+  const kind=w.h.piece||['kick','snare','tom','crash','hat'][w.h.d],k=kit[kind],g=Math.min(drumRms(w.w)/k.rms,1.2/10**(0/20)),own=w.w
   if(kind==='crash'){const x=own.slice();for(let i=0;i<Math.min(x.length,k.wave.length);i++)x[i]=x[i]*.8+k.wave[i]*g*.6;w.w=x} // short sample: keep the chip's tail
   else w.w=k.wave.map(x=>x*g)
  }

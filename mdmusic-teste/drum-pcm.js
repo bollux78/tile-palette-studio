@@ -1,8 +1,15 @@
 // Drums of the MIDI engine (FluidR3 GM, 14 kHz) for the enhanced versions of VGM songs.
 // XGM and XGM2 play them on the DAC (FM6). PCM channels have no volume, so each
 // loudness step used by a song is a separate sample.
-const FLUID_DRUM={kick:36,snare:38,hat:42,open:46,crash:49,tom:47}
-const FLUID_RANK={hat:0,open:1,tom:2,crash:2,snare:3,kick:4}
+const FLUID_DRUM={kick:36,snare:38,snare2:40,stick:37,hat:42,open:46,ride:51,crash:49,tom1:41,tom2:43,tom3:45,tom4:47,tom5:48,tom6:50}
+const FLUID_RANK={hat:0,open:1,ride:1,crash:2,tom1:2,tom2:2,tom3:2,tom4:2,tom5:2,tom6:2,stick:3,snare:3,snare2:3,kick:4}
+// Which of the six Fluid toms plays each pitch (Hz): fills keep going up or down as in the
+// song. A song with a single tom pitch gets the closest size.
+function fluidToms(list){
+ const s=list.map(f=>12*Math.log2(Math.max(20,f)/110)),lo=Math.min(...s),span=Math.max(...s)-lo,wide=Math.max(span,10)
+ if(span<1)return list.map(()=>'tom'+(lo<-3?2:lo<6?3:lo<14?4:5))
+ return s.map(x=>'tom'+(1+Math.round(((x-lo)+(wide-span)/2)/wide*5)))
+}
 let fluidKitCache=null
 function fluidKit(){
  return fluidKitCache??=loadAsset('fluid/128.pcm').then(b=>{

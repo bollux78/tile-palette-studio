@@ -60,7 +60,8 @@ function fmdFeatures(w){
  for(let i=2;i<Math.floor(16000/hz);i++){const x=re[i]**2+im[i]**2;P.push(x);sum+=x;cen+=x*i*hz;if(i*hz<220)low+=x;if(i*hz>3500)high+=x}
  // Peakiness: share of the energy in the 24 strongest bins. Tones are close to 1, noise is low.
  const top=[...P].sort((a,b)=>b-a).slice(0,24).reduce((a,b)=>a+b,0)/sum
- return {peak,attack:at/2,decay:(t-at)/2,open:t>=env.length,centre:cen/sum,low:low/sum,high:high/sum,tone:top}
+ let f0=0,best=0;for(let i=2;i<Math.floor(900/hz);i++)if(P[i-2]>best){best=P[i-2];f0=i*hz}
+ return {f0,peak,attack:at/2,decay:(t-at)/2,open:t>=env.length,centre:cen/sum,low:low/sum,high:high/sum,tone:top}
 }
 // Notes of the six FM channels. Times in samples of the VGM.
 function fmdNotes(b){
@@ -113,6 +114,12 @@ function fmdDetect(info){
   const key=[...n.patch].filter((x,i)=>i<4||i>7).join()+':'+n.mask
   if(!groups.has(key))groups.set(key,[]);groups.get(key).push(n)
  }
+ // Drivers often release a drum after one frame and let it ring while the pitch falls:
+ // follow the pitch until the next note of the channel, not only while the key is down.
+ const next=new Array(6).fill(Infinity)
+ for(const n of [...info.notes].reverse()){n.room=Math.max(1,Math.min(24,Math.round((next[n.c]-n.time)/735)));next[n.c]=n.time}
+ const long=n=>{const t=[];let j=0;for(let i=0;i<n.room;i++){while(j+1<n.pitch.length&&n.pitch[j+1][0]<=n.time+i*735+367)j++;t.push(n.pitch[j][1])}return t}
+ const slide=n=>{const h=long(n).map(hz);let k=1;while(k<h.length&&h[k]<=h[k-1]*1.003)k++;return h[0]/h[k-1]}
  const out=[]
  for(const a of groups.values()){
   // Judge the most common starting pitch.
@@ -121,11 +128,14 @@ function fmdDetect(info){
   const same=a.filter(n=>Math.round(Math.log2(Math.max(1,hz(n.trace[0])))*12)===rank[0][0]),e=same[same.length>>1]
   const hold=Math.max(1,(e.end-e.time)/735),wave=fmdRender(e.patch,e.trace,hold,e.mask),f=fmdFeatures(wave);if(!f)continue
   const fall=hz(e.trace[0])/hz(Math.min(...e.trace.slice(0,Math.max(2,Math.min(8,Math.ceil(hold))))))
-  const g={notes:a,...f,fall,fixed,first,hz:hz(e.trace[0]),hold,ch:[...new Set(a.map(n=>n.c))],kind:''}
+  const g={notes:a,...f,fall,fixed,first,hz:hz(e.trace[0]),hold,ch:[...new Set(a.map(n=>n.c))],kind:'',e}
+  // Share of the notes that slide down by themselves.
+  const free=a.filter(n=>n.room>=8),pick=free.length>=4?free:a,some=pick.filter((n,i)=>i%Math.ceil(pick.length/60)===0).map(slide).sort((x,y)=>x-y)
+  g.slides=some.filter(x=>x>=1.12).length/some.length;g.glide=some[some.length>>1]
   if(a.length<4){out.push(g);continue}
   const fast=!f.open&&f.decay<=14&&f.attack<=3,noisy=f.tone<.3||f.tone<.45&&f.high>.25
   if(fast){
-   if(f.tone<.15||noisy&&fixed>.8)g.kind='noise'
+   if(f.tone<.15&&(fixed>.6||f.decay<=7)||noisy&&fixed>.8)g.kind='noise'
    else if(fall>=1.35&&fixed>.8&&f.centre<1500)g.kind='body'
    else if(f.low>.6&&fixed>.85&&first>.6&&g.hz<70&&g.hz>20&&f.decay<=9)g.kind='kick'
    // One pitch for the whole song, dull or slightly falling: a drum channel.
@@ -143,6 +153,30 @@ function fmdDetect(info){
   for(const g of out)if(!g.kind&&g.ch.includes(c)&&g.tone<.3&&(g.open||g.decay>14)&&g.first>.9&&g.attack<=3&&g.notes.filter(n=>n.c===c).length>g.notes.length*.8)g.kind='crash'
   for(const g of out)if(!g.kind&&!g.open&&g.decay<16&&g.attack<=3&&(share()>.85&&g.ch.length===1&&g.ch[0]===c||share()>.6&&g.fixed>.9&&g.notes.length>=4&&g.ch.includes(c)))g.kind=g.tone<.4?'noise':'tom'
  }
+ // A drum channel: different sounds take turns, each with its own pitch or its own slide.
+ // Melodies and basses change pitch; a single repeated sound is not enough.
+ for(let c=0;c<6;c++){
+  const all=info.notes.filter(n=>n.c===c&&!n.muted),mine=out.map(g=>[g,g.notes.filter(n=>n.c===c).length]).filter(([g,n])=>n>=4&&n>g.notes.length*.6)
+  const fit=([g])=>g.kind||g.attack<=5&&(g.first>.9||g.fixed>.65&&g.slides>.8)
+  let set=mine.filter(fit),n=set.reduce((s,x)=>s+x[1],0)
+  // Shared with a melody: only sounds that hardly ever change pitch and slide or are noisy.
+  if(n<all.length*.75){set=mine.filter(([g,n])=>n>=12&&(g.kind||g.attack<=3&&g.fixed>.9&&(g.first>.65&&g.slides>.8||g.first>.9&&g.slides>.4&&g.tone<.7)));n=set.reduce((s,x)=>s+x[1],0)}
+  if(all.length<12||n<20||set.length<2)continue
+  const noise=set.some(([g])=>g.tone<.6&&g.centre>1500),slid=set.filter(([g])=>g.slides>.8||g.first>.9&&g.slides>.4).length
+  if(!noise&&slid<2)continue
+  const open=set.map(x=>x[0]).filter(g=>!g.kind||g.kind==='tom'||g.kind==='body'||g.kind==='kick'||g.kind==='snare'&&g.tone>.3)
+  const toms=open.filter(g=>g.first<.62&&g.tone>.6),rest=open.filter(g=>!toms.includes(g)).sort((a,b)=>a.centre-b.centre)
+  for(const g of toms)g.kind='tom'
+  const many=rest.filter(g=>g.notes.length>=8),top=many.at(-1),snares=set.filter(([g])=>!open.includes(g)&&(g.kind==='snare'||g.kind==='noise'&&!(g.centre>6000&&g.decay<=5.5||g.centre>7500))).reduce((n,x)=>n+x[1],0)
+  for(const g of rest)g.kind=g.centre>5000?(g.decay>8?'open':'hat'):g.centre>1600||g.tone<.5?'snare':'kick'
+  // Two sounds of the same family: the brighter one is the snare.
+  if(many.length>1&&many.every(g=>g.kind==='kick')&&snares<top.notes.length*.5&&(top.centre>many[0].centre*1.3||top.hz>many[0].hz*1.4))for(const g of rest)if(g.centre>=top.centre)g.kind='snare'
+  // Kick plus one higher drum and nothing else: that one plays the snare part.
+  if(many.length===1&&many[0].kind==='kick'&&toms.length===1&&!snares&&toms[0].notes.length>=many[0].notes.length*.3)toms[0].kind='snare'
+  if(many.length>1&&many.every(g=>g.kind==='snare')&&many[0].centre<many.at(-1).centre*.75)many[0].kind='kick'
+ }
+ // One low sound that always starts on the same pitch and dives: a kick on its own.
+ for(const g of out)if(!g.kind&&g.notes.length>=16&&g.first>.9&&g.fixed>.95&&g.slides>.9&&g.glide>1.5&&g.low>.6)g.kind='kick'
  const body=out.filter(g=>g.kind==='body').sort((a,b)=>a.centre-b.centre)
  // Kicks are low and dark; snares keep energy in the middle. Two dull sounds and no kick:
  // the darker one plays that part.
@@ -152,5 +186,16 @@ function fmdDetect(info){
  for(const g of noise)g.kind=g.centre>6000&&g.decay<=5.5||g.centre>7500?(g.decay>8?'open':'hat'):'snare'
  // A song needs a backbeat: with several bright sounds and no snare, the longest and lowest is one.
  if(noise.length>1&&!noise.some(g=>g.kind==='snare')){const s=[...noise].sort((a,b)=>b.decay*8000/b.centre-a.decay*8000/a.centre)[0];s.kind='snare'}
+ // Extra pieces of the kit: a second, brighter snare, a very short one (side stick) and a long
+ // cymbal that keeps time (ride). piece() is what the enhanced version plays.
+ const snares=out.filter(g=>g.kind==='snare'&&g.notes.length>=8).sort((a,b)=>b.notes.length-a.notes.length),main=snares[0]
+ for(const g of snares.slice(1))g.piece=g.decay<=2.5&&g.centre>1200?'stick':g.centre>main.centre*1.4?'snare2':'snare'
+ for(const g of out)if(g.kind==='open'&&g.decay>=14&&g.notes.length>=24)g.piece='ride'
+ // Two channels can play the same hit: drop the channel whose hits are all covered by others.
+ const beat=g=>['kick','snare','tom'].includes(g.kind)
+ for(const g of out.filter(beat).sort((a,b)=>b.notes.length-a.notes.length)){
+  const other=new Set(out.filter(x=>beat(x)&&x!==g&&!x.layer&&!x.ch.some(c=>g.ch.includes(c))).flatMap(x=>x.notes.map(n=>Math.round(n.time/735))))
+  if(g.notes.filter(n=>{const t=Math.round(n.time/735);return [-2,-1,0,1,2].some(d=>other.has(t+d))}).length>g.notes.length*.85)g.layer=true
+ }
  return out
 }
