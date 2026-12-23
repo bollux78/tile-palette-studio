@@ -121,7 +121,15 @@ function sn7Backbeat(list,last){
   if(near(hits,m-B/4,B/3)!==null&&near(hits,m+B/4,B/3)!==null)kick.add(Math.max(0,Math.round(m)))
  }
  for(const t of S)if(!beat.has(t)&&!fill.has(t))drop.add(t)
- return {kick:[...kick].sort((a,b)=>a-b),drop,B,score:top.score}
+ // Between the beats a player adds kicks on the eighth notes (a human arrangement of Astro
+ // Warrior does so nearly everywhere): the accents of the song that fall there, or, in a song
+ // without accents, the hit after every second kick.
+ const all=list.filter(g=>['hat','open'].includes(g.kind)).flatMap(g=>g.a),lo=Math.min(...all.map(h=>h.a)),loud=all.filter(h=>h.a<=lo+1).map(h=>h.t),light2=new Set()
+ const eighth=t=>{const i=at.findLastIndex(x=>x<=t+2),k=i<0?at[0]-B:at[i],q=(t-k)/(B/4);return Math.abs(q-Math.round(q))*B/4<=2&&Math.round(q)%2===1}
+ const accents=loud.length>=all.length*.15&&loud.length<=all.length*.75
+ for(const t of [...accents?loud:[],...drop])if(!kick.has(t)&&!beat.has(t)&&!fill.has(t)&&eighth(t))light2.add(t)
+ if(!accents)[...kick].sort((a,b)=>a-b).forEach((k,i)=>{if(i&1){const h=near(hits,k+B/4,2);if(h!==null&&!kick.has(h)&&!beat.has(h)&&!fill.has(h))light2.add(h)}})
+ return {kick:[...kick].sort((a,b)=>a-b),extra:[...light2],drop,B,score:top.score}
 }
 // frames[tick] = [[type,data...]] with type 16 tone / 24 volume; edited in place.
 // kit: second level, every drum from the Fluid bank (crashes keep the noise tail).
@@ -293,6 +301,7 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
   if(four){
    for(const h of all)if(h.kind==='snare'&&four.drop.has(h.t)){h.kind='hat';h.gain=loudness('hat',typical.hat??typical.open??0)*1.25}
    for(const t of four.kick){all.push({t,kind:'kick',gain:loud});count.kick=(count.kick||0)+1}
+   for(const t of four.extra){all.push({t,kind:'kick',gain:loud*.75});count.kick++}
   }
   else if(clear)for(const t of clear){all.push({t,kind:'kick',gain:loud});count.kick=(count.kick||0)+1}
   else{

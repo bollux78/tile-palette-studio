@@ -45,3 +45,4 @@
 - Fifth round (05EJ-FLUID-E, 2026-12-23):
   - sn7Backbeat: PSG songs whose noise has only snares and light hits get a plain 4/4. A beat tracker follows the snares, the kick goes halfway between them (with or without a hit there), snares away from the beat become hi-hat accents, fills of three or more stay. Asked for by ear on Astro Warrior and E-SWAT. Not used when two light hits are 10 dB apart (Double Dragon) or the noise has a real kick.
   - One folder or ZIP in the playlist names the ROM after the game (ui.js, nameROM); a typed name wins.
+  - FLUID-F: offbeat kicks on the eighth notes, after a human drum arrangement of Astro Warrior stage 2 sent by the user (snare only on 2 and 4 in 51 bars; kicks on most other eighths). Accents of the noise that fall on an eighth note become kicks; without accents, the hit after every second kick.
