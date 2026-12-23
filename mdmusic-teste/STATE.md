@@ -57,3 +57,4 @@
   - Samples as DAC hits (xg2AddDrums): Sega PCM, OKIM6295, OKIM6258 (streams, or raw bytes cut into samples again), YM2612 used only as DAC (Mortal Kombat), rhythm of YM2608 and OPL as Fluid drums.
   - Missing: ADPCM of YM2608/YM2610, QSound, Konami PCM, OPL waveforms other than sine (approximated), OPL3 four-operator voices, noise of YM2151.
   - Semitone spectrum correlation with libvgm renderings: 0.7 to 0.99 (chance 0.1 to 0.5), 60 songs of 8 families, 14 of them in the emulator. Test: node mdmusic/tool/test-ym.cjs
+- FLUID-I (2026-12-23): the help keeps the graphic banner (window plane from line 3 down, playlist palettes, seven banner tiles at VRAM $be00 without the cover frame). Check boxes on the site choose which enhanced versions go into the ROM (pickVersions); the original always goes.

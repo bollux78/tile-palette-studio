@@ -38,6 +38,7 @@ function nameROM(){
  const albums=new Set(tracks.map(t=>t.album)),one=albums.size===1&&[...albums][0]
  box.value=autoName=one?gameName(one.name)||one.name.slice(0,48):''
 }
+const versionsWanted=()=>({fm:$('keepFM').checked,sn1:$('keepSN1').checked,sn2:$('keepSN2').checked})
 function render(){
  nameROM()
  resetProgress()
@@ -47,13 +48,15 @@ function render(){
  if(albums.length>1||albums[0])for(const a of albums){const group=tracks.filter(t=>t.album===a),el=document.createElement('div');el.className='albumTotal';el.textContent=(a?.name||'Arquivos soltos')+' · '+group.length+' faixas · '+durationText(sumDurations(group));$('albums').append(el)}
  $('adv').hidden=$('engine').value!=='6'
  let n=tracks.some(t=>t.kind===1)&&$('engine').value==='4'?0x60000:262144
- tracks.forEach((t,i)=>{
+ const keep=versionsWanted()
+ tracks.forEach((full,i)=>{
+  const t=pickVersions(full,keep)
   if(t.kind===1||!tracks.slice(0,i).some(x=>x.kind===t.kind&&x.bytes.length===t.bytes.length&&x.bytes.every((b,j)=>t.bytes[j]===b)))n+=t.bytes.length+(t.alts||[]).reduce((n,x)=>n+x.length,0)
   const row=document.createElement('div'),num=document.createElement('b'),info=document.createElement('div'),s=document.createElement('span'),sub=document.createElement('small')
   row.className='song';num.className='num';num.textContent=String(i+1).padStart(2,'0');s.textContent=t.name;sub.textContent=(t.album?t.album.name+' · ':'')+sourceFormat(t)+(/^VG[ZM]$/.test(sourceFormat(t))?(t.chip?' '+t.chip:'')+' → '+types[t.kind]+(t.alts?.length?' · '+versionNames(t).map(x=>x.replace(' (A)','')).join(' / '):''):t.kind===5?(t.hq?' → DPCM-HQ':' → PCM'):'')+' · '+Math.ceil((t.bytes.length+(t.alts||[]).reduce((n,x)=>n+x.length,0))/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'');info.append(s,sub);const time=document.createElement('b');time.className='duration';time.textContent=durationText(trackDuration(t));time.title='Duração de uma passagem';row.append(num,info,time)
   function btn(text,title,fn){let b=document.createElement('button');b.textContent=text;b.title=title;b.onclick=()=>{if(!busy)fn()};row.append(b)}
   if(t.kind===2||t.kind===3)btn('↓','Salvar para SD',()=>download(t.bytes,t.name.replace(/\.[^.]+$/,t.kind===3?'.xg2':'.xgc')))
-  for(let [sym,j] of [['▲',i-1],['▼',i+1]])if(tracks[j])btn(sym,'Mover',()=>{tracks.splice(i,1);tracks.splice(j,0,t);render()})
+  for(let [sym,j] of [['▲',i-1],['▼',i+1]])if(tracks[j])btn(sym,'Mover',()=>{tracks.splice(i,1);tracks.splice(j,0,full);render()})
   btn('×','Excluir',()=>{tracks.splice(i,1);render()});$('list').append(row)
  })
  $('bar').max=+$('limit').value;$('bar').value=tracks.length?n/MiB:0;$('space').textContent='Estimativa mínima · '+mb(tracks.length?n:0)
@@ -135,10 +138,10 @@ $('go').onclick=async()=>{
  }
  if(options.engine===6&&(options.limit>4||tracks.length>12)&&tracks.every(t=>t.kind===1)){
   parts.push(...await buildLargeMidiPlaylist(tracks,options,(p,label)=>progress(p*100,label)))
- }else await generate(tracks)
+ }else await generate(tracks.map(t=>pickVersions(t,versionsWanted())))
  progress(98,'Preparando download…')
  await new Promise(r=>setTimeout(r,0))
- const name=options.name.replace(/\.bin$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')||'MDMusic-v05EJ-FLUID-H'
+ const name=options.name.replace(/\.bin$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')||'MDMusic-v05EJ-FLUID-I'
  const links=parts.map(({rom},i)=>download(rom,name+(parts.length>1||!options.name?'-'+String(i+1).padStart(2,'0'):'')+'.bin',true))
  $('space').textContent='Ocupação real · '+parts.map(p=>mb(p.used)).join(' + ');$('bar').value=parts[0].used/MiB
  tell(links.length===1?'ROM pronta. Teste ou baixe o cartucho abaixo.':'Playlist dividida em '+links.length+' ROMs. Teste ou baixe cada parte abaixo.')

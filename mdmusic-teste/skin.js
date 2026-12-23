@@ -62,7 +62,15 @@ function installSkin(rom,table){
  }
 }
 // A cycles through these while the song plays.
+// Leaves out the enhanced versions that the user does not want in the ROM. keep: {fm, sn1, sn2}.
+function pickVersions(t,keep){
+ if(!t.alts?.length)return t
+ const names=versionNames(t),on=t.alts.map((x,i)=>t.chip?.startsWith('SN76489')?i?keep.sn2:keep.sn1:keep.fm)
+ if(on.every(Boolean))return t
+ return {...t,duration:trackDuration(t),alts:t.alts.filter((x,i)=>on[i]),names:names.filter((x,i)=>!i||on[i-1])}
+}
 function versionNames(t){
+ if(t.names)return t.alts?.length?t.names:[]
  const n=t.alts?.length||0
  return !n?[]:t.chip?.startsWith('SN76489')?['SN7 ORIGINAL (A)',n>1?'SN7 ENHANCED 1 (A)':'SN7 ENHANCED (A)','SN7 ENHANCED 2 (A)'].slice(0,n+1):['FM (A)','FM ENHANCED (A)']
 }
