@@ -39,9 +39,9 @@ function render(){
  $('adv').hidden=$('engine').value!=='6'
  let n=tracks.some(t=>t.kind===1)&&$('engine').value==='4'?0x60000:262144
  tracks.forEach((t,i)=>{
-  if(t.kind===1||!tracks.slice(0,i).some(x=>x.kind===t.kind&&x.bytes.length===t.bytes.length&&x.bytes.every((b,j)=>t.bytes[j]===b)))n+=t.bytes.length
+  if(t.kind===1||!tracks.slice(0,i).some(x=>x.kind===t.kind&&x.bytes.length===t.bytes.length&&x.bytes.every((b,j)=>t.bytes[j]===b)))n+=t.bytes.length+(t.enhanced?.length||0)
   const row=document.createElement('div'),num=document.createElement('b'),info=document.createElement('div'),s=document.createElement('span'),sub=document.createElement('small')
-  row.className='song';num.className='num';num.textContent=String(i+1).padStart(2,'0');s.textContent=t.name;sub.textContent=(t.album?t.album.name+' · ':'')+sourceFormat(t)+(/^VG[ZM]$/.test(sourceFormat(t))?' → '+types[t.kind]:t.kind===5?(t.hq?' → DPCM-HQ':' → PCM'):'')+' · '+Math.ceil(t.bytes.length/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'');info.append(s,sub);const time=document.createElement('b');time.className='duration';time.textContent=durationText(trackDuration(t));time.title='Duração de uma passagem';row.append(num,info,time)
+  row.className='song';num.className='num';num.textContent=String(i+1).padStart(2,'0');s.textContent=t.name;sub.textContent=(t.album?t.album.name+' · ':'')+sourceFormat(t)+(/^VG[ZM]$/.test(sourceFormat(t))?(t.chip?' '+t.chip:'')+' → '+types[t.kind]+(t.enhanced?' · Original + Enhanced':t.chip==='YM2413'?' · YM2612 + PCM':''):t.kind===5?(t.hq?' → DPCM-HQ':' → PCM'):'')+' · '+Math.ceil((t.bytes.length+(t.enhanced?.length||0))/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'');info.append(s,sub);const time=document.createElement('b');time.className='duration';time.textContent=durationText(trackDuration(t));time.title='Duração de uma passagem';row.append(num,info,time)
   function btn(text,title,fn){let b=document.createElement('button');b.textContent=text;b.title=title;b.onclick=()=>{if(!busy)fn()};row.append(b)}
   if(t.kind===2||t.kind===3)btn('↓','Salvar para SD',()=>download(t.bytes,t.name.replace(/\.[^.]+$/,t.kind===3?'.xg2':'.xgc')))
   for(let [sym,j] of [['▲',i-1],['▼',i+1]])if(tracks[j])btn(sym,'Mover',()=>{tracks.splice(i,1);tracks.splice(j,0,t);render()})
@@ -103,7 +103,7 @@ $('go').onclick=async()=>{
  progress(0,'Montando a playlist…')
  try{
  await new Promise(r=>setTimeout(r,16))
- const options={limit:+$('limit').value,engine:+$('engine').value,customStub:customStubs.get(+$('engine').value)?.bytes,fm:$('fm').selectedIndex,sf:$('sf').files[0],compactLarge:$('compactLarge').checked,name:$('romName').value.trim(),allowed:new Set([...$('programs').querySelectorAll(':checked')].map(x=>+x.value))}
+ const options={limit:+$('limit').value,engine:+$('engine').value,customStub:customStubs.get(+$('engine').value)?.bytes,fm:$('fm').selectedIndex,sf:$('sf').files[0],compactLarge:$('compactLarge').checked,sn7:$('sn7').value,name:$('romName').value.trim(),allowed:new Set([...$('programs').querySelectorAll(':checked')].map(x=>+x.value))}
  const parts=[]
  const buildPart=ts=>build(ts,{...options,progress:(p,label)=>{
   // Estimate by completed tracks and the actual stage of the current build.

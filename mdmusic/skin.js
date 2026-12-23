@@ -15,6 +15,10 @@ function installSkin(rom,table){
  jump(0x39cc0,'48e73000362f000e',SKIN_ENTRY.control)
  jump(0x39cdc,'70003002c0bc00000080',SKIN_ENTRY.buttons)
  for(const p of [0x3306c,0x3a12e,0x3a3fa])jump(p,'33fc816400c00004',SKIN_ENTRY.enable,'4eb9')
+ // Two versions of a song: loader, A button and format line.
+ jump(0x39f4c,'2f5500542f6d000400582f6d0008005c',SKIN_ENTRY.load,'4eb9')
+ jump(0x39dfe,'33f900fffa0c00fffa04',SKIN_ENTRY.aplay,'4eb9')
+ jump(0x39fce,'45f90003a930',SKIN_ENTRY.chiptext,'4eb9')
  jump(0x3943c,'48e73e003a2f001a',SKIN_ENTRY.panel)
  jump(0x39d0e,'33c000c00004',SKIN_ENTRY.toggle,'4eb9')
  jump(0x3fe08,'4eb90003fdd0',SKIN_ENTRY.selectplane,'4eb9')
@@ -48,7 +52,7 @@ function installSkin(rom,table){
 }
 function skinTitleSize(list){
  const covers=new Set(list.map(t=>t.album?.cover).filter(Boolean))
- return covers.size*832+list.reduce((n,t)=>n+align(84+Math.max(29,clean(t.name).length+sourceFormat(t).length+10),2),0)
+ return covers.size*832+list.reduce((n,t)=>n+align(84+Math.max(29,clean(t.name).length+sourceFormat(t).length+10),2)+(t.enhanced?38:0),0)
 }
 function skinTitles(list,rom,table,start,end){
  const v=new DataView(rom.buffer)
@@ -68,14 +72,17 @@ function skinTitles(list,rom,table,start,end){
  list.forEach((t,i)=>{
   const prefix=String(i+1).padStart(list.length>=100?3:2,'0')+' '+sourceFormat(t)+' '
   const title=prefix+clean(t.name),ring=title.length>29?title+'    ':title
-  const txt=enc.encode(ring.padEnd(29))
+  // Even length: the enhanced footer line follows the title.
+  let txt=ring.padEnd(29);if(t.enhanced&&txt.length&1)txt+=' '
+  txt=enc.encode(txt)
   if(ring.length>32767)throw Error('Nome excede limite')
-  const p=alloc(84+txt.length)
+  const p=alloc(84+txt.length+(t.enhanced?37:0))
   v.setUint32(table+i*64+52,p)
   v.setUint16(p,txt.length);v.setUint16(p+2,Math.ceil((i+1)*28/list.length))
   const count='TRACK '+(i+1)+'/'+list.length
-  const format=sourceFormat(t)+'  '+(t.kind===4?'4 CH':t.kind===5?'PCM MONO':'FM / PSG / PCM')
-  rom.set(enc.encode(format.slice(0,37-count.length-1).padEnd(37-count.length)+count),p+4)
+  const footer=x=>enc.encode((sourceFormat(t)+'  '+x).slice(0,37-count.length-1).padEnd(37-count.length)+count)
+  rom.set(footer(t.enhanced?'SN7 ORIGINAL (A)':t.chip==='YM2413'?'YM2413 / YM2612':t.kind===4?'4 CH':t.kind===5?'PCM MONO':'FM / PSG / PCM'),p+4)
+  if(t.enhanced)rom.set(footer('SN7 ENHANCED (A)'),p+84+txt.length)
   const tail=durationText(trackDuration(t))
   rom.set(enc.encode(title.slice(0,36-tail.length).trimEnd().padEnd(37-tail.length,' ')+tail),p+42)
   v.setUint32(p+80,covers.get(t.album?.cover)||0)

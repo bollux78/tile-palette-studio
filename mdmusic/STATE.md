@@ -8,3 +8,10 @@
 
 - Web-only preview: per-ROM Testar ROM button, lazy iframe, pinned EmulatorJS 4.2.3 / Genesis Plus GX, direct local File handoff, close tears down instance; original downloads and ROM firmware 05EI unchanged. Test: node mdmusic/tool/check-preview.cjs. Browser playback demonstrated by user. Explicit segaMD system and segaCD control-label scheme fix the 4.2.3 shared-core detection bug (SMS two-button menu); identical six-button Mega Drive mapping. Control fix pending user confirmation.
 - Preview keyboard defaults: A/S/F for Mega Drive A/B/C, Q/W/E for X/Y/Z, Enter/Space for Start/Mode, arrows unchanged. Original RetroPad gamepad bindings preserved.
+
+## Experiment 05EI-SN7 (not yet approved on real hardware)
+- YM2413 VGM (Master System FM Unit) -> native XGC. fm2413.js: operator maths is equivalent, so OPLL registers map to OPN2 (attack +4, other rates +3, 0.75 dB TL, KSR->KS 2/0). Up to 6 voices plus rhythm: FM1, 2, 4, 5 and two 2-op voices on FM3 special mode; rhythm rendered to 14 kHz PCM. Up to 7 voices without rhythm; more than that steals the quietest one. Half-sine instruments (1, 8, 10, 11) use fitted settings (OPLL_FIT).
+- SN76489 VGM: two versions in ROM. Original is byte-identical to 05EI. Enhanced (sn7-enhance.js) follows Dega's Enhance PSG: tone 1 -> FM1 synth (DMXOPN2 2), tone 2 -> FM2 bass one octave down (Wohlstand XG 39), echo of both 6 frames later at -8.5 dB on FM4/FM5; tone 3 and noise stay on the PSG. Kick/tom -> FM3 with one frame of noise, snare = real noise + FM6 body. A new note is a volume rise of more than 2 steps, as in Dega. song+8 = enhanced address, song+61..63 = size, $11006 = state at power on, RAM $fffa2a = current state.
+- Player: A on the song already playing (list) or A in the detailed player swaps the version and restarts the song. Hooks in tool/skin.py: alt, swap, aplay, load, footertext, chiptext.
+- Test: node mdmusic/tool/test-sn7.cjs
+- Not tested with commercial YM2413 rips: only original test songs. Two homebrew PSG songs used for noise drums.

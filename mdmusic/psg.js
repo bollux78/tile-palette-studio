@@ -1,12 +1,12 @@
 // Single Sega PSG VGM -> native XGC. Preserve latch/data order, including
 // tone 2-linked noise and volume writes; quantize waits to the XGC frame clock.
-function segaPSG(b){
+// enhanced: tones 1-2 and drums on the YM2612, see sn7-enhance.js (null if nothing to change).
+function segaPSG(b,enhanced=false){
  if(b.length<64||b[0]!==86||b[1]!==103||b[2]!==109||b[3]!==32)return null
  const v=new DataView(b.buffer,b.byteOffset,b.length),u=p=>v.getUint32(p,true)
  const version=u(8),clock=u(12),rawClock=clock&0x3fffffff
  if(!rawClock||u(44)||(version<0x110&&u(16)>5000000))return null
  const bad=s=>{throw Error('Master System PSG · '+s)}
- if(u(16))bad('YM2413 (FM) ainda não suportado')
  if(clock>>>30)bad('PSG duplo ou variante incompatível')
  if(rawClock<3500000||rawClock>3600000)bad('clock PSG não compatível com Sega')
  if(version>=0x110){
@@ -35,7 +35,7 @@ function segaPSG(b){
   else if(op===0x63)time+=wait50
   else if(op===0x64){const c=read(),n=word();if(c===0x62)wait60=n;else if(c===0x63)wait50=n;else bad('wait inválido')}
   else if(op>=0x70&&op<=0x7f)time+=op-0x6f
-  else if(op===0x51)bad('YM2413 (FM) ainda não suportado')
+  else if(op===0x51){read();read()} // idle FM Unit; segaFM handles the real soundtracks
   else bad('comando 0x'+op.toString(16)+' não suportado')
   if(time>44100*1200||writes>1000000)bad('faixa muito longa')
  }
@@ -44,14 +44,15 @@ function segaPSG(b){
  for(let i=0;i<63;i++)h.setUint32(i*4,0x1ffff,true)
  head[254]=1 // XGC compiled format, 60 Hz
  const data=[],last=tick()
+ if(enhanced){segaPSG.info=enhanceSN7(frames,3,last,loop,rawClock);if(!segaPSG.info)return null}
  let target=-1
  for(let i=0;i<=last;i++){
   if(i===loop)target=data.length
   const f=frames[i]||[],ops=[]
   for(let j=0;j<f.length;){
-   const [type,d]=f[j++],args=[d],max=type===24?4:8
-   while(args.length<max&&f[j]?.[0]===type)args.push(f[j++][1])
-   ops.push([(type+args.length-1)*2,...args])
+   const [type,...args]=f[j++],max=type===24?4:type===16?8:16;let count=1
+   while(count<max&&f[j]?.[0]===type){args.push(...f[j++].slice(1));count++}
+   ops.push([(type+count-1)*2,...args])
   }
   if(i===last)ops.push(target<0?[254]:[252,target&255,(target>>8)&255,(target>>16)&255])
   let packet=[]

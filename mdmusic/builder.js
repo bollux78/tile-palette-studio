@@ -44,7 +44,7 @@ async function midiStub(options){
  return loadAsset('midi'+options.engine+'.bin')
 }
 async function parseFile(name,bytes,rate=14700,hq=false){
- let ext=name.split('.').pop().toLowerCase(),kind=0,vgmDuration=null
+ let ext=name.split('.').pop().toLowerCase(),kind=0,vgmDuration=null,enhanced=null,chip=''
  // Some archives store gzip-compressed VGM with the .vgm extension.
  if((ext==='vgm'||ext==='vgz')&&bytes[0]===31&&bytes[1]===139){
   const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(),parts=[]
@@ -59,8 +59,9 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   if(start<64||start>=bytes.length)throw Error('Offset de dados VGM inválido')
   if(n)vgmDuration={ms:Math.round(n*1000/44100),loop:!!v.getUint32(28,true)}
   const cd=segaCD(bytes)
-  const psg=cd?null:segaPSG(bytes)
-  if(cd||psg){bytes=cd||psg;ext='xgc'}else{bytes=await convertVGM(bytes);ext='xg2'}
+  const fm=cd?null:segaFM(bytes),psg=cd||fm?null:segaPSG(bytes)
+  if(psg)enhanced=segaPSG(bytes,true)
+  if(cd||fm||psg){chip=fm?'YM2413':psg?'SN76489':'';bytes=cd||fm||psg;ext='xgc'}else{bytes=await convertVGM(bytes);ext='xg2'}
  }
  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length),le=i=>v.getUint16(i,true)
  if(['mid','midi','smf'].includes(ext)){
@@ -93,7 +94,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   const mode=rate===25800?0x0cff:0x0a00|Math.min(255,Math.round(rate*256/20700))
   return {name,bytes,kind,rate,hq:true,driverRate:(mode<<16)+(rate>>1)}
  }
- const t={name,bytes,kind,rate};const d=trackDuration(t);t.duration=d.ms===null&&vgmDuration?vgmDuration:d;return t
+ const t={name,bytes,kind,rate,chip,enhanced};const d=trackDuration(t);t.duration=d.ms===null&&vgmDuration?vgmDuration:d;return t
 }
 async function build(list,options){
  const {limit,engine,fm,allowed,sf}=options,ssf=limit>4,mids=list.filter(t=>t.kind===1),base=engine===4?0x60000:262144
@@ -170,25 +171,30 @@ async function build(list,options){
   }
   offset+=t.bytes.length
  }
+ // Write one song image; identical ones are shared.
+ function place(bytes,t){
+  let n=bytes.length
+  const same=stored.find(x=>x.t.kind===t.kind&&x.bytes.length===n&&x.bytes.every((b,i)=>b===bytes[i]))
+  if(same)return same
+  pos=align(pos,256)
+  if(ssf&&(n>2*MiB||n+pos%524288>3*MiB))pos=align(pos,524288)
+  if(ssf&&n>2*MiB&&t.kind!==5)throw Error('Faixa acima de 2 MiB')
+  if(ssf&&t.kind===5&&n>2*MiB)n=align(n,32768)
+  if(pos+n>(ssf?limit*MiB:4*MiB-(t.kind===5?256:0)))throw Error('ROM cheia')
+  const a=pos;rom.set(bytes,pos);rom.fill(t.hq?(t.bytes[8]?136:0):128,pos+bytes.length,pos+n);pos+=n
+  const entry={t,bytes,a,n};stored.push(entry);return entry
+ }
  for(let i=0;i<list.length;i++){
   await report(0.60+0.30*i/list.length,'Gravando faixa '+(i+1)+' de '+list.length+'…')
   const t=list[i],p=table+i*64
-  let n=t.bytes.length,a,rate=t.driverRate||t.rate||0
+  let n=t.bytes.length,a,rate=t.kind===2?0:t.driverRate||t.rate||0 // XGC: address of the enhanced version
   if(t.kind===1){
    if(banked||banked4){const e=addr[mi++];a=e.addr;rate=e.rate;v.setUint16(p+14,e.id)}
    else{a=addr[mi];v.setUint16(p+14,mi++)}
   }
   else{
-   const same=stored.find(x=>x.t.kind===t.kind&&x.t.bytes.length===n&&x.t.bytes.every((b,i)=>b===t.bytes[i]))
-   if(same){a=same.a;n=same.n}
-   else{
-   pos=align(pos,256)
-   if(ssf&&(n>2*MiB||n+pos%524288>3*MiB))pos=align(pos,524288)
-   if(ssf&&n>2*MiB&&t.kind!==5)throw Error('Faixa acima de 2 MiB')
-   if(ssf&&t.kind===5&&n>2*MiB)n=align(n,32768)
-   if(pos+n>(ssf?limit*MiB:4*MiB-(t.kind===5?256:0)))throw Error('ROM cheia')
-   a=pos;rom.set(t.bytes,pos);rom.fill(t.hq?(t.bytes[8]?136:0):128,pos+t.bytes.length,pos+n);pos+=n;stored.push({t,a,n})
-   }
+   ({a,n}=place(t.bytes,t))
+   if(t.enhanced){const e=place(t.enhanced,t);rate=e.a;v.setUint32(p+60,e.n)} // loop flag is written below
   }
   v.setUint32(p,a);v.setUint32(p+4,n);v.setUint32(p+8,rate);v.setUint16(p+12,t.kind)
   const d=trackDuration(t)
@@ -199,7 +205,7 @@ async function build(list,options){
  if(ssf)skinTitles(list,rom,table,0x6e000,0x80000)
  else if(skinTitleSize(list)<=SKIN_TITLE_END-SKIN_TITLE_FREE)skinTitles(list,rom,table,SKIN_TITLE_FREE,SKIN_TITLE_END)
  else pos=skinTitles(list,rom,table,align(pos,2),rom.length)
- v.setUint16(0x11000,list.length);rom[0x11002]=+ssf
+ v.setUint16(0x11000,list.length);rom[0x11002]=+ssf;rom[0x11006]=options.sn7==='original'?0:1
  v.setUint32(0,0xfffe00);v.setUint32(4,0x33000);v.setUint32(120,0x33004)
  rom.fill(32,256,512);rom.set(enc.encode(ssf?'SEGA SSF':'SEGA MEGA DRIVE'),256)
  for(let p of [288,336])rom.set(enc.encode(clean(options.name||'MDMUSIC STUDIO 05').slice(0,48)),p)

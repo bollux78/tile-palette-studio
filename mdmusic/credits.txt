@@ -39,3 +39,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Master System FM Unit (YM2413) and SN76489 enhanced mode
+fm2413.js and sn7-enhance.js are original MDMusic code (MIT, see LICENSE).
+Behaviour of the YM2413 checked against emu2413 by Mitsutaka Okazaki, the core used by
+Dega (https://github.com/Plombo/dega), and Nuked-OPLL by Nuke.YKT. No code from Dega
+(non-commercial licence) or Nuked-OPLL (GPL) is included; the 15 instrument settings are
+the register values of the YM2413 chip itself.
+The enhanced mode follows the design of Dega's Enhance PSG option (voices per channel, note
+detection and echo time). Dega's samples are not included: patches 2 and 117 of DMXOPN2 and
+39 of Wohlstand XG, with adjusted envelopes, stand in for them.
