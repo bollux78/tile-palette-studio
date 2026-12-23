@@ -268,4 +268,4 @@ passando para outra região, padrão não reinicia em tiles e nenhuma média vir
 é gravada como se fosse uma cor física. A ordenação e o tratamento de empates
 fazem parte da reprodução exata do resultado.
 
-O código do repositório é distribuído sob a licença MIT; veja [LICENSE](https://github.com/bollux78/tile-palette-studio/blob/main/LICENSE).
+O código do repositório é distribuído sob a GNU GPL 3 ou posterior; veja [LICENSE](https://github.com/bollux78/tile-palette-studio/blob/main/LICENSE).

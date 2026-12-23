@@ -136,3 +136,13 @@ A imagem colada passa pelo mesmo carregamento dos arquivos: mostra dimensões, r
 ### Ajuda dos Studios
 
 O botão **Ajuda** no topo das versões Mega Drive e Master System abre o [guia completo de uso](https://bollux78.github.io/tile-palette-studio/help.html), com primeira conversão, ajustes, paletas, dithering, orçamento de tiles, exportações e soluções para dúvidas comuns. Os pequenos ícones **?** junto aos controles explicam cada função por mouse, teclado ou toque; **Esc** fecha o popup.
+
+## Licença
+
+Copyright (C) 2026 Tile Palette Studio contributors
+
+Este programa é software livre: você pode redistribuí-lo e/ou modificá-lo sob os termos da **GNU General Public License**, versão 3 ou (a seu critério) qualquer versão posterior, publicada pela Free Software Foundation. Ele é distribuído na esperança de ser útil, mas **sem nenhuma garantia**. Veja o texto completo em [LICENSE](LICENSE).
+
+O código de terceiros mantém a licença de cada autor: veja [THIRD-PARTY.md](THIRD-PARTY.md).
+
+`SPDX-License-Identifier: GPL-3.0-or-later`

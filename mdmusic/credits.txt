@@ -1,3 +1,6 @@
+MDMusic Studio: GNU GPL 3 ou posterior, https://github.com/bollux78/tile-palette-studio/blob/main/LICENSE
+Os componentes abaixo mantêm as licenças dos seus autores.
+
 MDMusic Studio 02 • Web
 MIDI e FluidR3 GM — créditos e licenças da coleção do MDMidi Studio:
 https://bollux78.github.io/tile-palette-studio/mdmidi/credits.txt
@@ -41,7 +44,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Master System FM Unit (YM2413) and SN76489 enhanced mode
-fm2413.js and sn7-enhance.js are original MDMusic code (MIT, see LICENSE).
+fm2413.js and sn7-enhance.js are original MDMusic code (GPL-3.0-or-later, see LICENSE).
 Behaviour of the YM2413 checked against emu2413 by Mitsutaka Okazaki, the core used by
 Dega (https://github.com/Plombo/dega), and Nuked-OPLL by Nuke.YKT. No code from Dega
 (non-commercial licence) or Nuked-OPLL (GPL) is included; the 15 instrument settings are

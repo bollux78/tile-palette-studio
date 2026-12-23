@@ -1,3 +1,6 @@
+MDMidi Studio: GNU GPL 3 ou posterior, https://github.com/bollux78/tile-palette-studio/blob/main/LICENSE
+Os componentes abaixo mantêm as licenças dos seus autores.
+
 This is the default instruments bank that implements General MIDI standard some
 instruments of the XG set and shipped with the libOPNMIDI as the default bank.
 
