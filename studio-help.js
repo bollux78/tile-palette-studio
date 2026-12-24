@@ -42,7 +42,7 @@
   background:['Cor de fundo','Define a cor de fundo usada na preparação, nas faixas de encaixe e na entrada reservada à transparência quando aplicável. '+(sms?'No modo opaco do Master System, a entrada 0 também pode ser escolhida automaticamente ou travada manualmente.':'No Mega Drive, a entrada 0 é reservada; a cor será ajustada à grade do console.')],
   transparent:['Respeitar transparência','Preserva a transparência da imagem quando ela tem canal alfa. Áreas transparentes usam o índice 0; pixels semitransparentes são convertidos conforme o limiar do conversor. Não remove automaticamente o fundo de uma fotografia.'],
   romcompress:['Compressão da ROM', 'Compara dados compactos e comprimidos e usa a menor ROM. A descompressão fica na abertura quando necessária; a rolagem preserva seu caminho de execução. Pode levar mais tempo para gerar. O tamanho da VRAM e os pixels da imagem não mudam.'],
-  centerCanvas:['Centralizar na tela','Preserva os pixels da imagem e centraliza no tamanho selecionado em Resolução (ou largura e altura). Quantize novamente.'],
+  centerCanvas:['Centralizar na tela','Centraliza sem ampliar. Com Manter proporção, reduz proporcionalmente se a imagem for maior que o quadro. Sem essa opção, aumente o quadro para preservar os pixels.'],
   conversion:['Conversão de cores','Original mantém o paletizador habitual. Mistura de pares acrescenta cores percebidas e pode ser combinada com dithering, incluindo Floyd–Steinberg.'],
   pairstrength:['Força da mistura','Controla a mistura entre duas cores. Independente da intensidade do dithering.'],
   canvasH40:['Centralizar em H40','Cria uma tela de 320 × 224 sem aumentar a imagem. Quantize novamente.'],
@@ -94,3 +94,4 @@
  }
  const observer=new MutationObserver(()=>{if(!pending){pending=true;requestAnimationFrame(scan)}});observer.observe(document.querySelector('main'),{childList:true,subtree:true});scan();
 })();
+

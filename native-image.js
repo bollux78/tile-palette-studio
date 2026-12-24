@@ -75,7 +75,11 @@ function resize(image,options){
  const {width:w,height:h,keep_aspect:keep=true,pixel_aspect:par=1,fit_mode:fit='contain',resize:method='LANCZOS',background='#000000',transparent=false}=options;
  if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>8192||h>8192||w*h>16000000)throw Error('Dimensões inválidas para redimensionamento.');if(!Number.isFinite(par)||par<.25||par>4)throw Error('Aspecto de pixel inválido.');if(!['canvas','contain','cover'].includes(fit))throw Error('Ajuste ao quadro inválido.');
  let fitted;
- if(fit==='canvas'){if(image.width>w||image.height>h)throw Error('A tela deve ser maior que a imagem. Aumente largura/altura ou use Encaixar.');fitted=image;}
+ if(fit==='canvas'){
+  if(image.width<=w&&image.height<=h)fitted=image;
+  else if(keep){const scale=Math.min(w/image.width,h/image.height);fitted=resample(image,Math.max(1,round(image.width*scale)),Math.max(1,round(image.height*scale)),method);}
+  else throw Error('A imagem não cabe sem redimensionar. Ative Manter proporção para reduzir até caber, ou aumente largura/altura.');
+ }
  else if(keep&&fit==='cover'){const ratio=w*par/h;let box;if(image.width/image.height>ratio){const cw=image.height*ratio;box=[(image.width-cw)/2,0,(image.width+cw)/2,image.height];}else {const ch=image.width/ratio;box=[0,(image.height-ch)/2,image.width,(image.height+ch)/2];}fitted=resample(image,w,h,method,box);}
  else if(keep){const scale=Math.min(w*par/image.width,h/image.height),rw=Math.min(w,Math.max(1,round(image.width*scale/par))),rh=Math.min(h,Math.max(1,round(image.height*scale)));fitted=resample(image,rw,rh,method);}
  else fitted=resample(image,w,h,method);
@@ -93,3 +97,4 @@ async function png(image){const {width,height,data}=image,head=new Uint8Array(13
 }
 root.StudioImage={decode,decodePNG,prepare,cleanup,resize,resample,png,crc32,concat,stream};if(typeof module==='object')module.exports=root.StudioImage;
 })(globalThis);
+
