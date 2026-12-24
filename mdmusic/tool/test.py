@@ -325,6 +325,28 @@ with sync_playwright() as pw:
  assert download.value.suggested_filename=='Meu Album.bin'
  assert download.value.path().read_bytes()[288:297]==b'MEU ALBUM'
 
+ # English: chosen with the flag, kept between visits; file names and results stay.
+ page.set_viewport_size({'width':1200,'height':900})
+ assert page.locator('#find a').evaluate_all('l=>l.map(a=>new URL(a.href).host)')==['vgmrips.net','www.smspower.org','chiptune.app']
+
+ page.click('.language-picker [data-language=en]')
+ assert page.locator('html').get_attribute('lang')=='en'
+ assert page.locator('#goLabel').inner_text()=='Build again · 100%' and page.locator('#results a').count()==1
+ assert 'ROM ready' in page.locator('#msg').inner_text() and page.locator('.song span').inner_text()=='named.mid'
+ left=page.evaluate("""()=>{
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),out=[]
+  for(let n;n=w.nextNode();)if(!n.parentElement.closest('script,style')&&/[ãõçáéíóúâêô]|\\b(de|para|com|música|faixa)\\b/i.test(n.nodeValue))out.push(n.nodeValue)
+  return out}""")
+ assert not left,left
+ page.reload();assert page.locator('#drop strong').inner_text()=='＋ Drop songs, folders or a ZIP'
+ page.locator('#files').set_input_files([file('faixa — não é.vgm',bytes([255])*200),file('named.mid',smf)])
+ page.wait_for_function('!busy')
+ assert page.locator('#msg').inner_text()=='faixa — não é.vgm — Invalid VGM header or VGM larger than 32 MiB'
+ page.click('.language-picker [data-language=pt]')
+ assert 'Cabeçalho VGM inválido' in page.locator('#msg').inner_text()
+ assert page.locator('#drop strong').inner_text()=='＋ Arraste músicas, pastas ou ZIP'
+ assert not errors
+ print('RESULT Portuguese and English OK')
  # Local custom stubs: preserve extra FM bank on both engines and show its name.
  page.locator('#stubOptions').evaluate('(el)=>el.open=true')
  for engine,capacity in [(4,'4'),(6,'8')]:

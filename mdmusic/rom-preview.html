@@ -5,13 +5,16 @@
 <script>
 'use strict'
 const statusEl=document.getElementById('status')
+let english=false
+try{english=localStorage.getItem('studio-language')==='en'}catch{}
+if(english){document.documentElement.lang='en';document.title='MDMusic · Test ROM';statusEl.textContent='Waiting for the ROM…'}
 let started=false
 window.addEventListener('message',event=>{
  if(started||event.source!==parent||event.origin!==location.origin||event.data?.type!=='mdmusic-test-rom')return
  const file=event.data.file
  if(!(file instanceof File)||!file.size||!file.name.toLowerCase().endsWith('.bin'))return
  started=true
- statusEl.textContent='Carregando Genesis Plus GX…'
+ statusEl.textContent=english?'Loading Genesis Plus GX…':'Carregando Genesis Plus GX…'
  // File is structured-cloned from the generator, never hosted or uploaded.
  // EmulatorJS v4.2.3 accepts File directly and preserves its extension.
  const base='https://cdn.emulatorjs.org/4.2.3/data/'
@@ -41,7 +44,7 @@ window.addEventListener('message',event=>{
   EJS_disableDatabases:true,EJS_disableLocalStorage:true,
   EJS_ready:()=>{statusEl.hidden=true;clearTimeout(timeout)}
  })
- const fail=()=>{statusEl.hidden=false;statusEl.textContent='Não foi possível carregar o emulador. Feche e tente novamente ou baixe a ROM.'}
+ const fail=()=>{statusEl.hidden=false;statusEl.textContent=english?'The emulator could not be loaded. Close and try again, or download the ROM.':'Não foi possível carregar o emulador. Feche e tente novamente ou baixe a ROM.'}
  const timeout=setTimeout(fail,60000)
  const script=document.createElement('script')
  script.src=base+'loader.js';script.referrerPolicy='no-referrer'
