@@ -140,7 +140,14 @@ class NativeImageTests(unittest.TestCase):
 
     def test_invalid_preparation_and_resize_inputs(self):
         image=np.zeros((8,8,4),np.uint8);cases=[image_case(image,'prepare',v) for v in ({'brightness':-1},{'contrast':3},{'sharpness':4},{'jpeg_cleanup':1.1},{'crop':[0,0,9,8]})]
-        cases +=[image_case(image,'resize',v) for v in ({'width':0,'height':3},{'width':8193,'height':3},{'width':3,'height':3,'pixel_aspect':0},{'width':3,'height':3,'fit_mode':'bad'},{'width':3,'height':3,'fit_mode':'canvas'})]
+        cases +=[image_case(image,'resize',v) for v in ({'width':0,'height':3},{'width':8193,'height':3},{'width':3,'height':3,'pixel_aspect':0},{'width':3,'height':3,'fit_mode':'bad'},{'width':3,'height':3,'fit_mode':'canvas','keep_aspect':False})]
         for result in run(cases):self.assertIn('error',result)
+
+    def test_canvas_reduces_larger_image_with_pixel_aspect(self):
+        image=np.full((100,100,4),255,np.uint8)
+        for width,height,par,size in ((80,70,1,(70,70)),(80,70,1.25,(56,70)),(40,70,1.25,(40,50))):
+            result=run([image_case(image,'resize',{'width':width,'height':height,'fit_mode':'canvas','pixel_aspect':par,'background':'#000000'})])[0]
+            pixels=np.frombuffer(base64.b64decode(result['data']),np.uint8).reshape(height,width,4);ys,xs=np.nonzero(pixels[:,:,0]>127)
+            self.assertEqual((xs.max()-xs.min()+1,ys.max()-ys.min()+1),size)
 
 if __name__=='__main__':unittest.main()

@@ -83,7 +83,7 @@ function resizeOptions(){return {width:Number($('width').value),height:Number($(
 function updateAspectControls(){
  $('aspectprofile').disabled=busy||!$('aspect').checked;
  $('parcustom').disabled=busy||!$('aspect').checked||$('aspectprofile').value!=='custom';
- $('fitmode').disabled=busy||!$('ratio').checked;
+ $('fitmode').disabled=busy||$('centerCanvas')?.checked||!$('ratio').checked;
  try{$('aspectinfo').textContent=$('aspect').checked?'Prévia de TV · pixel '+pixelAspect().toFixed(3)+' : 1 · PNG/ROM permanecem na resolução escolhida.':'Correção desligada · pixels quadrados.'}catch(e){$('aspectinfo').textContent=e.message}
 }
 $('aspect').onchange=()=>{if($('aspect').checked)$('ratio').checked=true;invalidateEdits()};
@@ -143,4 +143,4 @@ setupNativeStudio('sms');
 
 $('conversion').onchange=()=>{$('paircontrols').hidden=$('conversion').value!=='pairs';$('emersoncontrols').hidden=$('conversion').value!=='emerson';$('dither').disabled=$('conversion').value==='emerson'};$('pairstrength').oninput=()=>{$('pairmixvalue').textContent=$('pairstrength').value+'%'};$('pairdistance').oninput=()=>{$('pairdistancevalue').textContent=$('pairdistance').value};
 
-if($('centerCanvas'))$('centerCanvas').onchange=()=>{if($('centerCanvas').checked){$('ratio').checked=false;$('rommode').value='auto';}status('Quantize novamente para atualizar a centralização no tamanho escolhido.');};
+if($('centerCanvas'))$('centerCanvas').onchange=()=>{if($('centerCanvas').checked)$('rommode').value='auto';invalidateEdits();};

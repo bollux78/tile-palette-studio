@@ -77,7 +77,7 @@ function resize(image,options){
  let fitted;
  if(fit==='canvas'){
   if(image.width<=w&&image.height<=h)fitted=image;
-  else if(keep){const scale=Math.min(w/image.width,h/image.height);fitted=resample(image,Math.max(1,round(image.width*scale)),Math.max(1,round(image.height*scale)),method);}
+  else if(keep){const scale=Math.min(w*par/image.width,h/image.height);fitted=resample(image,Math.min(w,Math.max(1,round(image.width*scale/par))),Math.min(h,Math.max(1,round(image.height*scale))),method);}
   else throw Error('A imagem não cabe sem redimensionar. Ative Manter proporção para reduzir até caber, ou aumente largura/altura.');
  }
  else if(keep&&fit==='cover'){const ratio=w*par/h;let box;if(image.width/image.height>ratio){const cw=image.height*ratio;box=[(image.width-cw)/2,0,(image.width+cw)/2,image.height];}else {const ch=image.width/ratio;box=[0,(image.height-ch)/2,image.width,(image.height+ch)/2];}fitted=resample(image,w,h,method,box);}
