@@ -21,8 +21,9 @@ with sync_playwright() as pw:
  page.on('response',lambda r:print('HTTP',r.status,r.url) if r.status>=400 else None)
  page.on('request',lambda r:errors.append(r.method) if r.method!='GET' else None)
  page.goto(base)
- assert page.locator('h1').evaluate("(el) => getComputedStyle(el).fontStyle")=='italic'
- assert page.locator('h1 em').evaluate("(el) => getComputedStyle(el).fontStyle")=='italic'
+ assert page.locator('h1 img').evaluate("async el=>{await el.decode();return el.naturalWidth}")==1920
+ assert page.locator('h1 img').get_attribute('alt')=='MDMusic Studio'
+ assert page.locator('#chips li').count()>10
  xg2=bytes(page.evaluate("async v => Array.from(await convertVGM(new Uint8Array(v)))",list(v+cmd)))
  xgc=gzip.decompress(__import__('base64').b64decode((Path(__file__).parent/'tone.b64').read_text()))
  rf=bytearray(128);rf[:4]=b'Vgm '
@@ -61,7 +62,8 @@ with sync_playwright() as pw:
   assert len(r)==int.from_bytes(r[420:424],'big')+1 and len(r)<=int(size)*1048576
   assert r[256:264]==(b'SEGA MEG' if size=='4' else b'SEGA SSF')
   assert sum(x[0] for x in struct.iter_unpack('>H',r[512:]))%65536==int.from_bytes(r[398:400],'big')
-  assert [r[0x1101d+i*64] for i in range(10)]==[1,3,5,5,3,3,2,5,5,2]
+  # A VGM of samples alone (beat.vgz, beat.vgm) is recorded.
+  assert [r[0x1101d+i*64] for i in range(10)]==[1,5,5,5,5,3,2,5,5,2]
   for i in range(10):
    p=0x11010+i*64
    assert struct.unpack_from('>I',r,p+56)[0]!=0xffffffff
@@ -85,8 +87,12 @@ with sync_playwright() as pw:
   title=struct.unpack_from('>I',r,0x11010+52)[0]
   chars,progress=struct.unpack_from('>HH',r,title)
   assert chars>36 and progress==3
-  assert b'EXERCISE HORIZONTAL TITLE SCROLLING.MID' in r[title+40:title+40+chars]
+  assert b'EXERCISE HORIZONTAL TITLE SCROLLING.MID' in r[title+88:title+88+chars]
   assert r[0x16000:0x16004]==bytes.fromhex('70003039')
+  # The wallpaper has a place of its own, and the silence of the XGM driver stays empty.
+  wall=struct.unpack_from('>I',r,0x17600)[0]
+  assert wall>=0x40000 and struct.unpack_from('>H',r,wall)[0]==62 and struct.unpack_from('>H',r,wall+34+14)[0]==0x204
+  assert not any(r[0x17e00:0x18000])
   assert r[288:305]==b'MDMUSIC STUDIO 05'
   f=0x2e8c if engine=='4' else 0x2d94
   assert hashlib.sha256(r[f:f+3072]).hexdigest()=='58b0b7395bafc2487bb734f27845f9c07553785fa6e88f1be2b0d854a07baae1'
@@ -96,9 +102,11 @@ with sync_playwright() as pw:
   assert len(set(r[pos:pos+n]))>100
   assert max(r[pos:pos+n])>=245
  page.set_viewport_size({'width':375,'height':812})
- print('RESULT viewport',page.evaluate('document.documentElement.scrollWidth'))
+ width=page.evaluate('document.documentElement.scrollWidth')
+ print('RESULT viewport',width)
+ assert width<=375
  assert not errors
- # Native Master System PSG: NTSC/PAL waits, all four channels and loop.
+ # Master System PSG: NTSC/PAL waits, all four channels and loop, on the XGM2 driver.
  page.click('#clear')
  psg=bytearray(64);psg[:4]=b'Vgm '
  # version 1.50, Sega VDP PSG, no YM2413/YM2612.
@@ -111,26 +119,34 @@ with sync_playwright() as pw:
  page.locator('#files').set_input_files([file('sms.vgm',bytes(psg)),file('sms.vgz',gzip.compress(psg))])
  page.wait_for_function('!busy')
  assert page.locator('.song').count()==2
- assert page.locator('.song .duration').all_text_contents()==['0:00*','0:00*']
- assert page.locator('.song small').all_text_contents()==['VGM → XGC · 1 KiB','VGZ → XGC · 1 KiB']
+ assert page.locator('.song .duration').all_text_contents()==['0:00','0:00']
+ assert page.locator('.song small').all_text_contents()==[x+' SN76489 → XG2 · SN7 ORIGINAL / SN7 ENHANCED 1 / SN7 ENHANCED 2 · 5 KiB' for x in('VGM','VGZ')]
  x=bytes(page.evaluate('Array.from(tracks[0].bytes)'))
- assert len(x)<512 and x[252:256]==bytes([0,0,1,0])
- assert x[260:263]==bytes([1,1,1])
- assert x[-4:]==bytes([252,3,0,0])
+ # XG2, 60 Hz, packed, no samples, one page of FM and one of PSG that loops.
+ assert x[:8]==bytes([16,8,0,0,1,0,1,0]) and set(x[10:256])=={255} and len(x)==768
+ assert page.evaluate('[durationXG2(tracks[0].bytes).loop,xg2Unpack(tracks[0].bytes,512,true,false).cmds.filter(c=>!c.end&&c.data[0]>>4>7).length>0]')==[True,True]
  assert bytes(page.evaluate('Array.from(tracks[1].bytes)'))==x
  page.select_option('#engine','4');page.select_option('#limit','4')
  with page.expect_download(timeout=20000) as download:
   page.click('#go');page.wait_for_function('!busy')
  r=download.value.path().read_bytes()
- assert [r[0x1101d+i*64] for i in range(2)]==[2,2]
+ assert [r[0x1101d+i*64] for i in range(2)]==[3,3]
  addr,n=struct.unpack_from('>II',r,0x11010)
  assert r[addr:addr+n]==x
- # FM files cannot silently lose their YM2413 part.
+ # A header with a YM2413 that never plays is a PSG song.
  page.click('#clear')
  fm=bytearray(psg);struct.pack_into('<I',fm,16,3579545)
  page.locator('#files').set_input_files(file('sms-fm.vgm',fm))
  page.wait_for_function('!busy')
- assert page.locator('.song').count()==0 and 'YM2413' in page.locator('#msg').inner_text()
+ assert page.locator('.song').count()==1 and page.evaluate('tracks[0].chip')=='SN76489'
+ # With notes, they cannot be lost.
+ page.click('#clear')
+ fm[64:64]=bytes.fromhex('513020511022512014')
+ struct.pack_into('<I',fm,4,len(fm)-4);struct.pack_into('<I',fm,28,0)
+ page.locator('#files').set_input_files(file('sms-fm.vgm',bytes(fm)))
+ page.wait_for_function('!busy')
+ assert page.evaluate('tracks[0].chip')=='YM2413'
+ assert page.evaluate('xg2Unpack(tracks[0].bytes,256+256*tracks[0].bytes[2],true,true).cmds.some(c=>c.data?.[0]>>4===2)')
  assert not errors
  print('RESULT Master System PSG VGM/VGZ OK')
  # Old VGM 1.01 files may be gzip-compressed despite a .vgm suffix.
@@ -142,7 +158,7 @@ with sync_playwright() as pw:
  page.locator('#files').set_input_files([file('legacy.vgm',bytes(legacy)),file('compressed.vgm',gzip.compress(legacy)),file('compressed.vgz',gzip.compress(legacy)),file('raw.vgz',bytes(legacy))])
  page.wait_for_function('!busy')
  assert page.locator('.song').count()==4
- assert page.evaluate('tracks.every(t=>t.kind===2&&t.bytes.length===tracks[0].bytes.length&&t.bytes.every((b,i)=>b===tracks[0].bytes[i]))')
+ assert page.evaluate('tracks.every(t=>t.kind===3&&t.bytes.length===tracks[0].bytes.length&&t.bytes.every((b,i)=>b===tracks[0].bytes[i]))')
  page.click('#clear')
  page.locator('#files').set_input_files(file('not-vgm.vgm',bytes([255])*200))
  page.wait_for_function('!busy')
@@ -158,7 +174,7 @@ with sync_playwright() as pw:
  page.locator('#files').set_input_files(file('loop.mod',mod))
  page.wait_for_function('!busy')
  assert page.evaluate('trackDuration(tracks[0])')=={'ms':1200,'loop':True}
- assert page.locator('.song .duration').inner_text()=='0:01*'
+ assert page.locator('.song .duration').inner_text()=='0:01'
  print('RESULT MOD duration and loop OK')
  # Exercise repeated directory reads, nested paths and ignored files.
  page.click('#clear')
@@ -179,7 +195,7 @@ with sync_playwright() as pw:
   p=0x14000+64*i
   assert r[p+8]==(i//2*2+2)%6 and r[p+4]==(i//2*2-2)%6
   assert [b'ALPHA',b'BETA',b'GAMMA'][i//2] in r[p+16:p+64]
-  assert r[p+35:p+40].endswith(b'0:01')
+  assert r[p+16:p+64].rstrip(b'\0').endswith(b' 0:01')
  assert not errors
  print('RESULT albums OK')
  page.click('#clear')
