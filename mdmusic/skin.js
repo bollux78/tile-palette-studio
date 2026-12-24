@@ -5,27 +5,29 @@ function installSkin(rom,table){
  const patch=(p,old,hex)=>{if(!b(old).every((x,i)=>rom[p+i]===x))throw Error('Núcleo incompatível com interface gráfica: '+p.toString(16));rom.set(b(hex),p)}
  const jump=(p,old,addr,op='4ef9')=>patch(p,old,op+addr.toString(16).padStart(8,'0')+'4e71'.repeat((old.length/2-6)/2))
  const nop=p=>patch(p,'4eb90003943c','4e714e714e71')
- if([[0x16000,0x17600],[0x13010,0x13c10],[0x17600,0x19400],[0x19400,SKIN_TITLE_FREE]].some(([a,z])=>rom.subarray(a,z).some(x=>x)))throw Error('Área gráfica ocupada no stub')
+ // The MIDI engine 06E keeps the table of its samples at $18000: nothing of the player may live there.
+ if([[0x16000,0x17600],[0x13010,0x13c10],[0x17600,0x18000],[0x19400,SKIN_TITLE_FREE]].some(([a,z])=>rom.subarray(a,z).some(x=>x)))throw Error('Área gráfica ocupada no stub')
  rom.set(b(SKIN_CODE),0x16000);v.setUint32(0x11008,table)
  if(SKIN_ART.tileCount!==226||b(SKIN_ART.tiles).length!==0x1c40)throw Error('Arte incompatível')
  if(SKIN_EXTRA.length>0x2800||rom.subarray(0x1bc00,SKIN_TITLE_FREE).some(x=>x))throw Error('Área da ajuda ocupada no stub')
  rom.set(b(SKIN_EXTRA),0x1bc00)
- // Picture behind the list: tiles, then its map (tool/logo.py).
- // $17e00-$17fff stays empty: the XGM driver plays it as silence on the PCM channels that are idle.
- if(SKIN_ART.logo.length>0x2800||SKIN_ART.logoMap.length>0x1000)throw Error('Fundo da lista grande demais')
- rom.set(b(SKIN_ART.logoMap),0x17600);rom.set(b(SKIN_ART.logo),0x18000)
+ rom.set(b(SKIN_WALL),0x17604);rom.set(b(SKIN_PAD),0x17a00)
  rom.set(b(SKIN_ART.tiles),0x19400);rom.set(b(SKIN_ART.map),0x1b040)
  rom.set(b(SKIN_ART.palette),0x1b900);rom.set(b(SKIN_ART.detail),0x1b980);rom.set(b(SKIN_ART.status),0x1ba00);rom.set(b(SKIN_ART.activity),0x1ba40)
  const text=(p,old,now)=>{if(now.length>old.length)throw Error('Texto longo');patch(p,[...enc.encode(old)].map(x=>x.toString(16).padStart(2,'0')).join(''),[...enc.encode(now.padEnd(old.length))].map(x=>x.toString(16).padStart(2,'0')).join(''))}
  jump(0x39bde,'4eb900039664',SKIN_ENTRY.init,'4eb9')
  jump(0x3fdae,'4eb900039188',SKIN_ENTRY.coldscreen,'4eb9')
  // XGM2: a resume order not yet obeyed also counts as playing, or the end of a pause would skip the song.
+ // XG2 samples may be anywhere in the ROM (share-pcm.js): the site checks the table, the player only counts it.
+ patch(0x3ec58,'bc836500001a','600000224e71');patch(0x3ec8c,'4a8667000016','6000002c4e71')
  patch(0x36f36,'02400010e948','02400018eb48');for(const p of [0x3f46e,0x3f548])patch(p,'203c00000110','203c00000310')
- // Loop switch, PCM volume and help (tool/extra.s).
+ // Loop switch, FM volume and help (tool/extra.s).
  jump(0x3a2e6,'4ef90003fc60',SKIN_ENTRY.started)
  jump(0x3a86c,'7000303900fffa04',SKIN_ENTRY.next)
  jump(0x330ca,'527900fffa04',SKIN_ENTRY.midinext)
  jump(0x39e54,'4a806600000a',SKIN_ENTRY.midipad)
+ // Controller: also the six-button one.
+ jump(0x390b0,'48e7200013fc000000a10003',0x17a00)
  text(0x39358,'C   PAUSE       START   LIST','C   PAUSE       START   HELP')
  text(0x3a994,'START   BACK TO PLAYLIST','START HELP  C+B PLAYLIST')
  jump(0x39cc0,'48e73000362f000e',SKIN_ENTRY.control)
@@ -124,8 +126,6 @@ function skinTitles(list,rom,table,start,end){
   rom.set(enc.encode(title.slice(0,36-tail.length).trimEnd().padEnd(37-tail.length,' ')+tail),p+42)
   v.setUint32(p+80,covers.get(t.album?.cover)||0)
   rom.set(txt,p+88)
-  // PCM volume: for each version, where its sample tables are, counted from the song data.
-  if(t.volume){const q=alloc(4*t.volume.length);v.setUint32(p+84,q);t.volume.forEach((x,j)=>v.setUint32(q+4*j,x))}
  })
  return pos
 }

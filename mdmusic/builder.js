@@ -44,11 +44,12 @@ async function midiStub(options){
  return loadAsset('midi'+options.engine+'.bin')
 }
 function finishPCM(name,bytes,rate,hq,chip=''){
- if(!hq){const t={name,bytes,kind:5,rate,chip,alts:[]};t.duration=trackDuration(t);return t}
+ const lights=visTrack(visAudio(bytes,rate))
+ if(!hq){const t={name,bytes,kind:5,rate,chip,alts:[],lights};t.duration=trackDuration(t);return t}
  if(rate>20600&&rate!==25800)throw Error('Taxa DPCM-HQ inválida')
  bytes=encodeHQ(bytes,rate)
  const mode=rate===25800?0x0cff:0x0a00|Math.min(255,Math.round(rate*256/20700))
- return {name,bytes,kind:5,rate,hq:true,chip,driverRate:(mode<<16)+(rate>>1)}
+ return {name,bytes,lights,kind:5,rate,hq:true,chip,driverRate:(mode<<16)+(rate>>1)}
 }
 async function parseFile(name,bytes,rate=14700,hq=false){
  let ext=name.split('.').pop().toLowerCase(),kind=0,recorded=false,vgmDuration=null,alts=[],chip=''
@@ -128,7 +129,12 @@ async function parseFile(name,bytes,rate=14700,hq=false){
    const pcm=monoPCM(x,44100,rate),names=vgmNames(vgmSource);vgmDuration=null
    return finishPCM(name,pcm,rate,hq,(names||'VGM')+' GRAVADO')
   }
-  alts=alts.filter(Boolean);recorded=!!track||/PWM/.test(chip)
+  alts=alts.filter(Boolean)
+  // Master System and other direct songs also move to the XGM2 driver, for the FM volume of the
+  // console. All versions of a song share one driver.
+  if(ext==='xgc')try{const x=await Promise.all([bytes,...alts].map(xgcToXG2));bytes=x.shift();alts=x;ext='xg2'}
+  catch(e){console.info('XGC mantido, sem volume de FM · '+name+' · '+e.message)}
+  recorded=!!track||/PWM/.test(chip)
  }
  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length),le=i=>v.getUint16(i,true)
  if(['mid','midi','smf'].includes(ext)){
@@ -158,15 +164,17 @@ async function parseFile(name,bytes,rate=14700,hq=false){
  if(kind===5)return finishPCM(name,bytes,rate,hq)
  const t={name,bytes,kind,rate,chip,alts,recorded};const d=trackDuration(t);t.duration=d.ms===null&&vgmDuration?vgmDuration:d;return t
 }
-// The copies for the PCM volume are optional: without room for them the ROM is built without.
-async function build(list,options){
- if(!options.pcm)return buildROM(list,options)
- try{return await buildROM(list,options)}catch(e){
-  if(!/ROM cheia/.test(e.message))throw e
-  return {...await buildROM(list,{...options,pcm:false}),noVolume:true}
+// Last look before the ROM leaves: no part over another one, and each one still as it was written.
+function checkROM(rom,parts){
+ const all=[...parts,{name:'player',a:0,n:0x20000,bytes:new Uint8Array(0)},{name:'silêncio do driver XGM',a:0x17e00,n:0,bytes:new Uint8Array(512)}].sort((x,y)=>x.a-y.a||x.n-y.n)
+ let end=0,last=''
+ for(const p of all){
+  if(p.n&&p.a<end)throw Error('Conflito na ROM: '+p.name+' sobre '+last)
+  if(p.n){end=p.a+p.n;last=p.name}
+  for(let i=0;i<p.bytes.length;i++)if(rom[p.a+i]!==p.bytes[i])throw Error('Dados alterados na ROM: '+p.name)
  }
 }
-async function buildROM(list,options){
+async function build(list,options){
  const {limit,engine,fm,allowed,sf}=options,ssf=limit>4,mids=list.filter(t=>t.kind===1),base=engine===4?0x60000:262144
  if(!list.length||list.length>playlistMax(options))throw Error('Selecione de 1 a '+playlistMax(options)+' músicas')
  const report=options.progress?async(p,label)=>{options.progress(p,label);await new Promise(r=>setTimeout(r,0))}:async()=>{}
@@ -254,16 +262,48 @@ async function buildROM(list,options){
   if(ssf&&n>2*MiB&&t.kind!==5)throw Error('Faixa acima de 2 MiB')
   if(ssf&&t.kind===5&&n>2*MiB)n=align(n,32768)
   if(pos+n>(ssf?limit*MiB:4*MiB-(t.kind===5?256:0)))throw Error('ROM cheia')
-  const a=pos;rom.set(bytes,pos);rom.fill(t.hq?(t.bytes[8]?136:0):128,pos+bytes.length,pos+n);pos+=n
+  const a=pos;parts.push({name:t.name,a,n,bytes});rom.set(bytes,pos);rom.fill(t.hq?(t.bytes[8]?136:0):128,pos+bytes.length,pos+n);pos+=n
   const entry={t,bytes,a,n};stored.push(entry);return entry
  }
- const pool=new Map(),limitROM=ssf?limit*MiB:4*MiB-256
- function volume(e,t){
-  if(e.volume!==undefined)return e.volume
-  const from=ssf?Math.floor(e.a/524288)*524288:0,to=ssf?from+3*MiB:limitROM
-  return e.volume=pcmVolumeTables(rom,e,t.kind,pool,(n,k)=>{
-   const p=align(pos,k);if(p+n>limitROM)throw Error('ROM cheia');if(p+n>to)return -1;pos=p+n;return p
-  },(a,n)=>a>=from&&a+n<=to)
+ const limitROM=ssf?limit*MiB:4*MiB-256
+ // XG2 songs leave their samples in one pool. In SSF ROMs a song and its samples share a window: whole songs there.
+ const pool=new Map(),room=n=>{const p=align(pos,256);if(p+n>limitROM)throw Error('ROM cheia');pos=p+n;return p}
+ // Every part of the ROM that must reach the console as it was written: see checkROM.
+ const parts=[]
+ // Wallpapers have slots of their own. The one of the playlist comes before the songs. SSF ROMs
+ // keep them all in the part that never changes bank.
+ const wallAt=new Map();
+ // Free there: up to the titles at $6e000, except for the code of the 04G engine and the tables of long playlists.
+ let [ssfWall,ssfEnd]=mids.length&&engine===4?alternate?[0,0]:[0x60000,0x6e000]:[0x40000,alternate?0x60000:0x6e000]
+ const putWall=w=>{
+  const b=wallBlock(w),same=[...wallAt.keys()].find(x=>x.length===b.length&&x.every((y,i)=>y===b[i]));if(same)return wallAt.get(same)
+  const n=align(b.length,2);let at;if(ssf){at=ssfWall;if(at+n>ssfEnd)return 0;ssfWall+=n}else{at=align(pos,2);if(at+n>limitROM)return 0;pos=at+n}
+  if(rom.subarray(at,at+n).some(x=>x))throw Error('Espaço do papel de parede ocupado')
+  rom.set(b,at);wallAt.set(b,at);parts.push({name:'papel de parede',a:at,n,bytes:b});return at
+ }
+ if(options.wallpaper!==''){
+  const at=putWall(options.wallpaper?.block?options.wallpaper:await loadWallpaper(options.wallpaper||WALLPAPERS[0][0]))
+  if(!at&&!ssf)throw Error('ROM cheia');v.setUint32(WALL_POINTER,at)
+ }
+ // The pictures of the albums come before the songs too, or a full playlist would push them out.
+ const albumAt=new Map();let noWall=0
+ if(options.albumWalls!==false)for(const album of new Set(list.map(t=>t.album).filter(Boolean))){
+  let w=null;try{w=await albumWallpaper(album)}catch(e){console.info('Fundo do álbum · '+album.name+' · '+e.message)}
+  if(!w)continue
+  const at=putWall(w);if(at)albumAt.set(album,at);else if(ssf)noWall++;else throw Error('ROM cheia')
+ }
+ function placeSong(bytes,t){
+  const same=stored.find(x=>x.t.kind===t.kind&&x.bytes.length===bytes.length&&x.bytes.every((b,i)=>b===bytes[i]));if(same)return same
+  const loose=ssf||t.kind!==3?null:xg2Loose(bytes);if(!loose)return place(bytes,t)
+  // A sample that ends where its song starts would be the empty mark of the table: move the song.
+  if(loose.blocks.some(x=>pool.has(x.key)&&pool.get(x.key)+x.data.length===align(pos,256)))pos=align(pos,256)+256
+  const n=loose.image.length,a=room(n);rom.set(loose.image,a)
+  xg2Link(rom,a,loose.blocks,x=>{
+   if(!pool.has(x.key)){const p=room(x.data.length);rom.set(x.data,p);pool.set(x.key,p);parts.push({name:'samples',a:p,n:x.data.length,bytes:x.data})}
+   return pool.get(x.key)
+  })
+  parts.push({name:t.name,a,n,bytes:rom.slice(a,a+n)})
+  const entry={t,bytes,a,n};stored.push(entry);return entry
  }
  for(let i=0;i<list.length;i++){
   await report(0.60+0.30*i/list.length,'Gravando faixa '+(i+1)+' de '+list.length+'…')
@@ -274,10 +314,9 @@ async function buildROM(list,options){
    else{a=addr[mi];v.setUint16(p+14,mi++)}
   }
   else{
-   const pcm=options.pcm&&!t.recorded&&(t.kind===2||t.kind===3),put=x=>{const e=place(pcm&&t.kind===3?xg2Pairs(x)||x:x,t);return [e.a,e.n,pcm&&(t.kind===2||xg2Pairs(x))?volume(e,t):0]}
-   const first=put(t.bytes);[a,n]=first
+   const put=x=>{const e=placeSong(x,t);return [e.a,e.n]}
+   ;[a,n]=put(t.bytes)
    t.placed=(t.alts||[]).map(put)
-   const levels=[first,...t.placed].map(x=>x[2]);t.volume=levels.some(Boolean)?levels:null
   }
   v.setUint32(p,a);v.setUint32(p+4,n);v.setUint32(p+8,rate);v.setUint16(p+12,t.kind)
   const d=trackDuration(t)
@@ -288,13 +327,21 @@ async function buildROM(list,options){
  if(ssf)skinTitles(list,rom,table,0x6e000,0x80000)
  else if(skinTitleSize(list)<=SKIN_TITLE_END-SKIN_TITLE_FREE)skinTitles(list,rom,table,SKIN_TITLE_FREE,SKIN_TITLE_END)
  else pos=skinTitles(list,rom,table,align(pos,2),rom.length)
+ // Each album with a picture has it behind its songs.
+ list.forEach((t,i)=>{const at=albumAt.get(t.album);if(at)v.setUint32(v.getUint32(table+i*64+52)+84,at)})
+ // Visualizer of the detailed player, if there is room for it. Banked ROMs keep the text screen.
+ if(!ssf&&options.visual!==false){
+  const back=pos,visual=[]
+  try{v.setUint32(0x1100c,visInstall(list.map(t=>t.kind===5?[t.lights]:t.kind===2||t.kind===3?[t.bytes,...t.alts||[]].map(b=>visTrack(visNotes(b,t.kind))):null),x=>{const p=align(pos,2);if(p+x.length>limitROM)throw Error('sem espaço para o visual');rom.set(x,p);visual.push({name:'visual',a:p,n:x.length,bytes:x});pos=p+x.length;return p}));parts.push(...visual)}
+  catch(e){pos=back;v.setUint32(0x1100c,0);console.info('Visual do player · '+e.message)}
+ }
  v.setUint16(0x11000,list.length);rom[0x11002]=+ssf;rom[0x11006]=options.version??1
  v.setUint32(0,0xfffe00);v.setUint32(4,0x33000);v.setUint32(120,0x33004)
  rom.fill(32,256,512);rom.set(enc.encode(ssf?'SEGA SSF':'SEGA MEGA DRIVE'),256)
  for(let p of [288,336])rom.set(enc.encode(clean(options.name||'MDMUSIC STUDIO 05').slice(0,48)),p)
- rom[400]=74;rom.set(enc.encode('JUE'),496)
+ rom.set(enc.encode('J6'),400);rom.set(enc.encode('JUE'),496)
  const size=ssf?limit*MiB:align(pos,256)
- if(rom.subarray(0x17e00,0x18000).some(x=>x))throw Error('Silêncio do driver XGM ocupado')
+ checkROM(rom,parts)
  v.setUint32(416,0);v.setUint32(420,size-1);v.setUint32(424,0xff0000);v.setUint32(428,0xffffff)
  let sum=0
  for(let start=512;start<size;start+=MiB){
@@ -303,7 +350,7 @@ async function buildROM(list,options){
   for(let i=start;i<end;i+=2)sum+=v.getUint16(i)
  }
  v.setUint16(398,sum&65535)
- return {rom:rom.slice(0,size),used:pos}
+ return {rom:rom.slice(0,size),used:pos,noWall}
 }
 
 // The MIDI engine addresses a 4 MiB window even on SSF cartridges.

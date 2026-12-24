@@ -79,6 +79,13 @@ function renderDrum({d,vol,f,hold}){
  }
  return wave // 1.0 = one full scale operator
 }
+// The songs of a game share their drums: each sound is rendered once.
+const drumWaves=new Map()
+function drumWave(h){
+ let r=drumWaves.get(h.key)
+ if(!r){const w=renderDrum(h);let peak=0;for(const x of w)peak=Math.max(peak,Math.abs(x));if(drumWaves.size>999)drumWaves.clear();drumWaves.set(h.key,r={w,peak})}
+ return r
+}
 // kit: Fluid drums for the FM ENHANCED version; levels follow the original rhythm.
 function segaFM(b,kit=null){
  if(b.length<64||b[0]!==86||b[1]!==103||b[2]!==109||b[3]!==32)return null
@@ -126,9 +133,9 @@ function segaFM(b,kit=null){
  const tick=t=>3+Math.floor((t+735-cut)/735)
  const loop=loopTime<0?-1:tick(loopTime),total=Math.max(tick(time),loop+1)
  // 3. What the song uses.
- const usedCh=Array.from({length:9},()=>new Map()),state=new Uint8Array(64);let rhythmUsed=false,psgMin=15,latch=0
+ const usedCh=Array.from({length:9},()=>new Map()),state=new Uint8Array(64);let rhythmUsed=false,latch=0
  for(const [,r,d] of list){
-  if(r<0){if(d&128)latch=d>>4&7;if(latch&1)psgMin=Math.min(psgMin,d&15);continue}
+  if(r<0){if(d&128)latch=d>>4&7;continue}
   const old=state[r];state[r]=d
   if(r===14&&(d&32)&&(d&31))rhythmUsed=true
   const c=r&15
@@ -157,7 +164,6 @@ function segaFM(b,kit=null){
  const hits=[],reg=new Uint8Array(64),regs=[new Int16Array(256).fill(-1),new Int16Array(256).fill(-1)]
  const chan=Array.from({length:9},(_,i)=>({i,on:false,trig:false,cutoff:false,dirty:false}))
  let boost=0
- const drumPeak=()=>{let m=0;for(const h of hits)m=Math.max(m,h.peak);return m}
  // 6. Rhythm first: its peak limits how much louder the song can be.
  if(rhythmUsed){
   const r=new Uint8Array(64),open=[]
@@ -188,7 +194,7 @@ function segaFM(b,kit=null){
  for(const h of hits){
   h.hold=h.hold>=24?99:h.hold
   h.key=[h.d,h.vol,h.hold,...(h.d===0?h.f[0]:h.d===2?h.f[2]:[...h.f[1],...h.f[2]])].join()
-  if(!waves.has(h.key)){const w=renderDrum(h);let m=0;for(const x of w)m=Math.max(m,Math.abs(x));waves.set(h.key,{h,w,peak:m,count:0})}
+  if(!waves.has(h.key)){const {w,peak}=drumWave(h);waves.set(h.key,{h,w,peak,count:0})}
   const w=waves.get(h.key);w.count++;h.peak=w.peak
  }
  if(kit&&!hits.length)return null
@@ -197,9 +203,10 @@ function segaFM(b,kit=null){
   if(kind==='crash'){const x=own.slice();for(let i=0;i<Math.min(x.length,k.wave.length);i++)x[i]=x[i]*.8+k.wave[i]*g*.6;w.w=x} // short sample: keep the chip's tail
   else w.w=k.wave.map(x=>x*g)
  }
- // PSG moves in 2 dB steps; keep the original balance while using free headroom.
- const psgRoom=psgMin>=15?6:Math.min(6,psgMin*2),pcmRoom=hits.length?-20*Math.log10(Math.max(.05,drumPeak())):6
- boost=Math.max(0,Math.floor(Math.min(psgRoom,pcmRoom,6)/2)*2)
+ // One level for every song: at 0 the FM and the drums of the chip keep their balance without
+ // clipping. The enhanced version has the FM 2 dB up and the loudest drum always at -4 dB.
+ // Songs without drums only have one version: they follow the enhanced ones of the same game.
+ boost=kit||!hits.length?2:0
  const base=Math.round((6-boost)/.75)+1
  // 7. Voices.
  let now=0,lost=0,lfo=false,amLevel=0
@@ -333,7 +340,7 @@ function segaFM(b,kit=null){
   keep.forEach((q,j)=>{const z=(q.h.d===w.h.d?0:1e6)+Math.abs(q.h.vol-w.h.vol)*10+Math.abs(Math.min(24,q.h.hold)-Math.min(24,w.h.hold))+(q.h.f.join()===w.h.f.join()?0:5);if(z<min){min=z;best=j+1}})
   if(min<1e6)pcmId.set(w.h.key,best)
  }
- const samples=[],head=new Uint8Array(256),h=new DataView(head.buffer),scale=127*10**(boost/20);let size=0
+ const samples=[],head=new Uint8Array(256),h=new DataView(head.buffer),scale=kit?DRUM_TOP/Math.max(.01,...keep.map(w=>w.w.reduce((m,x)=>Math.max(m,Math.abs(x)),0))):127*10**(boost/20);let size=0
  for(let j=0;j<63;j++){
   const w=keep[j]
   if(!w){h.setUint16(j*4,65535,true);head[j*4+2]=1;continue}

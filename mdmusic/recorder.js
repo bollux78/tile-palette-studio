@@ -14,7 +14,10 @@ async function recorder(){
 }
 // mode 0: everything; 1: only the sample chips that have no translation. One pass of the song.
 // seconds: how much of the second pass follows. Returns mono floats, 1 = 16-bit full scale.
-async function recordVGM(b,rate=44100,mode=0,extra=0){
+// There is one emulator: recordings wait for each other.
+let recording=Promise.resolve()
+function recordVGM(...a){const r=recording.then(()=>recordNow(...a));recording=r.catch(()=>{});return r}
+async function recordNow(b,rate=44100,mode=0,extra=0){
  const x=await recorder()
  if(opl4ROM){const q=x.rec_rom(opl4ROM.length);new Uint8Array(x.memory.buffer).set(opl4ROM,q)}
  const p=x.rec_alloc(b.length);new Uint8Array(x.memory.buffer).set(b,p)

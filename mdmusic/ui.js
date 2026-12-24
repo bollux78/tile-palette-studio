@@ -52,10 +52,10 @@ function render(){
  if(albums.length>1||albums[0])for(const a of albums){const group=tracks.filter(t=>t.album===a),el=document.createElement('div');el.className='albumTotal';el.textContent=(a?.name||'Arquivos soltos')+' · '+group.length+' faixas · '+durationText(sumDurations(group));$('albums').append(el)}
  $('adv').hidden=$('engine').value!=='6'
  let n=tracks.some(t=>t.kind===1)&&$('engine').value==='4'?0x60000:262144
- const keep=versionsWanted()
+ const keep=versionsWanted(),shared=[]
  tracks.forEach((full,i)=>{
   const t=pickVersions(full,keep)
-  if(goesIn(t)&&(t.kind===1||!tracks.slice(0,i).some(x=>x.kind===t.kind&&x.bytes.length===t.bytes.length&&x.bytes.every((b,j)=>t.bytes[j]===b))))n+=t.bytes.length+(t.alts||[]).reduce((n,x)=>n+x.length,0)
+  if(goesIn(t)&&(t.kind===1||!tracks.slice(0,i).some(x=>x.kind===t.kind&&x.bytes.length===t.bytes.length&&x.bytes.every((b,j)=>t.bytes[j]===b)))){const all=[t.bytes,...t.alts||[]];if(t.kind===3&&+$('limit').value===4)shared.push(...all);else n+=all.reduce((n,x)=>n+x.length,0)}
   const row=document.createElement('div'),num=document.createElement('b'),info=document.createElement('div'),s=document.createElement('span'),sub=document.createElement('small')
   row.className='song';num.className='num';num.textContent=goesIn(t)?String(wanted.indexOf(full)+1).padStart(2,'0'):'–';if(!goesIn(t))row.style.opacity='.45';s.textContent=t.name;sub.textContent=(t.album?t.album.name+' · ':'')+sourceFormat(t)+(/^VG[ZM]$/.test(sourceFormat(t))?(t.chip?' '+t.chip:'')+' → '+types[t.kind]+(t.alts?.length?' · '+versionNames(t).map(x=>x.replace(' (A)','')).join(' / '):''):t.kind===5?(t.hq?' → DPCM-HQ':' → PCM'):'')+' · '+Math.ceil((t.bytes.length+(t.alts||[]).reduce((n,x)=>n+x.length,0))/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'')+(goesIn(t)?'':' · fora da ROM');info.append(s,sub);const time=document.createElement('b');time.className='duration';time.textContent=durationText(trackDuration(t));time.title='Duração de uma passagem';row.append(num,info,time)
   function btn(text,title,fn){let b=document.createElement('button');b.textContent=text;b.title=title;b.onclick=()=>{if(!busy)fn()};row.append(b)}
@@ -63,6 +63,7 @@ function render(){
   for(let [sym,j] of [['▲',i-1],['▼',i+1]])if(tracks[j])btn(sym,'Mover',()=>{tracks.splice(i,1);tracks.splice(j,0,full);render()})
   btn('×','Excluir',()=>{tracks.splice(i,1);render()});$('list').append(row)
  })
+ n+=sharedSize(shared)+(($('wallpaper').value?1:0)+($('albumWalls').checked?new Set(wanted.map(t=>t.album).filter(a=>a?.coverFile)).size:0))*9000
  $('bar').max=+$('limit').value;$('bar').value=wanted.length?n/MiB:0;$('space').textContent='Estimativa mínima · '+mb(wanted.length?n:0)
  $('go').disabled=busy||!wanted.length
  if(!tracks.length)$('list').textContent='Adicione faixas para montar a ROM.'
@@ -77,7 +78,16 @@ async function add(files){
  for(const album of new Set(entries.map(e=>e.album).filter(Boolean))){
   if(album.coverFile)try{await loadCover(album)}catch(e){errors.push(album.name+' — capa ignorada: '+e.message)}
  }
- for(const {f,album} of entries){tell((/\.vg[zm]$/i.test(f.name)?'Convertendo · ':'Lendo ')+f.name);try{if(f.size>64*MiB)throw Error('Arquivo acima de 64 MiB');tracks.push({...await parseFile(f.name,new Uint8Array(await f.arrayBuffer()),+$('rate').value,$('codec').value==='hq'),album})}catch(e){errors.push(f.name+' — '+e.message)}}
+ // Several songs at once, one for each converter and one more; the list keeps their order.
+ const read=new Array(entries.length),failed=[];let next=0,ready=0
+ async function reader(){
+  while(next<entries.length){
+   const i=next++,{f,album}=entries[i]
+   try{if(f.size>64*MiB)throw Error('Arquivo acima de 64 MiB');read[i]={...await parseFile(f.name,new Uint8Array(await f.arrayBuffer()),+$('rate').value,$('codec').value==='hq'),album}}catch(e){failed[i]=f.name+' — '+e.message}
+   ready++;tell('Preparando músicas · '+ready+' de '+entries.length+' · '+f.name)
+  }
+ }
+ await Promise.all(Array.from({length:CONVERTERS+1},reader));tracks.push(...read.filter(Boolean));errors.push(...failed.filter(Boolean))
  }catch(e){errors.push('Falha ao ler pasta. '+e.message)}
  lock(false);render();tell(errors.join('\n'),true)
 }
@@ -91,6 +101,23 @@ window.ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');if(!busy
 $('clear').onclick=()=>{tracks.length=0;render();tell('')}
 $('reset').onclick=()=>{$('sf').value='';render()}
 for(let e of document.querySelectorAll('aside input,aside select'))e.onchange=()=>{render();tell('')}
+// Wallpaper from a picture of the user: kept here, converted again when the brightness changes.
+let ownPixels=null,ownWall=null
+function drawWall(){
+ $('wallBox').hidden=$('wallpaper').value!=='custom';$('wallLevel').textContent=$('wallDim').value+'%';$('wallView').hidden=!ownPixels
+ if(!ownPixels)return
+ ownWall=packWallpaper(dimWallpaper(ownPixels,+$('wallDim').value))
+ const c=$('wallView').getContext('2d');c.putImageData(new ImageData(wallPixels(ownWall),WALL_W,WALL_H),-WALL_VIEW[0],-WALL_VIEW[1])
+ c.font='bold 9px monospace';c.fillStyle='#ccc';['01 VGM TITLE SCREEN','02 VGM STAGE 1','03 VGM BOSS'].forEach((t,i)=>c.fillText(t,14,15+i*9))
+}
+$('wallpaper').onchange=()=>{drawWall();render();tell('');if($('wallpaper').value==='custom'&&!ownPixels)$('wallFile').click()}
+$('wallPick').onclick=()=>$('wallFile').click()
+$('wallFile').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return
+ try{ownPixels=await readWallpaper(f);drawWall();tell('')}catch(x){tell(x.message,true)}
+}
+$('wallDim').oninput=()=>{$('wallLevel').textContent=$('wallDim').value+'%'}
+$('wallDim').onchange=drawWall
 $('engine').onchange=()=>{refreshStub();render();tell('')}
 $('customStub').onchange=async()=>{
  if(busy)return
@@ -137,7 +164,7 @@ $('go').onclick=async()=>{
  progress(0,'Montando a playlist…')
  try{
  await new Promise(r=>setTimeout(r,16))
- const options={limit:+$('limit').value,engine:+$('engine').value,customStub:customStubs.get(+$('engine').value)?.bytes,fm:$('fm').selectedIndex,sf:$('sf').files[0],compactLarge:$('compactLarge').checked,pcm:$('pcm').checked,version:+$('version').value,name:$('romName').value.trim(),allowed:new Set([...$('programs').querySelectorAll(':checked')].map(x=>+x.value))}
+ const options={limit:+$('limit').value,engine:+$('engine').value,customStub:customStubs.get(+$('engine').value)?.bytes,fm:$('fm').selectedIndex,sf:$('sf').files[0],compactLarge:$('compactLarge').checked,visual:$('visual').checked,albumWalls:$('albumWalls').checked,wallpaper:$('wallpaper').value==='custom'?ownWall:$('wallpaper').value,version:+$('version').value,name:$('romName').value.trim(),allowed:new Set([...$('programs').querySelectorAll(':checked')].map(x=>+x.value))}
  const parts=[]
  const buildPart=ts=>build(ts,{...options,progress:(p,label)=>{
   // Estimate by completed tracks and the actual stage of the current build.
@@ -162,11 +189,11 @@ $('go').onclick=async()=>{
  }else await generate(list.map(t=>pickVersions(t,versionsWanted())))
  progress(98,'Preparando download…')
  await new Promise(r=>setTimeout(r,0))
- const name=options.name.replace(/\.bin$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')||'MDMusic-v05EJ-FLUID-R2'
+ const name=options.name.replace(/\.bin$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')||'MDMusic-v05EJ-FLUID-T2'
  const links=parts.map(({rom},i)=>download(rom,name+(parts.length>1||!options.name?'-'+String(i+1).padStart(2,'0'):'')+'.bin',true))
  $('space').textContent='Ocupação real · '+parts.map(p=>mb(p.used)).join(' + ');$('bar').value=parts[0].used/MiB
  tell(links.length===1?'ROM pronta. Teste ou baixe o cartucho abaixo.':'Playlist dividida em '+links.length+' ROMs. Teste ou baixe cada parte abaixo.')
- if(parts.some(p=>p.noVolume))tell($('msg').textContent+' Sem espaço para o volume de PCM no console.')
+ {const n=parts.reduce((n,p)=>n+(p.noWall||0),0);if(n)tell($('msg').textContent+' '+n+(n===1?' álbum ficou':' álbuns ficaram')+' com o fundo padrão: na ROM SSF o espaço para imagens é menor.')}
  if(links.length===1)links[0].click()
  $('goFill').style.width='100%';$('goLabel').textContent='Gerar novamente · 100%'
  }catch(e){resetProgress();tell(e.message,true)}finally{button.setAttribute('aria-busy','false');lock(false)}

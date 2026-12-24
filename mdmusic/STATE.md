@@ -104,3 +104,53 @@
 - Caixa dentro da linha de baixo (chips de três vozes): som seco e mais claro, um toque isolado por vez, intervalo regular, nota copiada do baixo. The Legend of Silpheed: 64 caixas, a primeira em 35,6 s, sem bateria inventada.
 - Entrada tardia da bateria criada: testado seguir o baixo em 296 músicas reais, não melhora (88% começam com bateria); não mudou.
 - Tela: painel de cima sem alto-falante, título em 2 linhas de 32 (linhas 5 e 6), álbum na 7. Fundo do usuário no plano B ($e000, tiles em $1000, 1 px de rolagem), paleta 2 com as letras em $ccc; na ajuda e no player o plano B aponta para $4000 (vazio). Gerado por tool/logo.py (rodar uma vez sobre a arte sem fundo) + tool/skin.py. ROM: $17600.
+- 2026-12-23: FLUID-R aprovada pelo usuário e publicada na página principal (fee17bb). Daqui em diante publica-se em `mdmusic/`, não mais em `mdmusic-teste/`. A versão anterior da página principal está em cd66717. Os fontes novos do player (tool/extra.s, tool/skin.py) continuam fora do repositório, por pedido do usuário.
+## FLUID-S (ainda não publicada): visual no player
+- Tela do player (C+B) vira visualizador: Flor, Pérolas, Coluna, Cristal, Controle. ↑↓: automático, cada cena, informações (tela antiga). Automático troca a cada ~16 s numa batida. Inspirado em SINE QUA NON (Jameson Hodge); código e desenhos próprios.
+- tool/vis/vis.c (gcc-m68k-linux-gnu, -mpcrel, posição livre) -> vis-code.js; vis.js gera os desenhos e as trilhas de luz. Ponteiro em $1100c; estado em $ffd000; chamado por ctl em extra.s a cada quadro (viscall), visleave devolve os tiles da playlist.
+- Trilha de luz: lida do XGM2/XGC já convertido, por versão; PCM gravado por análise do áudio (+3 quadros); MOD sem trilha (pulso próprio); MIDI mantém a tela dele; ROM SSF não tem visual. Tamanho: ~100 KiB fixos + ~10% das músicas.
+- Sincronismo medido: 1 quadro antes na memória = mesmo quadro na tela; mantém após pausa e loop.
+- Coluna: VSCROLL por linha com o contador V (488 ciclos por linha; tudo pré-calculado); cores saem no início do apagamento.
+- Corrigido defeito antigo (já na R): soltar a pausa em XGM2 com loop desligado pulava a música; o pedido de retomada conta como tocando ($36f36, $3f46e, $3f548).
+- MIDI: visleave em `loaded`, porque o motor MIDI apaga a RAM.
+- FLUID-S2: no console a S travava ao sair do visual (START, informações, C+B). Causa: CLR na porta de dados do VDP; o 68000 lê antes de escrever e o VDP real trava. Nunca usar CLR/TST/BSET nas portas $c0000x. Conferir com lab/vdpscan.py e com o emulador rigoroso (lab/fronts: Genesis Plus GX com o CLR real e parada nessa leitura, saída 77).
+- FLUID-S3: ruído no lugar do PCM em XGC (SN7 ENHANCED 2 e outras XGC com samples), desde a R. O driver XGM toca $17f00 como silêncio nos canais parados e o fundo da playlist estava ali. $17e00-$17fff tem de ficar zerado (builder.js confere). Mapa do fundo em $17600, tiles em $18000.
+- 2026-12-23: R2 publicada na página principal (5d12c39): R + correções do ruído XGC e do pulo da pausa, sem o visual. O visual (S3) espera aprovação no console.
+- PRÓXIMO: normalização de volume. Músicas com muito sample às vezes saem baixinhas; o usuário vai dizer quais.
+## Campanha de normalização de volume, chip por chip (pedido do usuário)
+1. SN7 ENHANCED 2 (S4, espera ouvido no console): FM −3 dB, tom 3 do PSG −2 dB, bateria sem a queda antiga (whole = −2, antes 0 a 5). Bateria/FM: de −9 a −15 dB para −3 a −6 dB na maioria (Astro Warrior, E-SWAT, Golvellius, Space Harrier 3D). ENHANCED 1 e original intocados. Medida: lab/e2.js + mudo/som das amostras no emulador.
+- S4 aprovada de ouvido em 2026-12-23 ("volumes muito mais corretos").
+## FLUID-S5 (espera console): volume de FM em tempo real no lugar das cópias de PCM (pedido do usuário)
+- Regra: um só PCM por som, com pico logo abaixo do clipping; o equilíbrio é feito no FM/PSG. volume.js (4 cópias) removido.
+- C + ↑↓: 0 a −15 dB em passos de 1,5 dB (VOL 0..10; TL = 2·VOL, PSG = 0,75·VOL arredondado). `fmvol` em extra.s escreve FM_ARG_VOLUME $a0010c, PSG_ARG_VOLUME $a0010d e os bits 6/7 do comando $a00100, com ACCESS ($a00160, bit 0) livre. Reaplicado em `started`. Só kind 3 (XGM2); MOD, PCM gravado e XGC do usuário mostram "--".
+- xgc-xg2.js: SN7, YM2413, SN7 duplo e VGM direto agora viram XG2 (o driver XGM não tem volume). XGC só fica se o SGDK recusar. 60 de 60 músicas de teste convertidas.
+- Medido: nível no 0 dB igual à S4 (±0,08 dB); −15 dB exatos com o YM3438; no YM2612 o ladder effect segura os sons fracos (−12 a −14,5). PCM não muda. Quadros perdidos: 0 a 16 em 20 s, recuperados pelo driver.
+- ROM das 4 trilhas SN7: 3,78 MiB (64 faixas) -> 1,88 MiB (57 faixas).
+- S5 aprovada no console em 2026-12-23 ("ficou otimo").
+## FLUID-S6 (espera console): teto do PCM em -4 dB
+- Pedido: com o FM em 0 nenhuma faixa pode ter o PCM acima; o ouvinte só abaixa o FM. drum-pcm.js `drumScale`: a batida mais forte de cada música ENHANCED fica em -4 dB (78 de 127) e o kit inteiro desce junto. FM e PSG iguais à S5. Percussão do FM Unit original e PCM próprio dos jogos intocados.
+- Duas batidas juntas não estouram mais (soma máxima 87 nas 4 músicas medidas; na S5 passava de 127).
+## FLUID-S7 (espera console): 6 níveis de FM e repetição
+- S6: "está próximo do ideal". Pedido: metade dos níveis e repetir ao segurar, como no MIDI. VOL 0..5 = 0 a -15 dB em passos de 3 dB (TL 4·VOL; PSG 0,2,3,5,6,8). `repeat` em extra.s (contador VREP $fffa7b): 17 quadros e depois a cada 12; o motor MIDI usa 17 e 4, mas com 21 níveis.
+- S7 aprovada no console em 2026-12-23. SN7 resolvido por enquanto. O usuário vai mandar uma imagem de fundo nova (Studio: até 304x112, 160 tiles, 1 paleta, 14 cores); publicar S7 junto com ela, não antes.
+2. YM2413: em andamento (próxima fase, pedida em 2026-12-23).
+## FLUID-S8 (espera console): YM2413
+- Antes o conversor subia a música até 6 dB conforme a folga da bateria: faixas do mesmo jogo com 6 dB de diferença. Agora nível fixo: original 0 (equilíbrio do chip, medido a ±0,5 dB na mediana); ENHANCED e músicas sem bateria +2 dB; bateria ENHANCED sempre com pico em -4 dB. Mediana bateria/FM do ENHANCED: -6 dB, máximo -0,2.
+- Músicas densas do YM2413 com 2 ou 3 canais de PCM perdem quadros (até ~3,5% mais lentas). A S8 curava com samples misturados (pcmMix), mas o usuário prefere a ROM menor mesmo com até uns 3% (não é limite rígido): pcmLanes, sem mistura.
+- Medir bateria/FM por energia (total² - mudo²), não pela subtração das gravações: a subtração exagera quando há diferença de tempo.
+- Medidas: lab/fmset.js + fmlv.py + fmsum.py (referência: emu2413 do rec.wasm).
+## FLUID-S9 (espera TV): samples únicos na ROM e papel de parede modular
+- share-pcm.js: cada sample diferente fica uma vez na ROM; a tabela da música aponta para ele (o driver soma o endereço da música e fica com 24 bits). Página de silêncio depois de cada bloco: nenhum fim pode cair no começo de uma música (65535 é o fim da tabela). O player conferia a tabela contra o tamanho e recusava: $3ec58 e $3ec8c. SSF não compartilha. SN7 57 faixas 1,88 -> 1,36 MiB; YM2413 79 faixas em 2,52 (antes 52 em 3,9).
+- Papel de parede: wallpapers/ID.json + wallpaper.js + tool/wall.py (PASTA ID NOME LINHAS_ABAIXO). Vaga própria de 24 KiB antes das músicas ($68000 em SSF), ponteiro em $17600. Tiles em VRAM $1000-$5fff = 640; a área da lista (39x15 = 585) pode ser 100% única. Todo arquivo tem o mesmo tamanho: carregar qualquer um leva o mesmo tempo e o áudio sai idêntico byte a byte (lab/reg9.js + reg9.py, 33 de 33). 14 cores; a cor 9 da paleta 2 é a barra da faixa selecionada (0x204 em todos).
+- Na ajuda o plano B é esvaziado (wallmap com D3 = 0) e volta ao fechar; $4000 não é mais reservado.
+- builder.js `checkROM`: no fim confere que nenhuma parte cai sobre outra e que músicas, samples, papel de parede, visual e o silêncio do XGM estão como foram gravados.
+- Engine MIDI 06E estava quebrada desde a R, também no site ("Área gráfica ocupada no stub"): o fundo antigo ficava em $18000, onde ela guarda a tabela de samples. Resolvido com o módulo; nada do player pode ficar ali.
+- S9 vista na TV em 2026-12-23: PCB escuro escolhido como padrão.
+## FLUID-T2 (espera console): fundo por álbum, 6 botões, site rápido
+- Fundo por álbum: a imagem da pasta vira capa 40x40 e fundo (Lanczos-3 para caber na largura de 304, corta em cima e embaixo; panorâmica corta dos lados; brilho 33%, Diagonal2 0,69, 13 cores + 0x204). Ponteiro em registro+84; segue o álbum do cursor ($fffa0c); troca em 38 quadros (fade, uma parte por quadro). Também "Sua imagem…" para os álbuns sem imagem.
+- Blocos em LZ4 (16 partes de 40 tiles + mapa, deslocamento com byte alto primeiro), 4 a 14 KiB; buffer $ffd800 (1280 bytes). tool/wall.s em $17604, tool/pad.s em $17a00.
+- SSF: imagens em $40000-$6dfff; com MIDI 04G em $60000-$6dfff; com playlist longa "alternate" + 04G não cabem.
+- Baterias ENHANCED do Mega Drive sem samples misturados (drumMix removido): 68 músicas 2,73 -> 1,79 MiB, no pior caso 2,4% mais lentas. Sem folga de 256 bytes entre samples.
+- Comprimir músicas: não compensa (notas já são LZ do XGM2, -10%) e o Z80 não lê a RAM do 68000 com segurança.
+- Controle de 6 botões: X/Z volume de FM, Y playlist/player, MODE loop (no MIDI: X/Z nível de FM, MODE banco de FM). A leitura devolve os combos que já existiam. Cabeçalho J6.
+- Desempenho do site: sgdk.js lia cada byte com BigInt. tool/sgdk-fast.py corrige (saída idêntica em 213 VGMs); conversores ficam abertos (quentes), um por núcleo; músicas em paralelo. 2 núcleos: Phantasy Star 15,5 -> 3,9 s, E-SWAT 11,9 -> 2,5, Thunder Force III 27,5 -> 9,5.

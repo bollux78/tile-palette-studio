@@ -233,7 +233,7 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
   const f=frames[t]||[],q=[]
   for(const o of f){
    if(o[1]&128)latch=o[1]>>4&7
-   if(latch===4||latch===5||latch===6)q.push(o)
+   if(latch===4||latch===5||latch===6)q.push(kit&&latch===5&&o[1]&128&&(o[1]&15)<15?[o[0],Math.min(15,(o[1]&15)+1)|o[1]&0xf0]:o)
   }
   if(t===first)q.push([24,0x9f],[24,0xbf])
   const x=skip[t]?15:vol[t]
@@ -265,7 +265,7 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
     const start=!on||q.hit[s]
     if(start&&on)at(t).push([64,key(ch)])
     if(start||force||q.per[s]!==p){p=q.per[s];pitch(t,ch,clock/32/p*k.ratio)}
-    if(start||force||q.vol[s]!==v){v=q.vol[s];level(t,ch,b,v*2-db)}
+    if(start||force||q.vol[s]!==v){v=q.vol[s];level(t,ch,b,v*2-db+(kit?3:0))} // Enhanced 2 leaves room for the samples: FM 3 dB lower
     if(start||force)at(t).push([64,0xf0|key(ch)])
     on=true
    }
@@ -291,7 +291,7 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
  // Fluid level: the loudness of each piece follows its own accents. The chip volume says little
  // about the piece: a quiet low noise is still the kick of the song.
  const db={kick:0,snare:-1,tom:-2,hat:-10,open:-9,crash:-7},typical={}
- const body=list.filter(g=>g.kind==='snare'||g.kind==='kick').flatMap(g=>g.a.map(h=>h.a)).sort((a,b)=>a-b),whole=Math.min(5,(body[body.length>>1]??4)*.8)
+ const body=list.filter(g=>g.kind==='snare'||g.kind==='kick').flatMap(g=>g.a.map(h=>h.a)).sort((a,b)=>a-b),whole=-2 // the drums at full level, whatever the noise of the chip did
  for(const k in db){const a=list.filter(g=>g.kind===k).flatMap(g=>g.a.map(h=>h.a)).sort((a,b)=>a-b);typical[k]=a[a.length>>2]}
  const loudness=(k,a)=>10**((db[k]-whole-Math.max(-3,(a-(typical[k]??a))*1.4))/20)
  const all=list.flatMap(g=>g.a.map(h=>({t:h.t,f:h.f,kind:g.kind,gain:loudness(g.kind,h.a)})))
