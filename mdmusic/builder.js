@@ -1,7 +1,7 @@
 const MiB=1048576,align=(n,k)=>Math.ceil(n/k)*k,enc=new TextEncoder()
 const clean=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^ -~]/g,'?').toUpperCase()
 // The format shown in the playlist comes from the original filename.
-const sourceFormat=t=>(t.name.match(/\.(mid|midi|smf|vgm|vgz|xgc|xg2|mod|mp3|ogg|wav)$/i)?.[1].toUpperCase()||['','MID','XGC','XG2','MOD','WAV'][t.kind])
+const sourceFormat=t=>(t.name.match(/\.(mid|midi|smf|rmi|vgm|vgz|xgc|xg2|mod|mp3|ogg|wav)$/i)?.[1].toUpperCase()||['','MID','XGC','XG2','MOD','WAV'][t.kind])
 const assets=new Map()
 async function loadAsset(name){
  const fluid=name.startsWith('fluid/')
@@ -50,6 +50,34 @@ function finishPCM(name,bytes,rate,hq,chip=''){
  bytes=encodeHQ(bytes,rate)
  const mode=rate===25800?0x0cff:0x0a00|Math.min(255,Math.round(rate*256/20700))
  return {name,bytes,lights,kind:5,rate,hq:true,chip,driverRate:(mode<<16)+(rate>>1)}
+}
+// A MIDI file that follows the standard stays as it is. The others are rebuilt from what is in them: files inside a RIFF
+// container (RMID), bytes before the header or after the last track, wrong track counts, unknown chunks, cut files.
+function midiRepair(b){
+ try{MDMidi.midiInfo(b);return b}catch{}
+ const v=new DataView(b.buffer,b.byteOffset,b.length),find=(x,p,end=b.length)=>{for(;p+8<=end;p++)if(v.getUint32(p)===x)return p;return -1}
+ const h=find(0x4d546864,0,Math.min(b.length,65536));if(h<0||h+14>b.length)return b
+ const tracks=[],size=v.getUint32(h+4);let format=v.getUint16(h+8),p=h+8+(size>=6&&size<256?size:6)
+ // Where the last whole event ends, for a track that was cut.
+ const whole=(q,end)=>{
+  let last=q,status=0;const vl=()=>{let n=0;for(let i=0;i<4;i++){const x=b[q++];n=n*128+(x&127);if(!(x&128))break}return n}
+  while(q<end){vl();const a=b[q];if(a===255){const type=b[q+1];q+=2;const n=vl();q+=n;if(q>end)break;if(type===47)return {last,done:true}}
+   else if(a===240||a===247){q++;const n=vl();q+=n;status=0}
+   else{if(a&128){status=a;q++}if(!(status&128))break;q+=(status&224)===192?1:2}
+   if(q>end)break;last=q}
+  return {last,done:false}
+ }
+ while((p=find(0x4d54726b,p))>=0&&tracks.length<32){
+  const n=v.getUint32(p+4),end=p+8+n
+  if(end<=b.length){tracks.push(b.subarray(p+8,end));p=end;continue}
+  const next=find(0x4d54726b,p+8),{last}=whole(p+8,next<0?b.length:next),t=new Uint8Array(last-p-8+4);t.set(b.subarray(p+8,last));t.set([0,255,47,0],last-p-8);tracks.push(t);p=next<0?b.length:next
+ }
+ if(!tracks.length)return b
+ if(tracks.length>1&&!format)format=1
+ const o=new Uint8Array(14+tracks.reduce((n,t)=>n+8+t.length,0)),w=new DataView(o.buffer);let q=14
+ o.set([77,84,104,100,0,0,0,6]);w.setUint16(8,format);w.setUint16(10,tracks.length);w.setUint16(12,v.getUint16(h+12)||480)
+ for(const t of tracks){w.setUint32(q,0x4d54726b);w.setUint32(q+4,t.length);o.set(t,q+8);q+=8+t.length}
+ return o
 }
 async function parseFile(name,bytes,rate=14700,hq=false){
  let ext=name.split('.').pop().toLowerCase(),kind=0,recorded=false,vgmDuration=null,alts=[],chip=''
@@ -136,8 +164,9 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   catch(e){console.info('XGC mantido, sem volume de FM · '+name+' · '+e.message)}
   recorded=!!track||/PWM/.test(chip)
  }
+ if(['mid','midi','smf','rmi'].includes(ext))bytes=midiRepair(bytes)
  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length),le=i=>v.getUint16(i,true)
- if(['mid','midi','smf'].includes(ext)){
+ if(['mid','midi','smf','rmi'].includes(ext)){
   MDMidi.midiInfo(bytes);MDMidi06.events(bytes);kind=1
  }else if(ext==='xgc'){
   kind=2;let i=256+le(252)*256

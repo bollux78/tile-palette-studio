@@ -1,4 +1,4 @@
-const audioName=name=>/\.(mid|midi|smf|vgm|vgz|xgc|xg2|mod|wav|mp3|ogg)$/i.test(name)
+const audioName=name=>/\.(mid|midi|smf|rmi|vgm|vgz|xgc|xg2|mod|wav|mp3|ogg)$/i.test(name)
 const zipName=name=>/\.zip$/i.test(name)
 const natural=(a,b)=>a.localeCompare(b,'pt-BR',{numeric:true,sensitivity:'base'})
 function selectedFiles(files){

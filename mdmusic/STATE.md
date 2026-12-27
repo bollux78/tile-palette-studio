@@ -154,3 +154,4 @@
 - Comprimir músicas: não compensa (notas já são LZ do XGM2, -10%) e o Z80 não lê a RAM do 68000 com segurança.
 - Controle de 6 botões: X/Z volume de FM, Y playlist/player, MODE loop (no MIDI: X/Z nível de FM, MODE banco de FM). A leitura devolve os combos que já existiam. Cabeçalho J6.
 - Desempenho do site: sgdk.js lia cada byte com BigInt. tool/sgdk-fast.py corrige (saída idêntica em 213 VGMs); conversores ficam abertos (quentes), um por núcleo; músicas em paralelo. 2 núcleos: Phantasy Star 15,5 -> 3,9 s, E-SWAT 11,9 -> 2,5, Thunder Force III 27,5 -> 9,5.
+- MIDI import (2026-12-27): midiRepair in builder.js rebuilds files that the strict check refuses (RIFF/RMID container, junk around the song, wrong track count or format, unknown chunks, cut tracks). Valid files are not touched. .rmi accepted. Test: python3 mdmusic/tool/test-midi.py URL
