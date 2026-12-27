@@ -67,3 +67,7 @@ https://github.com/bollux78/tile-palette-studio/tree/main/mdmusic/tool/rec The Y
 cpu.gz (WebAssembly, used only to turn MIDI into VGM, XGC and XG2): Musashi 68000 emulator by Karl Stenerud (MIT,
 https://github.com/kstenerud/Musashi) and z80 by Nicolas Allemand (MIT, https://github.com/superzazu/z80).
 Source and build script: https://github.com/bollux78/tile-palette-studio/tree/main/mdmusic/tool/cpu
+
+Master System ROMs (master.js, master-midi.js, master-any.js, master-rom.js, sms.gz)
+Original MDMusic code, Z80 player included. Its font is the default one of SGDK (MIT). The instruments for the programmable voice
+of the YM2413 come from GENMIDI of Freedoom (BSD-3-Clause, https://freedoom.github.io/).

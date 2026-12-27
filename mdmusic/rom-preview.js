@@ -16,9 +16,10 @@
    if(dialog.open)return
    opener=button
    document.getElementById('previewName').textContent=file.name
+   const sms=/\.sms$/i.test(file.name);document.getElementById('smsKeys').hidden=!sms;document.getElementById('mdKeys').hidden=sms
    const frame=document.createElement('iframe')
-   showTitle(frame,'Emulador Mega Drive');frame.allow='autoplay; fullscreen; gamepad';frame.allowFullscreen=true
-   frame.src='rom-preview.html?v=4'
+   showTitle(frame,sms?'Emulador Master System':'Emulador Mega Drive');frame.allow='autoplay; fullscreen; gamepad';frame.allowFullscreen=true
+   frame.src='rom-preview.html?v=5'
    frame.addEventListener('load',()=>{
     if(frame.isConnected&&dialog.open)frame.contentWindow.postMessage({type:'mdmusic-test-rom',file},location.origin)
    },{once:true})

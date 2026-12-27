@@ -29,7 +29,7 @@ function download(bytes,name,save){
  return a
 }
 function resetProgress(){
- $('go').classList.remove('active');$('goFill').style.width='0%';show($('goLabel'),'Gerar ROM .bin')
+ $('go').classList.remove('active');$('goFill').style.width='0%';show($('goLabel'),onMaster()?'Gerar ROM .sms':'Gerar ROM .bin')
 }
 // One folder or ZIP in the playlist: the ROM takes the name of the game. A typed name always wins.
 let autoName=''
@@ -41,7 +41,8 @@ function nameROM(){
 }
 const versionsWanted=()=>({fm:$('keepFM').checked,sn1:$('keepSN1').checked,sn2:$('keepSN2').checked})
 // Songs that are one long recording can stay out of the ROM.
-const goesIn=t=>t.kind!==5||$('keepPCM').checked,inROM=()=>tracks.filter(goesIn)
+const onMaster=()=>$('console').value==='sms'
+const goesIn=t=>onMaster()?masterReady(t):t.kind!==5||$('keepPCM').checked,inROM=()=>tracks.filter(goesIn)
 function render(){
  nameROM()
  const wanted=inROM(),left=tracks.length-wanted.length
@@ -57,14 +58,15 @@ function render(){
   const t=pickVersions(full,keep)
   if(goesIn(t)&&(t.kind===1||!tracks.slice(0,i).some(x=>x.kind===t.kind&&x.bytes.length===t.bytes.length&&x.bytes.every((b,j)=>t.bytes[j]===b)))){const all=[t.bytes,...t.alts||[]];if(t.kind===3&&+$('limit').value===4)shared.push(...all);else n+=all.reduce((n,x)=>n+x.length,0)}
   const row=document.createElement('div'),num=document.createElement('b'),info=document.createElement('div'),s=document.createElement('span'),sub=document.createElement('small')
-  row.className='song';num.className='num';num.textContent=goesIn(t)?String(wanted.indexOf(full)+1).padStart(2,'0'):'–';if(!goesIn(t))row.style.opacity='.45';s.textContent=t.name;const line=sourceFormat(t)+(/^VG[ZM]$/.test(sourceFormat(t))?(t.chip?' '+t.chip:'')+' → '+types[t.kind]+(t.alts?.length?' · '+versionNames(t).map(x=>x.replace(' (A)','')).join(' / '):''):t.kind===5?(t.hq?' → DPCM-HQ':' → PCM'):'')+' · '+Math.ceil((t.bytes.length+(t.alts||[]).reduce((n,x)=>n+x.length,0))/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'');sub.append(t.album?t.album.name+' · ':'');line.split(/(GRAVADO)/).forEach(x=>sub.append(x==='GRAVADO'?words(x):x));if(!goesIn(t))sub.append(words(' · fora da ROM'));info.append(s,sub);const time=document.createElement('b');time.className='duration';time.textContent=durationText(trackDuration(t));showTitle(time,'Duração de uma passagem');row.append(num,info,time)
+  row.className='song';num.className='num';num.textContent=goesIn(t)?String(wanted.indexOf(full)+1).padStart(2,'0'):'–';if(!goesIn(t))row.style.opacity='.45';s.textContent=t.name;const line=onMaster()?sourceFormat(t)+(t.chip?' '+t.chip:''):sourceFormat(t)+(/^VG[ZM]$/.test(sourceFormat(t))?(t.chip?' '+t.chip:'')+' → '+types[t.kind]+(t.alts?.length?' · '+versionNames(t).map(x=>x.replace(' (A)','')).join(' / '):''):t.kind===5?(t.hq?' → DPCM-HQ':' → PCM'):'')+' · '+Math.ceil((t.bytes.length+(t.alts||[]).reduce((n,x)=>n+x.length,0))/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'');sub.append(t.album?t.album.name+' · ':'');line.split(/(GRAVADO)/).forEach(x=>sub.append(x==='GRAVADO'?words(x):x));if(!goesIn(t))sub.append(words(onMaster()?' · ainda sem conversão para Master System':' · fora da ROM'));else if(onMaster())sub.append(words(t.master?' · toca direto':' · vira '+masterNames(t)));info.append(s,sub);const time=document.createElement('b');time.className='duration';time.textContent=durationText(trackDuration(t));showTitle(time,'Duração de uma passagem');row.append(num,info,time)
   function btn(text,title,fn){let b=document.createElement('button');b.textContent=text;showTitle(b,title);b.onclick=()=>{if(!busy)fn()};row.append(b)}
   if(t.kind===2||t.kind===3)btn('↓','Salvar para SD',()=>download(t.bytes,t.name.replace(/\.[^.]+$/,t.kind===3?'.xg2':'.xgc')))
   for(let [sym,j] of [['▲',i-1],['▼',i+1]])if(tracks[j])btn(sym,'Mover',()=>{tracks.splice(i,1);tracks.splice(j,0,full);render()})
   btn('×','Excluir',()=>{tracks.splice(i,1);render()});$('list').append(row)
  })
  n+=sharedSize(shared)+(($('wallpaper').value?1:0)+($('albumWalls').checked?new Set(wanted.map(t=>t.album).filter(a=>a?.coverFile)).size:0))*9000
- $('bar').max=+$('limit').value;$('bar').value=wanted.length?n/MiB:0;show($('space'),'Estimativa mínima · '+mb(wanted.length?n:0))
+ if(onMaster()){$('bar').hidden=true;$('space').textContent='';$('go').disabled=busy||!wanted.length;if(!tracks.length)$('list').append(words('Adicione faixas para montar a ROM.'));return}
+ $('bar').hidden=false;$('bar').max=+$('limit').value;$('bar').value=wanted.length?n/MiB:0;show($('space'),'Estimativa mínima · '+mb(wanted.length?n:0))
  $('go').disabled=$('pack').disabled=busy||!wanted.length
  if(!tracks.length)$('list').append(words('Adicione faixas para montar a ROM.'))
 }
@@ -100,6 +102,15 @@ window.ondragleave=()=>$('drop').classList.remove('over')
 window.ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');if(!busy)add(droppedFiles(e.dataTransfer))}
 $('clear').onclick=()=>{tracks.length=0;render();tell('')}
 $('reset').onclick=()=>{$('sf').value='';render()}
+// The same playlist makes a ROM for each console; the choice stays for the next visit.
+function setConsole(){
+ const sms=onMaster();for(const id of ['smsOptions','smsHint'])$(id).hidden=!sms;for(const id of ['mdOptions','modeHint','mdFiles'])$(id).hidden=sms
+ for(const x of document.querySelectorAll('footer small+small'))x.hidden=sms===!x.id
+ try{localStorage.setItem('mdmusic-console',$('console').value)}catch{}
+ $('machine').textContent=sms?'MASTER SYSTEM':'MEGA DRIVE'
+ render();tell('')
+}
+$('console').onchange=setConsole
 for(let e of document.querySelectorAll('aside input,aside select'))e.onchange=()=>{render();tell('')}
 // Wallpaper from a picture of the user: kept here, converted again when the brightness changes.
 let ownPixels=null,ownWall=null
@@ -169,8 +180,17 @@ $('pack').onclick=async()=>{
  finally{show($('packLabel'),'Baixar músicas .zip');button.setAttribute('aria-busy','false');lock(false)}
 }
 
+async function makeMaster(list){
+ render();lock(true);const button=$('go');button.classList.add('active');button.setAttribute('aria-busy','true')
+ try{
+  const name=$('romName').value.trim(),r=await buildMasterROM(list,{name,sn7:$('smsSN7').checked,fm:$('smsFM').checked,english:language==='en',progress:(p,label)=>{const n=Math.floor(p*100);$('goFill').style.width=n+'%';show($('goLabel'),'Gerando ROM · '+n+'%');tell(label)}})
+  const link=download(r.rom,(fileName(name.replace(/\.sms$/i,''))||'MDMusic-Master-System')+'.sms',true)
+  $('goFill').style.width='100%';show($('goLabel'),'Gerar novamente · 100%');tell(['ROM pronta. Teste ou baixe o cartucho abaixo.',...r.problems].join('\n'));link.click()
+ }catch(e){resetProgress();tell(e.message,true)}finally{button.setAttribute('aria-busy','false');lock(false)}
+}
 $('go').onclick=async()=>{
  const list=inROM();if(busy||!list.length)return
+ if(onMaster())return makeMaster(list)
  render();lock(true)
  const button=$('go');button.classList.add('active');button.setAttribute('aria-busy','true')
  let shown=0,finished=0
@@ -217,6 +237,5 @@ $('go').onclick=async()=>{
  $('goFill').style.width='100%';show($('goLabel'),'Gerar novamente · 100%')
  }catch(e){resetProgress();tell(e.message,true)}finally{button.setAttribute('aria-busy','false');lock(false)}
 }
-render()
-
-
+try{if(localStorage.getItem('mdmusic-console')==='sms')$('console').value='sms'}catch{}
+setConsole()

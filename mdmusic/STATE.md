@@ -156,3 +156,10 @@
 - Desempenho do site: sgdk.js lia cada byte com BigInt. tool/sgdk-fast.py corrige (saída idêntica em 213 VGMs); conversores ficam abertos (quentes), um por núcleo; músicas em paralelo. 2 núcleos: Phantasy Star 15,5 -> 3,9 s, E-SWAT 11,9 -> 2,5, Thunder Force III 27,5 -> 9,5.
 - MIDI import (2026-12-27): midiRepair in builder.js rebuilds files that the strict check refuses (RIFF/RMID container, junk around the song, wrong track count or format, unknown chunks, cut tracks). Valid files are not touched. .rmi accepted. Test: python3 mdmusic/tool/test-midi.py URL
 - Song files (2026-12-27): "Baixar as músicas" gives VGM, XGC, XG2 (and the samples as WAV) of the playlist in one ZIP, or the bare file for one song in one format. devkit.js; MIDI is played by the ROM engine in cpu.js. 04G drum samples are interleaved in the bank: waves04 records each piece from the DAC instead of reading them. Compared in Genesis Plus GX with the ROM of the site, 8 MIDI songs: every band within 1 dB, spectrogram correlation 0.94 to 0.99 (0.82 in a song that starts almost silent). MOD goes in as it is. ROMs unchanged: tool/test-rom-same.py. A VGM made here with PCM is refused on import (SGDK takes minutes and finds no samples).
+
+## Master System (2026-12-27)
+- Console selector on the page: the same playlist makes a Mega Drive ROM (.bin) or a Master System ROM (.sms). The Mega Drive path is unchanged: test-rom-same.py is byte-identical.
+- master.js: SN76489 and YM2413 VGM goes in as it is. master-midi.js: arrangers for MIDI (SN7 with noise drums; YM2413 with the programmable voice changing by phrase). master-any.js: YM2612 + SN76489 + samples (XG2, XGC, so every translated chip) read back as notes for the same arrangers. master-rom.js: the playlist and the opening screen.
+- FM drums come from the enhanced version of the song; its samples are told by the waves of the kit. YM2413 VGM reads its rhythm register.
+- Not there yet: MOD, WAV, MP3, OGG and songs recorded as PCM. Album headings and covers on the console.
+- Checked in Genesis Plus GX: 94 songs of 9 packs; notes 0.91 (SN7) and 0.92 (YM2413) against the page's own VGM.

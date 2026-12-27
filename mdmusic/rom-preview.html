@@ -12,8 +12,9 @@ let started=false
 window.addEventListener('message',event=>{
  if(started||event.source!==parent||event.origin!==location.origin||event.data?.type!=='mdmusic-test-rom')return
  const file=event.data.file
- if(!(file instanceof File)||!file.size||!file.name.toLowerCase().endsWith('.bin'))return
+ if(!(file instanceof File)||!file.size||!/\.(bin|sms)$/i.test(file.name))return
  started=true
+ const sms=/\.sms$/i.test(file.name)
  statusEl.textContent=english?'Loading Genesis Plus GX…':'Carregando Genesis Plus GX…'
  // File is structured-cloned from the generator, never hosted or uploaded.
  // EmulatorJS v4.2.3 accepts File directly and preserves its extension.
@@ -39,11 +40,14 @@ window.addEventListener('message',event=>{
    11:{value:'e',value2:'RIGHT_TOP_SHOULDER'}, // Z
    24:{value:'1'},25:{value:'2'},26:{value:'3'},27:{},28:{},29:{}
   },1:{},2:{},3:{}},
-  EJS_gameName:file.name.replace(/\.bin$/i,''),EJS_pathtodata:base,
+  EJS_gameName:file.name.replace(/\.(bin|sms)$/i,''),EJS_pathtodata:base,
   EJS_startOnLoaded:true,EJS_threads:false,EJS_color:'#df353b',
   EJS_disableDatabases:true,EJS_disableLocalStorage:true,
   EJS_ready:()=>{statusEl.hidden=true;clearTimeout(timeout)}
  })
+ // Master System: the same core, told by the file extension, with the YM2413 on.
+ if(sms)Object.assign(window,{EJS_core:'genesis_plus_gx',EJS_controlScheme:'segaMS',EJS_defaultOptions:{genesis_plus_gx_ym2413:'enabled'},
+  EJS_defaultControls:{0:{0:{value:'a',value2:'BUTTON_2'},8:{value:'s',value2:'BUTTON_1'},3:{value:'enter',value2:'START'},4:{value:'up arrow',value2:'DPAD_UP'},5:{value:'down arrow',value2:'DPAD_DOWN'},6:{value:'left arrow',value2:'DPAD_LEFT'},7:{value:'right arrow',value2:'DPAD_RIGHT'}},1:{},2:{},3:{}}})
  const fail=()=>{statusEl.hidden=false;statusEl.textContent=english?'The emulator could not be loaded. Close and try again, or download the ROM.':'Não foi possível carregar o emulador. Feche e tente novamente ou baixe a ROM.'}
  const timeout=setTimeout(fail,60000)
  const script=document.createElement('script')

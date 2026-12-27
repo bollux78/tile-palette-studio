@@ -88,12 +88,14 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   for(;;){const {done,value}=await reader.read();if(done)break;n+=value.length;if(n>32*MiB){await reader.cancel();throw Error('VGZ expandido acima de 32 MiB')}parts.push(value)}
   bytes=new Uint8Array(await new Blob(parts).arrayBuffer());ext='vgm'
  }
+ let master=null
  if(ext==='vgm'||ext==='vgz'){
   if(bytes.length<64||bytes.length>32*MiB||bytes[0]!==86||bytes[1]!==103||bytes[2]!==109||bytes[3]!==32)throw Error('Cabeçalho VGM inválido ou VGM acima de 32 MiB')
   tags=vgmTags(bytes)
   // Our own VGM with drums: the mixed DAC data has no samples to find. The XG2 of the same song has them.
   if(tags?.by==='MDMusic Studio'&&bytes[64]===0x67)throw Error('VGM feito aqui, com o PCM já misturado: use o XG2 ou o XGC da mesma música')
   bytes=vgmHonest(bytes)
+  master=masterVGM(bytes)?bytes:null // the Master System plays this one as it is
   const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length),n=v.getUint32(24,true)
   const start=v.getUint32(8,true)>=0x150&&v.getUint32(52,true)?52+v.getUint32(52,true):64
   if(start<64||start>=bytes.length)throw Error('Offset de dados VGM inválido')
@@ -158,7 +160,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
    for(let i=0;i<x.length;i++)x[i]*=.92/top
    if(loops)for(let i=0,n=Math.min(x.length,5*44100);i<n;i++)x[x.length-1-i]*=i/n
    const pcm=monoPCM(x,44100,rate),names=vgmNames(vgmSource);vgmDuration=null
-   return {...finishPCM(name,pcm,rate,hq,(names||'VGM')+' GRAVADO'),tags}
+   return {...finishPCM(name,pcm,rate,hq,(names||'VGM')+' GRAVADO'),tags,master}
   }
   alts=alts.filter(Boolean)
   // Master System and other direct songs also move to the XGM2 driver, for the FM volume of the
@@ -194,7 +196,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   bytes=wavPCM(bytes,rate)
  }else throw Error('Formato desconhecido')
  if(kind===5)return finishPCM(name,bytes,rate,hq)
- const t={name,bytes,kind,rate,chip,alts,recorded,tags};const d=trackDuration(t);t.duration=d.ms===null&&vgmDuration?vgmDuration:d;return t
+ const t={name,bytes,kind,rate,chip,alts,recorded,tags,master};const d=trackDuration(t);t.duration=d.ms===null&&vgmDuration?vgmDuration:d;return t
 }
 // Last look before the ROM leaves: no part over another one, and each one still as it was written.
 function checkROM(rom,parts){
