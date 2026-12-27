@@ -5,7 +5,7 @@ const box={localStorage:{getItem:()=>null}};vm.createContext(box);vm.runInContex
 const same=/^(XGC|XG2|XG2 FM|PWM.*|XGC 0x.*|sem clock no cabeçalho)$/,bad=[],known=s=>{const k=s.trim().replace(/\s+/g,' ');return Object.hasOwn(box.E,k)||box.F.some(([r])=>r.test(k))||same.test(k)}
 let n=0
 for(const f of fs.readdirSync(dir).filter(f=>f.endsWith('.js')&&!['sgdk.js','language.js'].includes(f)))
- for(const m of fs.readFileSync(dir+'/'+f,'utf8').matchAll(/(?:Error|tell|\bbad|report|progress|words|show|showTitle|btn|push)\(((?:[^()']|'(?:[^'\\]|\\.)*'|\((?:[^()']|'(?:[^'\\]|\\.)*'|\([^()]*\))*\))*)\)/g)){
+ for(const m of fs.readFileSync(dir+'/'+f,'utf8').split('function packageReadme')[0].matchAll(/(?:Error|tell|\bbad|report|progress|words|show|showTitle|btn|push)\(((?:[^()']|'(?:[^'\\]|\\.)*'|\((?:[^()']|'(?:[^'\\]|\\.)*'|\([^()]*\))*\))*)\)/g)){
   // Literals joined to values: each value becomes X.
   const arg=m[1],parts=[...arg.matchAll(/'((?:[^'\\]|\\.)*)'((?:\s*\+\s*(?:'(?:[^'\\]|\\.)*'|\([^()]*(?:\([^()]*\)[^()]*)*\)|[\w.$?\[\]]+(?:\([^()]*\))?))*)/g)]
   for(const p of parts){

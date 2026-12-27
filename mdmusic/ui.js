@@ -65,10 +65,10 @@ function render(){
  })
  n+=sharedSize(shared)+(($('wallpaper').value?1:0)+($('albumWalls').checked?new Set(wanted.map(t=>t.album).filter(a=>a?.coverFile)).size:0))*9000
  $('bar').max=+$('limit').value;$('bar').value=wanted.length?n/MiB:0;show($('space'),'Estimativa mínima · '+mb(wanted.length?n:0))
- $('go').disabled=busy||!wanted.length
+ $('go').disabled=$('pack').disabled=busy||!wanted.length
  if(!tracks.length)$('list').append(words('Adicione faixas para montar a ROM.'))
 }
-function lock(on){busy=on;for(const e of document.querySelectorAll('button,input,select'))e.disabled=on;$('go').disabled=on||!inROM().length}
+function lock(on){busy=on;for(const e of document.querySelectorAll('button,input,select'))e.disabled=on;$('go').disabled=$('pack').disabled=on||!inROM().length}
 async function add(files){
  if(busy)return;lock(true);const errors=[]
  try{
@@ -151,6 +151,24 @@ $('opl4').onchange=async()=>{
 $('resetOPL4').onclick=()=>{setOPL4(null);opl4Store('readwrite',s=>s.delete('yrw801')).catch(()=>{})}
 $('resetStub').onclick=()=>{customStubs.delete(+$('engine').value);$('customStub').value='';refreshStub();render();tell('')}
 
+const soundOptions=()=>({engine:+$('engine').value,customStub:customStubs.get(+$('engine').value)?.bytes,fm:$('fm').selectedIndex,sf:$('sf').files[0],allowed:new Set([...$('programs').querySelectorAll(':checked')].map(x=>+x.value))})
+const fileName=s=>s.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')
+// The songs as files for other players and for SGDK projects: devkit.js.
+$('pack').onclick=async()=>{
+ const list=inROM().map(t=>pickVersions(t,versionsWanted()));if(busy||!list.length)return
+ lock(true);const button=$('pack');button.setAttribute('aria-busy','true')
+ try{
+  tell('Preparando músicas…');await new Promise(r=>setTimeout(r,16))
+  const r=await buildPackage(list,{...soundOptions(),formats:{vgm:$('outVGM').checked,xgc:$('outXGC').checked,xg2:$('outXG2').checked,wav:$('outWAV').checked},progress:(p,label)=>{show($('packLabel'),'Gerando músicas · '+Math.floor(p*100)+'%');tell(label)}})
+  const out=[...r.files].filter(([n])=>/\.(vgm|xgc|xg2)$/.test(n)),one=out.length===1&&r.files.size<=3&&!r.problems.length
+  // One song in one format: the file itself, ready to open.
+  const a=document.createElement('a'),url=URL.createObjectURL(one?new Blob([out[0][1]]):r.blob);a.href=url
+  a.download=one?fileName(out[0][0].split('/').pop().replace(/^\d+[ _]/,'')):(fileName($('romName').value.trim())||'MDMusic')+'-musicas.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)
+  tell(['Músicas prontas.',...r.problems].join('\n'),!!r.problems.length)
+ }catch(e){tell(e.message,true)}
+ finally{show($('packLabel'),'Baixar músicas .zip');button.setAttribute('aria-busy','false');lock(false)}
+}
+
 $('go').onclick=async()=>{
  const list=inROM();if(busy||!list.length)return
  render();lock(true)
@@ -164,7 +182,7 @@ $('go').onclick=async()=>{
  progress(0,'Montando a playlist…')
  try{
  await new Promise(r=>setTimeout(r,16))
- const options={limit:+$('limit').value,engine:+$('engine').value,customStub:customStubs.get(+$('engine').value)?.bytes,fm:$('fm').selectedIndex,sf:$('sf').files[0],compactLarge:$('compactLarge').checked,visual:$('visual').checked,albumWalls:$('albumWalls').checked,wallpaper:$('wallpaper').value==='custom'?ownWall:$('wallpaper').value,version:+$('version').value,name:$('romName').value.trim(),allowed:new Set([...$('programs').querySelectorAll(':checked')].map(x=>+x.value))}
+ const options={...soundOptions(),limit:+$('limit').value,compactLarge:$('compactLarge').checked,visual:$('visual').checked,albumWalls:$('albumWalls').checked,wallpaper:$('wallpaper').value==='custom'?ownWall:$('wallpaper').value,version:+$('version').value,name:$('romName').value.trim()}
  const parts=[]
  const buildPart=ts=>build(ts,{...options,progress:(p,label)=>{
   // Estimate by completed tracks and the actual stage of the current build.

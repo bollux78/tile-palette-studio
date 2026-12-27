@@ -63,3 +63,7 @@ emu2413 and emu2149 (MIT, Mitsutaka Okazaki), NSFPlay (FDS), Mednafen (VSU, GPL-
 (PWM, GPL-2.0-or-later) and superctr (QSound, YMF271, C352). The YMF278B is ymfm by
 Aaron Giles (BSD-3-Clause). Source and build script:
 https://github.com/bollux78/tile-palette-studio/tree/main/mdmusic/tool/rec The YRW801 sample ROM is not included.
+
+cpu.gz (WebAssembly, used only to turn MIDI into VGM, XGC and XG2): Musashi 68000 emulator by Karl Stenerud (MIT,
+https://github.com/kstenerud/Musashi) and z80 by Nicolas Allemand (MIT, https://github.com/superzazu/z80).
+Source and build script: https://github.com/bollux78/tile-palette-studio/tree/main/mdmusic/tool/cpu

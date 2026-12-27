@@ -252,7 +252,9 @@ function xg2AddDrums(b,plan,kit=plan.kit){
  const bank=plan.track?{samples:plan.track.samples,plays:plan.track.plays.map(([t,id,c=channel])=>[frameOf(t),c,id])}:drumBank(hits,kit,{max:Math.min(62,123-ids.length),channels:free.length?free:[channel],rate:13300}),base=ids.length-1
  const at=new Map(),add=(t,x)=>{if(!at.has(t))at.set(t,[]);at.get(t).push(x)}
  // The driver turns the DAC on while a sample plays and gives FM6 back afterwards.
- for(const [t,c,id] of bank.plays)add(t,[0x10|c,id?base+id:0])
+ // Half rate: the driver counts the output, twice the size of the sample, so each one has a start and an end of its own.
+ const half=!!plan.track?.half;if(half&&ids.length+2*bank.samples.length>124)throw Error('samples demais para o driver XGM2')
+ for(const [t,c,id] of bank.plays)add(t,[half?0x14|c:0x10|c,id?half?base+2*id-1:base+id:0])
  const out=[];f=0
  const flush=t=>{for(const x of at.get(t)||[])out.push({data:x,wait:0});at.delete(t)}
  let target=null
@@ -284,7 +286,7 @@ function xg2AddDrums(b,plan,kit=plan.kit){
  const F=xg2Pack(out,target,true),P=xg2Pack(psg.cmds,psgLoop,false),extra=bank.samples.reduce((n,x)=>n+x.length,0),r=new Uint8Array(256+s+extra+F.length+P.length),w=new DataView(r.buffer)
  r.set(b.subarray(0,8));r[1]=b[1]&1|8;w.setUint16(2,(s+extra)/256,true);w.setUint16(4,F.length/256,true);w.setUint16(6,P.length/256,true)
  r.fill(255,8,256);let end=ids.at(-1)
- for(const x of bank.samples){end+=x.length/256;ids.push(end)}
+ for(const x of bank.samples){if(half)ids.push(end+x.length/128);end+=x.length/256;ids.push(end)}
  ids.forEach((x,i)=>w.setUint16(8+i*2,x,true))
  r.set(b.subarray(256,256+s),256);let o=256+s
  // The table end must match the data: samples start right after the original block.
