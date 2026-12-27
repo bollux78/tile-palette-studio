@@ -1,11 +1,13 @@
 // The playlist as a Master System ROM: which songs can go, each one converted, the opening screen. Uses master.js and master-midi.js.
 // MDMusic, GPL-3.0-or-later.
-// VGM written for the chips of the console, at their speed: it needs no conversion.
+// VGM written for the chips of the console, at their speed, needs no conversion: gives it back, or null.
 function masterVGM(b){
+ // Some rips silence a YM2413 that their header does not have.
+ if(!new DataView(b.buffer,b.byteOffset,b.length).getUint32(16,true)&&vgmScan(b)[0x51]<100)b=vgmWithout(b,0x51)
  const v=new DataView(b.buffer,b.byteOffset,b.length),n=vgmScan(b),near=c=>Math.abs((c&0x3fffffff)/3579545-1)<.02
- if(!(n[0x50]>4)&&!(n[0x51]>4)||n[0x50]>4&&!near(v.getUint32(12,true))||n[0x51]>4&&!near(v.getUint32(16,true)))return false
- for(let c=0x30;c<0x100;c++)if(n[c]>4&&!(c===0x4f||c===0x50||c===0x51||c>=0x61&&c<=0x67||c>=0x70&&c<0x80))return false
- return true
+ if(!(n[0x50]>4)&&!(n[0x51]>4)||n[0x50]>4&&!near(v.getUint32(12,true))||n[0x51]>4&&!near(v.getUint32(16,true)))return null
+ for(let c=0x30;c<0x100;c++)if(n[c]>4&&!(c===0x4f||c===0x50||c===0x51||c>=0x61&&c<=0x67||c>=0x70&&c<0x80))return null
+ return b
 }
 const masterReady=t=>!!t.master||t.kind>0&&t.kind<4
 const masterNames=()=>[$('smsSN7').checked&&'SN7',$('smsFM').checked&&'YM2413'].filter(Boolean).join(' + ')||'SN7'
@@ -21,7 +23,9 @@ async function buildMasterROM(list,{name='',sn7=true,fm=true,english=false,progr
    if(t.master){const s=smsSong(t.master);if(!s)throw Error('sem notas');
     // A song for the YM2413 would be silent on a console without it: the SN76489 gets its own version.
     let psg=s.fm?null:s;if(s.fm&&sn7)try{{const x=notesOfSong(masterSource(t),kit).sn7,d=rhythmHits(s);if(d.length)x.notes=x.notes.filter(n=>n.c!==9).concat(d);psg=arrangeSN7(x)}}catch(e){console.info(t.name,e)}
-    songs.push({name:title,psg,fm:s.fm?s:null})}
+    // And a song for the SN76489 alone gets a YM2413 version from the enhanced one of the page: FM instruments, echo and drums.
+    let own=s.fm?s:null;if(!s.fm&&fm&&t.alts?.length)try{const x=notesOfSong(songOfXG2(t.alts.at(-1)),kit).opll;if(x)own=arrangeOPLL(x)}catch(e){console.info(t.name,e)}
+    songs.push({name:title,psg,fm:own})}
    else if(t.kind>1){const s=notesOfSong(masterSource(t),kit),f=fm&&s.opll?arrangeOPLL(s.opll):null;songs.push({name:title,psg:sn7||!f?arrangeSN7(s.sn7):null,fm:f})}
    else songs.push({name:title,psg:sn7?midiToSN7(t.bytes):null,fm:fm?midiToOPLL(t.bytes):null})
   }catch(e){console.info(t.name,e);problems.push(t.name+' — '+e.message)}

@@ -160,6 +160,7 @@
 ## Master System (2026-12-27)
 - Console selector on the page: the same playlist makes a Mega Drive ROM (.bin) or a Master System ROM (.sms). The Mega Drive path is unchanged: test-rom-same.py is byte-identical.
 - master.js: SN76489 and YM2413 VGM goes in as it is. master-midi.js: arrangers for MIDI (SN7 with noise drums; YM2413 with the programmable voice changing by phrase). master-any.js: YM2612 + SN76489 + samples (XG2, XGC, so every translated chip) read back as notes for the same arrangers. master-rom.js: the playlist and the opening screen.
+- SN76489-only VGM also gets a YM2413 version from SN7 ENHANCED (asked for by the user), and YM2413 VGM an SN7 one.
 - FM drums come from the enhanced version of the song; its samples are told by the waves of the kit. YM2413 VGM reads its rhythm register.
 - MOD, WAV, MP3, OGG and songs recorded as PCM stay on the Mega Drive: the user does not want PCM on the Master System (2026-12-27). Not there yet: album headings and covers on the console.
 - Checked in Genesis Plus GX: 94 songs of 9 packs; notes 0.91 (SN7) and 0.92 (YM2413) against the page's own VGM.

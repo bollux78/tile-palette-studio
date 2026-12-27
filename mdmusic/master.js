@@ -1,4 +1,4 @@
-// ROMs for the Master System: SN76489 and YM2413 songs, register by register, for the player in sms.gz.
+// ROMs for the Master System: SN76489 and YM2413 songs, register by register, for the player in tool/sms.
 // MDMusic, GPL-3.0-or-later. Nothing is translated here: the chips are the ones the songs were written for.
 const SMS_TICK=735,SMS_BANK=16384 // one step of the player: a 60th of a second in VGM samples
 // VGM -> {fm, psg, end, loop, frames: [[bytes of one token], ...] by step}. Null when the song has other chips.

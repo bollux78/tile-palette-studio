@@ -95,7 +95,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   // Our own VGM with drums: the mixed DAC data has no samples to find. The XG2 of the same song has them.
   if(tags?.by==='MDMusic Studio'&&bytes[64]===0x67)throw Error('VGM feito aqui, com o PCM já misturado: use o XG2 ou o XGC da mesma música')
   bytes=vgmHonest(bytes)
-  master=masterVGM(bytes)?bytes:null // the Master System plays this one as it is
+  master=masterVGM(bytes) // the Master System plays this one as it is
   const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length),n=v.getUint32(24,true)
   const start=v.getUint32(8,true)>=0x150&&v.getUint32(52,true)?52+v.getUint32(52,true):64
   if(start<64||start>=bytes.length)throw Error('Offset de dados VGM inválido')
