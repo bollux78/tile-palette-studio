@@ -25,8 +25,8 @@ function thirdVoice(x,sn7){
 }
 let smsBoth=false // the choice of the page: the SN76489 keeps playing the melodies beside the YM2413
 // The tones of the original song under its YM2413 version, softer. The noise is the one of the FM version: the drums are there.
-function withTones(fm,s,soft=2){
- const shift=fm.loop>=0&&s.loop>=0?fm.loop-s.loop:3,frames=[]
+function withTones(fm,s,soft=2,shift=fm.loop>=0&&s.loop>=0?fm.loop-s.loop:3){
+ const frames=[]
  const pick=(o,low)=>{let latch=0;const r=[];for(const x of o||[])if(x.kind==='psg')for(const d of x.bytes){if(d&128)latch=d>>4&7;if(latch<6===low)r.push(low&&d&128&&latch&1?d&0xf0|((d&15)===15?15:Math.min(14,(d&15)+soft)):d)}return r}
  for(let f=0;f<fm.end;f++){
   const own=fm.frames[f]?.order,bytes=[...pick(s.frames[f-shift]?.order,true),...pick(own,false)],order=[]
@@ -44,7 +44,10 @@ function masterVersions(t,kit,sn7,fm){
   let own=s.fm?s:null;if(!s.fm&&fm&&t.alts?.length)try{const {opll:x,sn7}=notesOfSong(songOfXG2(t.alts.at(-1)),kit);if(x)own=arrangeOPLL({...thirdVoice(x,sn7),harmony:2},t.voices);if(own&&smsBoth)own=withTones(own,s)}catch(e){console.info(t.name,e)}
   return {psg,fm:own}
  }
- if(t.kind>1){const s=notesOfSong(masterSource(t),kit),f=fm&&s.opll?arrangeOPLL(s.opll,t.voices):null;return {psg:sn7||!f?arrangeSN7(s.sn7):null,fm:f}}
+ if(t.kind>1){const s=notesOfSong(masterSource(t),kit);let f=fm&&s.opll?arrangeOPLL(s.opll,t.voices):null
+  // Songs of other chips that leave the SN76489 free: it plays the arrangement of the same notes, without drums.
+  if(f&&smsBoth&&!s.sn7.notes.some(n=>n.c>9&&n.c<13))f=withTones(f,arrangeSN7({...s.sn7,notes:s.sn7.notes.filter(n=>n.c!==9),noise:null}),6,0) // 12 dB softer: that arrangement fills the chip, and here it only accompanies
+  return {psg:sn7||!f?arrangeSN7(s.sn7):null,fm:f}}
  return {psg:sn7?midiToSN7(t.bytes):null,fm:fm?midiToOPLL(t.bytes,t.voices):null}
 }
 let masterCore=null
