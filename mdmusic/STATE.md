@@ -191,12 +191,18 @@
 - rg-timbres.js/rg-formats.js (dele, sem mudança) dão notas e samples de qualquer chip de VGM e de MOD/S3M/XM/IT. master-samples.js: sampleScore -> splitDrums (kindsOfScore decide o que é bateria; hits e vozes ficam) -> samplesSN7 (simula o mixer voltas a volta e escreve cada salto).
 - Mixer (tool/sms/mixer.py, só local): os três canais somados = conversor de ~8 bits (tabela dac.bin sem passos falsos). 4 vozes a 7,46 kHz ou 3 a 8,6 kHz. Todo caminho gasta o mesmo tempo: pausa de tempo variável era o chiado do teste 1.
 - Volume: FM em 12 e bateria do 2413 em 13 (ouvido, Silpheed). Botão 2 + cima/baixo muda na ROM; a troca FM/SN7 é ao soltar o botão 2.
-- Falta: a mesma coisa no Mega (PCM do Z80), XM/S3M/IT na página, YMF278B.
+- Falta: YMF278B; no Mega, dar ao YM2612 as vozes que passam de oito.
 - Conferência das aprovadas: /tmp/sw/both_.py compara com ref.sms; só os 2 bytes da soma do cabeçalho mudam.
-- XM, S3M, IT, MPTM e UMX (28/12): moduleTrack, kind 7, só na ROM de Master System até a versão do Mega. moduleInside tira o módulo do pacote .umx do Unreal. Objetivo do usuário: tocar a trilha do Unreal.
+- XM, S3M, IT, MPTM e UMX (28/12): moduleTrack, kind 7. moduleInside tira o módulo do pacote .umx do Unreal. Objetivo do usuário: tocar a trilha do Unreal.
 - shareVoices: sem FM próprio na música, o YM2413 pega as partes (instrumento + canal) que perdem menos em FM quando os samples não cabem em 4 vozes. tuneKinds: o FM toca na afinação do módulo (laço = períodos inteiros), nunca arredondado para 440 Hz; era a dissonância de zeta force.
 - As versões com e sem FM dividem as amostras na ROM (pool em buildMaster).
 - REGRA DO USUÁRIO (28/12): a conferência de notas é feita sempre, antes de publicar qualquer mudança nos conversores: tool/test-notes.py (marcas em test-notes.json; cair mais de .03, ou o FM ficar .08 abaixo dos samples, reprova).
 - Escolha "Melodia dos módulos e chips de samples" (smsLead -> smpLean): 0, só o que não cabe vai para o YM2413; .35, melodia, baixo e acordes que o FM imita bem vão também. Pedido do usuário ouvindo o Unreal (28/12); falta ele dizer qual vira o padrão.
 - Conversão 2x mais rápida, saída idêntica: score.made guarda as cópias das amostras, pass pula os trechos sem eventos, t.smp guarda a leitura.
 - 28/12, decisão do usuário: "a versão toda em samples não faz sentido, porque aí poderia ser um wave. Isso fica pro Mega." No Master, músicas de samples têm FM + samples e, sem o YM2413, um arranjo SN7 das notas (plain em sampleVersions). Samples puros só quando a pessoa desmarca o YM2413, ou quando a música não tem notas.
+
+## Módulos no Mega Drive (28/12/2026)
+- XM, S3M, IT, UMX e MOD de outros tamanhos: uma cópia de cada sample na ROM, em qualquer nota, oito vozes somadas pelo 68000 a 13317 Hz; o Z80 só manda para o DAC (o mesmo transporte do MOD). Fonte em tool/module (só local, como o resto do player de Mega); module.gz vai para a página.
+- module-md.js: moduleMega(sampleScore) escreve cada nota, volume e volta de laço em passos de 16 saídas; moduleSum faz a mesma conta do console (igual ao emulador). installModules troca quatro chamadas do núcleo (tocador de MOD), só em ROM que tem módulo; MOD comum continua no tocador antigo. Na tabela da ROM é kind 4.
+- Mais de oito notas juntas: ficam as mais fortes; as outras voltam quando sobra voz. Sobra medida do 68000 com 8 vozes: cerca de 14%.
+- Antes de publicar mudança: tool/test-notes-md.py (marcas em test-notes-md.json) e test-rom-same.py.

@@ -42,7 +42,7 @@ function nameROM(){
 const versionsWanted=()=>({fm:$('keepFM').checked,sn1:$('keepSN1').checked,sn2:$('keepSN2').checked})
 // Songs that are one long recording can stay out of the ROM.
 const onMaster=()=>$('console').value==='sms'
-const goesIn=t=>onMaster()?masterReady(t):t.kind!==7&&(t.kind!==5||$('keepPCM').checked),inROM=()=>tracks.filter(goesIn)
+const goesIn=t=>onMaster()?masterReady(t):t.kind!==5||$('keepPCM').checked,inROM=()=>tracks.filter(goesIn)
 function render(){
  nameROM()
  const wanted=inROM(),left=tracks.length-wanted.length

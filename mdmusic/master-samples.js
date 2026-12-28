@@ -15,13 +15,14 @@ function moduleInside(b){
  for(let p=4;p<Math.min(b.length-1084,65536);p++)if(at(p,'IMPM')||at(p,'Extended Module: ')||at(p+44,'SCRM')&&b[p+28]===26||at(p+1080,'M.K.'))return b.slice(p)
  throw Error('UMX sem música dentro')
 }
-// XM, S3M, IT and MOD of other sizes: for now they play only on the Master System.
+// XM, S3M, IT and MOD of other sizes. bytes: the song for the Mega Drive (module-md.js). raw: the file, for the Master System.
 async function moduleTrack(name,file){
  const bytes=moduleInside(file);await loadSampleReader()
  let r;try{r=RGVGM.parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),{events:true,pcm:true,name})}catch(e){throw Error('módulo ilegível: '+e.message)}
  const s=sampleScore(r);if(!s)throw Error('módulo sem notas')
  const id=String.fromCharCode(...bytes.slice(0,4)),kind=id==='IMPM'?'IT':id==='Exte'?'XM':String.fromCharCode(...bytes.slice(44,48))==='SCRM'?'S3M':'MOD'
- return {name,bytes,kind:7,rate:0,chip:(/umx$/i.test(name)?kind+' · ':'')+r.midi.chans.length+' CH',alts:[],raw:bytes,smp:s,duration:{ms:Math.round(s.end*1000),loop:s.loop>=0}}
+ const mega=moduleMega(s)
+ return {name,bytes:mega.bytes,mega:mega.info,kind:7,rate:0,chip:(/umx$/i.test(name)?kind+' · ':'')+r.midi.chans.length+' CH',alts:[],raw:bytes,smp:s,duration:{ms:Math.round(s.end*1000),loop:s.loop>=0}}
 }
 // Songs of samples, and the ones with samples beside FM.
 const hasSamples=t=>!!t.raw&&typeof RGVGM!=='undefined'

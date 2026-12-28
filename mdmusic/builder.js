@@ -1,11 +1,11 @@
 const MiB=1048576,align=(n,k)=>Math.ceil(n/k)*k,enc=new TextEncoder()
 const clean=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^ -~]/g,'?').toUpperCase()
 // The format shown in the playlist comes from the original filename.
-const sourceFormat=t=>(t.name.match(/\.(mid|midi|smf|rmi|vgm|vgz|xgc|xg2|mod|xm|s3m|it|mptm|umx|mp3|ogg|wav)$/i)?.[1].toUpperCase()||['','MID','XGC','XG2','MOD','WAV'][t.kind])
+const sourceFormat=t=>(t.name.match(/\.(mid|midi|smf|rmi|vgm|vgz|xgc|xg2|mod|xm|s3m|it|mptm|umx|mp3|ogg|wav)$/i)?.[1].toUpperCase()||['','MID','XGC','XG2','MOD','WAV'][t.kind]||'MOD')
 const assets=new Map()
 async function loadAsset(name){
  const fluid=name.startsWith('fluid/')
- const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+(name==='sms.gz'?'?v=6':'?v=05e')
+ const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+(name==='sms.gz'?'?v=6':name==='module.bin'?'?v=1':'?v=05e')
  if(!assets.has(path)){
   assets.set(path,(async()=>{
    const r=await fetch(path)
@@ -316,6 +316,12 @@ async function build(list,options){
  const wallAt=new Map();
  // Free there: up to the titles at $6e000, except for the code of the 04G engine and the tables of long playlists.
  let [ssfWall,ssfEnd]=mids.length&&engine===4?alternate?[0,0]:[0x60000,0x6e000]:[0x40000,alternate?0x60000:0x6e000]
+ // Modules: their mixer, in the part that never changes bank.
+ if(list.some(t=>t.kind===7)){
+  const engine=await loadAsset('module.bin'),n=align(engine.length,256);let at
+  if(ssf){ssfEnd-=n;at=ssfEnd;if(at<ssfWall)throw Error('Módulos e MIDI com playlist longa não cabem juntos neste cartucho')}else{at=align(pos,256);pos=at+n}
+  installModules(rom,engine,at);parts.push({name:'leitor de módulos',a:at,n,bytes:engine})
+ }
  const putWall=w=>{
   const b=wallBlock(w),same=[...wallAt.keys()].find(x=>x.length===b.length&&x.every((y,i)=>y===b[i]));if(same)return wallAt.get(same)
   const n=align(b.length,2);let at;if(ssf){at=ssfWall;if(at+n>ssfEnd)return 0;ssfWall+=n}else{at=align(pos,2);if(at+n>limitROM)return 0;pos=at+n}
@@ -359,7 +365,7 @@ async function build(list,options){
    ;[a,n]=put(t.bytes)
    t.placed=(t.alts||[]).map(put)
   }
-  v.setUint32(p,a);v.setUint32(p+4,n);v.setUint32(p+8,rate);v.setUint16(p+12,t.kind)
+  v.setUint32(p,a);v.setUint32(p+4,n);v.setUint32(p+8,rate);v.setUint16(p+12,t.kind===7?4:t.kind)
   const d=trackDuration(t)
   rom.set(enc.encode(timedLabel(String(i+1).padStart(list.length>=100?3:2,'0')+' '+sourceFormat(t)+' '+clean(t.name),d)),p+16)
   rom[p+52]=0;v.setUint32(p+56,d.ms===null?0xffffffff:d.ms);rom[p+60]=+d.loop
