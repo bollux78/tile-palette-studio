@@ -21,7 +21,7 @@ async function moduleTrack(name,file){
  let r;try{r=RGVGM.parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),{events:true,pcm:true,name})}catch(e){throw Error('módulo ilegível: '+e.message)}
  const s=sampleScore(r);if(!s)throw Error('módulo sem notas')
  const id=String.fromCharCode(...bytes.slice(0,4)),kind=id==='IMPM'?'IT':id==='Exte'?'XM':String.fromCharCode(...bytes.slice(44,48))==='SCRM'?'S3M':'MOD'
- return {name,bytes,kind:7,rate:0,chip:(/umx$/i.test(name)?kind+' · ':'')+r.midi.chans.length+' CH',alts:[],raw:bytes,duration:{ms:Math.round(s.end*1000),loop:s.loop>=0}}
+ return {name,bytes,kind:7,rate:0,chip:(/umx$/i.test(name)?kind+' · ':'')+r.midi.chans.length+' CH',alts:[],raw:bytes,smp:s,duration:{ms:Math.round(s.end*1000),loop:s.loop>=0}}
 }
 // Songs of samples, and the ones with samples beside FM.
 const hasSamples=t=>!!t.raw&&typeof RGVGM!=='undefined'
@@ -31,7 +31,7 @@ const SMP_FM={down:3,drums:1}
 // {psg, fm}, or null when there is nothing for the converter: then the song goes the way of the others.
 // own: the notes of the FM part of the song, as notesOfSong gives them, or null.
 async function sampleVersions(t,own,wantFM){
- const b=t.raw,score=sampleScore(RGVGM.parse(b.buffer.slice(b.byteOffset,b.byteOffset+b.length),{events:true,pcm:true,name:t.name.replace(/umx$/i,'')}))
+ const b=t.raw,score=t.smp??=sampleScore(RGVGM.parse(b.buffer.slice(b.byteOffset,b.byteOffset+b.length),{events:true,pcm:true,name:t.name.replace(/umx$/i,'')})) // kept: a second ROM does not read the file again
  if(!score||!score.notes.length)return null
  const full=()=>samplesSN7(score)
  if(!wantFM)return {psg:own?null:full(),fm:null}
@@ -54,7 +54,7 @@ async function sampleVersions(t,own,wantFM){
  if(extra.length&&shared.soft){let rhythm=false;for(const f of part.frames)for(const o of f?.order||[])if(o.kind==='fm')for(let i=0;i<o.bytes.length;i+=2){const r=o.bytes[i],v=o.bytes[i+1];if(r===14)rhythm=!!(v&32);if(r>=0x30&&r<(rhythm?0x36:0x39))o.bytes[i+1]=v&0xf0|Math.min(15,(v&15)+shared.soft)}}
  if(!part)return {psg:full(),fm:null}
  // Three voices have a better sound than four: enough when hardly a note is lost.
- const tones={...score,notes:rest,all:score.notes},v3=samplesSN7(tones,{voices:3}),v4=v3.info.lost>rest.length*.02?samplesSN7(tones):null,best=v4&&v4.info.lost<v3.info.lost-rest.length*.03?v4:v3
+ const tones={...score,notes:rest,all:score.notes,made:score.made||=new Map()},v3=samplesSN7(tones,{voices:3}),v4=v3.info.lost>rest.length*.02?samplesSN7(tones):null,best=v4&&v4.info.lost<v3.info.lost-rest.length*.03?v4:v3
  const fm=samplesSN7(tones,{voices:best.voices,fm:{...part,shift}})
  Object.assign(fm.info,{voices:best.voices,drums:drums.length,shared:shared&&{...shared.info,notes:extra.length,soft:shared.soft,lost:part.info.lost}})
  return {psg:own?null:full(),fm}
@@ -103,7 +103,9 @@ function splitDrums(score){
 // A song only of samples leaves six voices of the YM2413 free, and often has more voices than the mixer. Which parts
 // (an instrument in a channel) go there: each one costs what it loses with an FM instrument, and saves the notes that would not fit beside the others.
 // Everything is weighed by how loud it is at each moment (30 times a second).
-function shareVoices(score,{rest,kinds,full},room=4,fmRoom=6){
+// lean: how much an instrument that FM imitates well is wanted there even when there is room for it among the samples.
+let smpLean=0 // 0: the YM2413 takes only what does not fit. .35: melody, bass and chords go there (choice of the page)
+function shareVoices(score,{rest,kinds,full},lean=smpLean,room=4,fmRoom=5){
  const HZ=30,N=Math.ceil(score.end*HZ)+1,at=Array.from({length:N},()=>[]),unit=n=>n.key+'/'+n.j,keys=[...new Set(rest.map(unit))],id=new Map(keys.map((k,i)=>[k,i])),total=new Float64Array(keys.length)
  const env=new Map([...new Set(rest.map(n=>n.key))].map(k=>{const x=score.pcm.get(k),B=512,e=new Float32Array(Math.ceil(x.end/B));for(let i=0;i<e.length;i++){let s=0,n=0;for(let j=i*B;j<Math.min(x.end,i*B+B);j++,n++)s+=x.data[j]**2;e[i]=Math.sqrt(s/n)}return [k,e]}))
  for(const n of rest){
@@ -116,7 +118,7 @@ function shareVoices(score,{rest,kinds,full},room=4,fmRoom=6){
  }
  // Below 30 dB under the loudest of its moment a voice is not missed.
  const slices=at.filter(l=>l.length>1).map(l=>{l.sort((a,b)=>b[0]-a[0]);return l.filter(x=>x[0]>l[0][0]*.03)}),all=total.reduce((a,b)=>a+b,0)||1
- const loss=keys.map((k,i)=>{const d=kinds.get(k.slice(0,k.lastIndexOf('/')));return d?.root===undefined?Infinity:total[i]*(.08+Math.min(.45,(d.patch?.far??200)/400)+(d.steady?0:.4))})
+ const loss=keys.map((k,i)=>{const d=kinds.get(k.slice(0,k.lastIndexOf('/')));return d?.root===undefined?Infinity:total[i]*(.08+Math.min(.45,(d.patch?.far??200)/400)+(d.steady?0:.4)-lean)})
  const moved=new Uint8Array(keys.length),price=()=>{let out=0;for(const l of slices){let a=0,b=0;for(const [w,i] of l)if(moved[i]){if(b++>=fmRoom)out+=w}else if(a++>=room)out+=w}return out+loss.reduce((s,x,i)=>s+(moved[i]?x:0),0)}
  const start=price();let now=start
  for(;;){let best=null;keys.forEach((k,i)=>{if(loss[i]===Infinity)return;moved[i]^=1;const p=price();moved[i]^=1;if(!best||p<best[0])best=[p,i]});if(!best||best[0]>=now-all*.002)break;moved[best[1]]^=1;now=best[0]}
@@ -197,7 +199,10 @@ function samplesSN7(score,{fm=null,voices=4,level=1}={}){
  // versions of a song share them in the ROM.
  const REF=SMP_CPU/SMP_MIX[4].slot,mine=new Set(notes.map(n=>n.key)),use=new Map();for(const n of score.all||notes)if(mine.has(n.key)){if(!use.has(n.key))use.set(n.key,[]);use.get(n.key).push(n)}
  const waves=new Map()
+ const made=score.made||=new Map()
  for(const [key,list] of use){
+  if(made.has(key)){const w=made.get(key);if(w)waves.set(key,w);continue}
+  made.set(key,null)
   const x=pcm.get(key),r=list.flatMap(n=>n.rate.map(q=>q[1])).sort((a,b)=>a-b),mid=r[Math.floor(r.length*.75)]/REF,top=r.at(-1)/REF
   // One copy, at the speed that most of its notes ask for: a step of about 1 costs least and sounds cleanest.
   let f=Math.max(.25,mid),len=x.end
@@ -210,7 +215,7 @@ function samplesSN7(score,{fm=null,voices=4,level=1}={}){
   let peak=0;for(const v of wave)peak=Math.max(peak,Math.abs(v));if(peak<.004)continue
   const by=new Uint8Array(size);for(let i=0;i<size;i++)by[i]=Math.max(1,Math.min(255,Math.round(128+wave[i]*127/peak)))
   const pieces=[],one=15000;for(let a=0;;a+=one-over){pieces.push({at:a,data:by.slice(a,a+one)});if(a+one>=size)break}
-  waves.set(key,{f,peak,ls,turn,size,pieces,over})
+  waves.set(key,{f,peak,ls,turn,size,pieces,over});made.set(key,waves.get(key))
  }
  let top=0;for(const n of notes){const w=waves.get(n.key);if(w)for(const q of n.vol)top=Math.max(top,q[1]*w.peak)}
  const sorted=notes.filter(n=>waves.has(n.key)&&n.t*CPU<end).sort((a,b)=>a.t-b.t)
@@ -269,7 +274,14 @@ function samplesSN7(score,{fm=null,voices=4,level=1}={}){
     break
    }
    if(op){op.f=f;out?.push(op)}
-   for(const v of V)v.pos+=OUT*Math.max(0,v.step)
+   // Nothing to say for a while: straight to the next turn where something may happen.
+   let k=1;if(!op&&!pending.length&&!V.some(v=>v.todo)){
+    k=q<marks.length?Math.ceil((marks[q][0]-TURN/2)/TURN)-f:turns-f;if(loopTurn>f)k=Math.min(k,loopTurn-f)
+    for(const v of V)if(v.on&&v.n)k=Math.min(k,Math.floor(left(v))-9)
+    k=Math.max(1,Math.min(k,turns-f))
+   }
+   for(const v of V)v.pos+=k*OUT*Math.max(0,v.step)
+   f+=k-1
   }
   close(turns);return {sums,lost}
  }

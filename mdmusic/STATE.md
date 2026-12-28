@@ -197,3 +197,5 @@
 - shareVoices: sem FM próprio na música, o YM2413 pega as partes (instrumento + canal) que perdem menos em FM quando os samples não cabem em 4 vozes. tuneKinds: o FM toca na afinação do módulo (laço = períodos inteiros), nunca arredondado para 440 Hz; era a dissonância de zeta force.
 - As versões com e sem FM dividem as amostras na ROM (pool em buildMaster).
 - REGRA DO USUÁRIO (28/12): a conferência de notas é feita sempre, antes de publicar qualquer mudança nos conversores: tool/test-notes.py (marcas em test-notes.json; cair mais de .03, ou o FM ficar .08 abaixo dos samples, reprova).
+- Escolha "Melodia dos módulos e chips de samples" (smsLead -> smpLean): 0, só o que não cabe vai para o YM2413; .35, melodia, baixo e acordes que o FM imita bem vão também. Pedido do usuário ouvindo o Unreal (28/12); falta ele dizer qual vira o padrão.
+- Conversão 2x mais rápida, saída idêntica: score.made guarda as cópias das amostras, pass pula os trechos sem eventos, t.smp guarda a leitura.
