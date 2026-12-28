@@ -125,6 +125,8 @@ function sn7Backbeat(list,last){
  const at=top.at.map(t=>near(S,t,2)??t),gap=at.slice(1).map((t,i)=>t-at[i]).sort((a,b)=>a-b),B=gap[gap.length>>1]
  const kick=new Set(),beat=new Set(at.map(t=>near(S,t,2)).filter(t=>t!==null)),drop=new Set(),fill=new Set()
  for(let i=0,j;i<S.length;i=j){for(j=i+1;j<S.length&&S[j]-S[j-1]<=B*.3;)j++;if(j-i>=3)for(let k=i;k<j;k++)fill.add(S[k])}
+ // Four or more snares in a row at twice the pace: the song goes double time there, they all stay.
+ for(let i=0,j;i<S.length;i=j){for(j=i+1;j<S.length&&Math.abs(S[j]-S[j-1]-B/2)<=B*.08;)j++;if(j-i>=4)for(let k=i;k<j;k++)fill.add(S[k])}
  const mids=[];if(on[at[0]]>=.5)mids.push(at[0]-B/2)
  at.forEach((t,i)=>{const z=at[i+1];if(z&&Math.abs(z-t-B)<=B*.15)mids.push((t+z)/2);else if(z){mids.push(t+B/2);if(z-B/2>t+B*.75)mids.push(z-B/2)}else mids.push(t+B/2)})
  for(const m of mids){
@@ -160,11 +162,14 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
   vol[t]=v;reg[t]=r;per[t]=p3
  }
  // 1. Hits: silence -> sound, a jump of 6 dB, or a retrigger well after the last one.
- const hits=[]
+ // over: a soft hit over the tail of a louder one, as the hi-hat after each snare of Astro Warrior. It does not take part in
+ // finding the kit.
+ const hits=[],over=[]
  for(let t=first;t<n;t++){
   const old=t?vol[t-1]:15,h=hits.at(-1)
   if(vol[t]===15||reg[t]<0)continue
   if(old===15||vol[t]+3<=old||(wrote[t]&&vol[t]<=old&&vol[t]<=(h?.first??15)&&t-(h?.t??-9)>4))hits.push({t,first:vol[t]})
+  else if(h&&vol[t]<old&&old>=h.first+3&&t-Math.max(h.t,over.at(-1)?.t??0)>5&&vol.slice(t+1,t+5).includes(15))over.push({t,a:vol[t]})
  }
  hits.forEach((h,i)=>{
   const stop=Math.min(n,hits[i+1]?.t??n);let z=h.t;while(z<stop&&vol[z]<15)z++
@@ -328,6 +333,7 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
    }
   }
  }
+ if(kit&&typical.hat!==undefined)for(const h of over)if(Math.abs(h.a-typical.hat)<3&&!all.some(x=>Math.abs(x.t-h.t)<4)){all.push({t:h.t,kind:'hat',gain:loudness('hat',h.a)});count.hat=(count.hat||0)+1}
  const pcm=kit?drumBank(all,kit):undefined
  return {pcm,tones:used.filter(Boolean).length,hits:drums.length,...count,kept:hits.length-drums.length}
 }

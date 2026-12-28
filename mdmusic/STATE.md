@@ -174,3 +174,9 @@
 - OPLL_FRONT in master-midi.js levels the voices of the YM2413 the same way (Silpheed played them at 4 to 6; songs that already sound right stay as they are). .5, halfway, chosen by the user by ear on 2026-12-28.
 - YM2413 drums of SN76489 songs (2026-12-28, E-SWAT): every hi-hat was coming out as a snare. drumOfKit wanted a match of .8 and the hi-hat of the kit, resampled for XGM2, gives .74 (next best .26). It now also takes .55 when nothing else comes near. Final boss: 512 snares -> 128 snares and 384 hi-hats. The Mega Drive versions never had the error.
 - sn7Loud (sn7-enhance.js), chosen by ear on 2026-12-28 for the YM2413 and the Mega Drive ENHANCED 2: the kick is the louder of the two levels of the light noise, or every hit between snares on the beat (E-SWAT final boss: three kicks and a snare). When the noise does not say, sn7Backbeat and sn7Kicks decide as before; the six Astro Warrior songs did not change.
+
+## 28/12: SN7 no YM2413 com acordes (aprovado de ouvido)
+- harmony.js: acha o acorde de cada trecho pelas notas da música e o toca com violão nos canais livres, no ritmo do baixo (arrangeOPLL, harmony: 2).
+- thirdVoice (master-rom.js): a 3ª voz do SN7 sai do PSG e vira mais uma voz do FM; antes o FM a cobria e a harmonia não a ouvia.
+- Notas do eco (canais 3 e 4 da versão ENHANCED) não fazem mais a nota verdadeira repetida sumir (smsRank, tail): eram 217 das 432 notas do baixo na Galaxy Zone.
+- sn7-enhance.js: quatro caixas ou mais no dobro do passo ficam como caixas; chimbal sobre a cauda da caixa conta (over). Vale também no ENHANCED 2 do Mega.

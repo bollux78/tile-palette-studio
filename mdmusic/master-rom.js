@@ -14,13 +14,22 @@ const masterNames=()=>[$('smsSN7').checked&&'SN7',$('smsFM').checked&&'YM2413'].
 // Instruments of the YM2413, for the choice of the user (timbre.js): t.voices = {lead, bass, rest}.
 const canPickVoices=t=>masterReady(t)&&$('smsFM').checked&&!(t.master&&smsSong(t.master)?.fm)
 // The two versions of a song: {psg, fm}, null for the one that does not exist.
+// The enhanced version leaves the third tone of the song on the SN76489, where the louder FM covers it. The YM2413 has room for
+// it: it becomes one more voice, as loud as it was beside the others, and the harmony hears it. The noise stays.
+function thirdVoice(x,sn7){
+ const third=sn7.notes.filter(n=>n.c===12);for(const n of x.notes)if(n.c===3||n.c===4)n.tail=true // its echoes: a note repeated over the echo of the one before is still a note
+ if(!third.length||!x.psg)return x
+ for(const n of third){n.third=true;n.patch={own:null,fixed:6,gain:0};n.V=n.V.map(([f,v])=>[f,v*10**(-4/26)])}
+ let latch=0;const psg=x.psg.map(l=>l&&l.map(d=>{if(d&128)latch=d>>4&7;return latch===5?0xbf:d}))
+ return {...x,notes:[...x.notes,...third],psg}
+}
 function masterVersions(t,kit,sn7,fm){
  if(t.master){
   const s=smsSong(t.master);if(!s)throw Error('sem notas')
   // A song for the YM2413 would be silent on a console without it: the SN76489 gets its own version.
   let psg=s.fm?null:s;if(s.fm&&sn7)try{const x=notesOfSong(masterSource(t),kit).sn7,d=rhythmHits(s);if(d.length)x.notes=x.notes.filter(n=>n.c!==9).concat(d);psg=arrangeSN7(x)}catch(e){console.info(t.name,e)}
   // And a song for the SN76489 alone gets a YM2413 version from the enhanced one of the page: FM instruments, echo and drums.
-  let own=s.fm?s:null;if(!s.fm&&fm&&t.alts?.length)try{const x=notesOfSong(songOfXG2(t.alts.at(-1)),kit).opll;if(x)own=arrangeOPLL(x,t.voices)}catch(e){console.info(t.name,e)}
+  let own=s.fm?s:null;if(!s.fm&&fm&&t.alts?.length)try{const {opll:x,sn7}=notesOfSong(songOfXG2(t.alts.at(-1)),kit);if(x)own=arrangeOPLL({...thirdVoice(x,sn7),harmony:2},t.voices)}catch(e){console.info(t.name,e)}
   return {psg,fm:own}
  }
  if(t.kind>1){const s=notesOfSong(masterSource(t),kit),f=fm&&s.opll?arrangeOPLL(s.opll,t.voices):null;return {psg:sn7||!f?arrangeSN7(s.sn7):null,fm:f}}

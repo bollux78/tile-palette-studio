@@ -55,12 +55,12 @@ function smsRank(notes){
  for(let i=0;i<l.length;){
   let j=i;while(j<l.length&&l[j].a===l[i].a)j++
   const now=l.slice(i,j);live=live.filter(n=>n.z>l[i].a).concat(now);const hi=Math.max(...live.map(n=>n.k)),lo=Math.min(...live.map(n=>n.k))
-  for(const n of now){const mates=now.filter(m=>m.c===n.c),x=st(n);x.n++;x.k+=n.k;x.len+=n.z-n.a;n.top=n.k===hi;n.low=n.k===lo&&n.k<60;n.inner=mates.length>2&&n.k>mates[0].k&&n.k<mates.at(-1).k;n.twin=live.some(m=>m!==n&&m.k===n.k&&(m.a<n.a||m.c<n.c)&&m.v>=n.v-10);x.top+=n.top;x.low+=n.low;x.mono+=mates.length===1}
+  for(const n of now){const mates=now.filter(m=>m.c===n.c),x=st(n);x.n++;x.k+=n.k;x.len+=n.z-n.a;n.top=n.k===hi;n.low=n.k===lo&&n.k<60;n.inner=mates.length>2&&n.k>mates[0].k&&n.k<mates.at(-1).k;n.twin=live.some(m=>m!==n&&m.k===n.k&&(!m.tail||n.tail)&&(m.a<n.a||m.c<n.c)&&m.v>=n.v-10);x.top+=n.top;x.low+=n.low;x.mono+=mates.length===1}
   i=j
  }
  for(const x of S.values()){x.key=x.k/x.n;x.lead=x.top/x.n*x.mono/x.n;x.bass=x.low/x.n}
  for(const n of l){const x=S.get(n.c);n.r=-smsLoud(n,n.a)*1.6+30*x.lead+40*x.bass+12*n.top+16*n.low-45*n.twin-10*n.inner-(n.p>95&&n.p<104?6:0)}
- const lead=[...S].sort((a,b)=>b[1].lead*Math.min(1,b[1].n/40)-a[1].lead*Math.min(1,a[1].n/40))[0]?.[0]
+ const lead=[...S].filter(([c])=>!l.some(n=>n.c===c&&n.third)).sort((a,b)=>b[1].lead*Math.min(1,b[1].n/40)-a[1].lead*Math.min(1,a[1].n/40))[0]?.[0]
  return {S,lead}
 }
 // ---- SN76489 -----------------------------------------------------------------------------------------------
@@ -188,7 +188,7 @@ const OPLL_HIT={35:16,36:16,38:8,40:8,37:8,39:8,41:4,43:4,45:4,47:4,48:4,50:4,42
 const opllOwn=n=>n.pick?null:n.patch?n.patch.own:OPLL_BANK[n.p],opllFixed=n=>n.pick||(n.patch?n.patch.fixed:OPLL_GM[n.p]),opllGain=n=>n.patch?n.patch.gain:OPLL_GAIN[n.p]||1
 // psg: register writes of the SN76489 by step, played beside the FM as they are.
 // voices: {lead, bass, rest}: instruments 1 to 15 chosen by the user; 0 or nothing leaves the choice to the program.
-function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null},voices=null){
+function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0},voices=null){
  const {S,lead}=smsRank(notes),mel=notes.filter(n=>n.c!==9).sort((x,y)=>y.r-x.r||x.a-y.a),drums=notes.filter(n=>n.c===9&&OPLL_HIT[n.k]).sort((x,y)=>x.a-y.a),rhythm=drums.length>0,CH=rhythm?6:9
  if(voices)for(const n of mel)n.pick=voices[n.c===lead?'lead':S.get(n.c).bass>.6?'bass':'rest']||0
  const T=Array.from({length:CH},()=>[]);let lost=0
@@ -243,6 +243,17 @@ function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null},voices=null){
   }
   if(n.e<end)F[n.e].off.push(c)
  }))
+ // A song of the SN76489 leaves half of the chip empty: its chords go there (harmony.js), under the melody.
+ if(harmony&&mel.length){
+  const at=new Array(end).fill(99);for(const l of T)for(const n of l)if(!n.echo)for(let f=n.a;f<n.e;f++)at[f]=Math.min(at[f],near(level(n,f)))
+  const bass=mel.filter(n=>S.get(n.c).bass>.6||n.low).map(n=>n.a),taken=Array.from({length:CH},(_,c)=>{const u=new Uint8Array(end+1);for(const n of T[c])u.fill(1,Math.max(0,n.a-1),Math.min(end,n.e+2));return u})
+  const add=fillChords({notes:mel.map(n=>({k:n.k,a:n.a,z:n.z,w:1})),end,loop,level:at,hits:[...new Set(bass)].sort((a,b)=>a-b),busy:(c,f)=>taken[c][f],channels:CH,style:harmony})
+  for(const n of add){
+   const p=pitch(n.k,0),vol=f=>Math.max(0,Math.min(15,Math.round(Math.max(0,n.v(f))+(harmony===2?3:3.5)+OPLL_LEVEL[n.i])));let lv=-1
+   for(let f=n.a;f<n.z;f++){const v=vol(f);if(v!==lv&&(lv<0||Math.abs(v-lv)>1||f%8===0)){F[f].set.push([0x30+n.c,n.i<<4|v]);lv=v}}
+   F[n.a].on.push([0x10+n.c,p&255],[0x20+n.c,0x10|p>>8]);if(n.z<end)F[n.z].off.push(n.c)
+  }
+ }
  if(rhythm){
   // Pitches of the drums as Yamaha recommends. A piece is released one step before it is struck again.
   F[0].set.push([0x16,0x20],[0x17,0x50],[0x18,0xc0],[0x26,5],[0x27,5],[0x28,1],[0x0e,0x20])
