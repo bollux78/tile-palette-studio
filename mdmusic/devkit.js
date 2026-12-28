@@ -449,7 +449,7 @@ function recordedPCM(t){
  for(let i=0;i<n*2;i++)o[i]=y=y+d[i&1?b[9+(i>>1)]&15:b[9+(i>>1)]>>4]&255
  return o
 }
-const PACKAGE_FORMATS=['vgm','xgc','xg2','wav']
+const PACKAGE_FORMATS=['vgm','xgc','xg2','wav','mid']
 // list: songs with the versions that go into the ROM. options: as in build(), and formats: {vgm,xgc,xg2,wav}, loopMidi.
 // Returns {blob, files, songs, problems: [text]}. A format that fails leaves a note; the others go in.
 async function buildPackage(list,options){
@@ -472,6 +472,7 @@ async function buildPackage(list,options){
    const samples=(s)=>{if(!want.wav||!s?.samples?.length)return;const used=new Map();for(const [,,id,half] of s.plays)if(id&&!used.has(id))used.set(id,half);let n=0
     for(const [id,half] of [...used].sort((a,b)=>a[0]-b[0])){const y=s.samples[id-1];if(!y?.length)continue;const r=s.rate===XGM_RATE?14000:half?6650:13300;files.set('wav/'+x.file+'/'+String(++n).padStart(3,'0')+'.wav',wavFile(Uint8Array.from(y,q=>q+128),r))}
     info.sizes.wav=n}
+   if(want.mid&&!k&&canMIDI(t))try{const m=trackMIDI(t,await fluidKit(),plain);files.set('mid/'+x.nice+'.mid',m);info.sizes.mid=m.length}catch(e){fail('MIDI',e)}
    if(t.kind===2||t.kind===3){
     // What the ROM plays, note by note: the same data for its own driver, translated for the others.
     let s;try{s=t.kind===3?songOfXG2(x.bytes):songOfXGC(x.bytes);time(s)}catch(e){fail('VGM/XGC',e)}
@@ -522,7 +523,7 @@ function packageReadme(songs,options,res){
   const o=[x.file+'  ('+x.name+(x.label?' · '+x.label:'')+')']
   if(x.ms!=null)o.push('  '+(en?'length ':'duração ')+packageClock(x.ms)+(x.frames?' = '+x.frames+(en?' frames at ':' quadros a ')+x.hz+' Hz':''))
   if(x.loop>=0)o.push('  '+(en?'loop: back to ':'loop: volta para ')+packageClock(x.loopMs)+(en?' (frame ':' (quadro ')+x.loop+')'+(x.marked?(en?', marked in the MIDI file':', marcado no MIDI'):''));else if(!x.mod)o.push('  '+(en?'no loop':'sem loop'))
-  const z=x.sizes,l=[];if(z.vgm)l.push('VGM '+kb(z.vgm));if(z.xgc)l.push('XGC '+kb(z.xgc));if(z.xg2)l.push('XG2 '+kb(z.xg2));if(z.wav)l.push('WAV: '+z.wav);if(z.mod)l.push('MOD '+kb(z.mod))
+  const z=x.sizes,l=[];if(z.vgm)l.push('VGM '+kb(z.vgm));if(z.xgc)l.push('XGC '+kb(z.xgc));if(z.xg2)l.push('XG2 '+kb(z.xg2));if(z.wav)l.push('WAV: '+z.wav);if(z.mid)l.push('MIDI '+kb(z.mid));if(z.mod)l.push('MOD '+kb(z.mod))
   if(l.length)o.push('  '+l.join(' · '))
   if(x.recorded)o.push('  '+(en?'a recording: play it as a sample, not as a song':'é uma gravação: toque como sample, não como música'))
   if(x.mod)o.push('  '+(en?'the drivers of SGDK do not play modules: the original file is in mod/':'os drivers do SGDK não tocam módulos: o arquivo original está em mod/'))

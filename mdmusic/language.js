@@ -156,7 +156,7 @@ const ENGLISH={
 "GRAVADO":"RECORDED",
 "· fora da ROM":"· not in the ROM",
 "Duração de uma passagem":"Length of one pass",
-"Salvar para SD":"Save for SD card","Mover":"Move","Excluir":"Remove",
+"Salvar para SD":"Save for SD card","Baixar em MIDI (.mid)":"Download as MIDI (.mid)","MIDI · teclados, módulos e editores":"MIDI · keyboards, sound modules and editors","Mover":"Move","Excluir":"Remove",
 "Estimativa mínima · {}":"Minimum estimate · {}",
 "Ocupação real · {}":"Space used · {}",
 "Adicione faixas para montar a ROM.":"Add songs to build the ROM.",

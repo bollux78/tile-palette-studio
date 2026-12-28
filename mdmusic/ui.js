@@ -61,6 +61,7 @@ function render(){
   row.className='song';num.className='num';num.textContent=goesIn(t)?String(wanted.indexOf(full)+1).padStart(2,'0'):'–';if(!goesIn(t))row.style.opacity='.45';s.textContent=t.name;const line=onMaster()?sourceFormat(t)+(t.chip?' '+t.chip:''):sourceFormat(t)+(/^VG[ZM]$/.test(sourceFormat(t))?(t.chip?' '+t.chip:'')+' → '+types[t.kind]+(t.alts?.length?' · '+versionNames(t).map(x=>x.replace(' (A)','')).join(' / '):''):t.kind===5?(t.hq?' → DPCM-HQ':' → PCM'):'')+' · '+Math.ceil((t.bytes.length+(t.alts||[]).reduce((n,x)=>n+x.length,0))/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'');sub.append(t.album?t.album.name+' · ':'');line.split(/(GRAVADO)/).forEach(x=>sub.append(x==='GRAVADO'?words(x):x));if(!goesIn(t))sub.append(words(onMaster()?' · só no Mega Drive':' · fora da ROM'));else if(onMaster())sub.append(words(t.master?' · toca direto':' · vira '+masterNames(t)));if(onMaster()&&full.voices&&canPickVoices(full))sub.append(words(' · timbres seus'));info.append(s,sub);const time=document.createElement('b');time.className='duration';time.textContent=durationText(trackDuration(t));showTitle(time,'Duração de uma passagem');row.append(num,info,time)
   function btn(text,title,fn){let b=document.createElement('button');b.textContent=text;showTitle(b,title);b.onclick=()=>{if(!busy)fn()};row.append(b)}
   if(t.kind===2||t.kind===3)btn('↓','Salvar para SD',()=>download(t.bytes,t.name.replace(/\.[^.]+$/,t.kind===3?'.xg2':'.xgc')))
+  if(canMIDI(full)&&full.kind!==1)btn('MID','Baixar em MIDI (.mid)',async()=>{try{download(trackMIDI(full,await fluidKit()),full.name.replace(/\.[^.]+$/,'')+'.mid')}catch(e){tell(full.name+' — '+e.message,true)}})
   for(let [sym,j] of [['▲',i-1],['▼',i+1]])if(tracks[j])btn(sym,'Mover',()=>{tracks.splice(i,1);tracks.splice(j,0,full);render()})
   if(onMaster()&&canPickVoices(full))btn('♪','Escolher os timbres do YM2413',()=>openTimbre(full))
   btn('×','Excluir',()=>{tracks.splice(i,1);render()});$('list').append(row)
@@ -171,8 +172,8 @@ $('pack').onclick=async()=>{
  lock(true);const button=$('pack');button.setAttribute('aria-busy','true')
  try{
   tell('Preparando músicas…');await new Promise(r=>setTimeout(r,16))
-  const r=await buildPackage(list,{...soundOptions(),formats:{vgm:$('outVGM').checked,xgc:$('outXGC').checked,xg2:$('outXG2').checked,wav:$('outWAV').checked},progress:(p,label)=>{show($('packLabel'),'Gerando músicas · '+Math.floor(p*100)+'%');tell(label)}})
-  const out=[...r.files].filter(([n])=>/\.(vgm|xgc|xg2)$/.test(n)),one=out.length===1&&r.files.size<=3&&!r.problems.length
+  const r=await buildPackage(list,{...soundOptions(),formats:{vgm:$('outVGM').checked,xgc:$('outXGC').checked,xg2:$('outXG2').checked,wav:$('outWAV').checked,mid:$('outMID').checked},progress:(p,label)=>{show($('packLabel'),'Gerando músicas · '+Math.floor(p*100)+'%');tell(label)}})
+  const out=[...r.files].filter(([n])=>/\.(vgm|xgc|xg2|mid)$/.test(n)),one=out.length===1&&r.files.size<=3&&!r.problems.length
   // One song in one format: the file itself, ready to open.
   const a=document.createElement('a'),url=URL.createObjectURL(one?new Blob([out[0][1]]):r.blob);a.href=url
   a.download=one?fileName(out[0][0].split('/').pop().replace(/^\d+[ _]/,'')):(fileName($('romName').value.trim())||'MDMusic')+'-musicas.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)
