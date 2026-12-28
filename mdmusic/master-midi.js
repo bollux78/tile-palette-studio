@@ -188,7 +188,7 @@ const OPLL_HIT={35:16,36:16,38:8,40:8,37:8,39:8,41:4,43:4,45:4,47:4,48:4,50:4,42
 const opllOwn=n=>n.pick?null:n.patch?n.patch.own:OPLL_BANK[n.p],opllFixed=n=>n.pick||(n.patch?n.patch.fixed:OPLL_GM[n.p]),opllGain=n=>n.patch?n.patch.gain:OPLL_GAIN[n.p]||1
 // psg: register writes of the SN76489 by step, played beside the FM as they are.
 // voices: {lead, bass, rest}: instruments 1 to 15 chosen by the user; 0 or nothing leaves the choice to the program.
-function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0},voices=null){
+function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=false},voices=null){
  const {S,lead}=smsRank(notes),mel=notes.filter(n=>n.c!==9).sort((x,y)=>y.r-x.r||x.a-y.a),drums=notes.filter(n=>n.c===9&&OPLL_HIT[n.k]).sort((x,y)=>x.a-y.a),rhythm=drums.length>0,CH=rhythm?6:9
  if(voices)for(const n of mel)n.pick=voices[n.c===lead?'lead':S.get(n.c).bass>.6?'bass':'rest']||0
  const T=Array.from({length:CH},()=>[]);let lost=0
@@ -247,7 +247,9 @@ function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0},voices
  if(harmony&&mel.length){
   const at=new Array(end).fill(99);for(const l of T)for(const n of l)if(!n.echo)for(let f=n.a;f<n.e;f++)at[f]=Math.min(at[f],near(level(n,f)))
   const bass=mel.filter(n=>S.get(n.c).bass>.6||n.low).map(n=>n.a),taken=Array.from({length:CH},(_,c)=>{const u=new Uint8Array(end+1);for(const n of T[c])u.fill(1,Math.max(0,n.a-1),Math.min(end,n.e+2));return u})
-  const add=fillChords({notes:mel.map(n=>({k:n.k,a:n.a,z:n.z,w:1})),end,loop,level:at,hits:[...new Set(bass)].sort((a,b)=>a-b),busy:(c,f)=>taken[c][f],channels:CH,style:harmony})
+  // The notes as they sound: many songs play a chord as one long note whose pitch jumps at every step (AY-3-8910, NES).
+  const heard=[];for(const n of mel){let k=n.k,a=n.a;for(const [f] of strict&&n.B||[]){const t=f-n.s,x=Math.round(n.k+smsAt(n.B,f));if(t<=a||t>=n.z||x===k)continue;heard.push({k,a,z:t,w:1});k=x;a=t}heard.push({k,a,z:n.z,w:1})}
+  const add=fillChords({notes:heard,end,loop,level:at,hits:[...new Set(bass)].sort((a,b)=>a-b),busy:(c,f)=>taken[c][f],channels:CH,style:harmony,strict})
   for(const n of add){
    const p=pitch(n.k,0),vol=f=>Math.max(0,Math.min(15,Math.round(Math.max(0,n.v(f))+(harmony===2?3:3.5)+OPLL_LEVEL[n.i])));let lv=-1
    for(let f=n.a;f<n.z;f++){const v=vol(f);if(v!==lv&&(lv<0||Math.abs(v-lv)>1||f%8===0)){F[f].set.push([0x30+n.c,n.i<<4|v]);lv=v}}

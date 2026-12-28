@@ -52,10 +52,15 @@ function voiceChords(chords,{from=53,to=69,avoid=()=>false}={}){
 // Chord tones for the free channels of the YM2413. busy(c,a,z): is the channel taken there? level[f]: volume step (0 = loudest)
 // of the strongest voice at that moment, or 99. hits: where the bass is struck. style 1: held strings; 2: struck with the bass.
 // Returns [{c,k,a,z,i,v}], v = volume step for each moment.
-function fillChords({notes,end,loop,level,hits,busy,channels,style}){
+function fillChords({notes,end,loop,level,hits,busy,channels,style,strict=false}){
  const on=[...new Set(notes.map(n=>n.a))].sort((a,b)=>a-b),near=f=>{let b=f,d=5;for(const x of on)if(Math.abs(x-f)<d){d=Math.abs(x-f);b=x}return b}
  let list=chordsOf(notes,end).filter(x=>x.z-x.a>=15||x.fit>.9);list.forEach((x,i)=>{x.a=i?near(x.a):x.a;if(i)list[i-1].z=x.a});list=list.filter(x=>x.z-x.a>8)
  const heard=(k,x)=>notes.some(n=>n.k===k&&Math.min(n.z,x.z)-Math.max(n.a,x.a)>.3*(x.z-x.a)),chords=voiceChords(list,{avoid:heard}),out=[],taken=Array.from({length:channels},()=>[])
+ // strict: only tones that the song itself plays around there. For chips whose music already has its chords.
+ if(strict)for(const x of chords){
+  const h=new Array(12).fill(0);for(const n of notes){const d=Math.min(n.z,x.z+12)-Math.max(n.a,x.a-12);if(d>0)h[(n.k%12+12)%12]+=d}
+  const m=Math.max(...h);x.keys=x.keys.filter(k=>h[(k%12+12)%12]>m*.15)
+ }
  // It breathes with the song: silent where nothing plays for a while.
  const live=new Array(end).fill(99);{let last=-99,v=99;for(let f=0;f<end;f++){if(level[f]<99){last=f;v=level[f]}if(f-last<20)live[f]=v}}
  const free=(c,a,z)=>{const l=[];let from=-1;for(let f=a;f<=z;f++){const ok=f<z&&live[f]<99&&!busy(c,f)&&!taken[c].some(t=>f>=t[0]&&f<t[1]);if(ok&&from<0)from=f;if(!ok&&from>=0){if(f-from>=9)l.push([from,f-1]);from=-1}}return l}

@@ -14,6 +14,22 @@ const masterNames=()=>[$('smsSN7').checked&&'SN7',$('smsFM').checked&&'YM2413'].
 // Instruments of the YM2413, for the choice of the user (timbre.js): t.voices = {lead, bass, rest}.
 const canPickVoices=t=>masterReady(t)&&$('smsFM').checked&&!(t.master&&smsSong(t.master)?.fm)
 // The two versions of a song: {psg, fm}, null for the one that does not exist.
+// Fast arpeggios and tremolos of the AY-3-8910, NES and others arrive as notes of one or two steps. The YM2413 has slow
+// attacks: struck like that its instruments never sound. They become one note whose pitch and volume move; a clearly louder
+// step strikes again, at most ten times a second.
+function joinFast(notes){
+ const by=new Map(),out=[];for(const n of notes)if(n.c===9)out.push(n);else(by.get(n.c)||by.set(n.c,[]).get(n.c)).push(n)
+ for(const l of by.values()){
+  let cur=null;for(const n of l.sort((a,b)=>a.a-b.a)){
+   const last=cur?.V.at(-1)[1]??0
+   if(cur&&n.a-cur.z<=2&&(cur.z-cur.a<6||n.z-n.a<6||n.a-cur.last<6)&&!(n.a-cur.a>=6&&n.V[0][1]>last*1.6)){
+    for(const [f,b] of n.B)cur.B.push([Math.max(f,n.a),n.k+b-cur.k]);for(const v of n.V)cur.V.push([Math.max(v[0],n.a),v[1]]);cur.last=n.a;cur.z=Math.max(cur.z,n.z);continue
+   }
+   cur={...n,B:n.B.map(x=>[...x]),V:n.V.map(x=>[...x]),last:n.a};out.push(cur)
+  }
+ }
+ return out
+}
 // The enhanced version leaves the third tone of the song on the SN76489, where the louder FM covers it. The YM2413 has room for
 // it: it becomes one more voice, as loud as it was beside the others, and the harmony hears it. The noise stays.
 function thirdVoice(x,sn7,keep=false){
@@ -62,7 +78,7 @@ function masterVersions(t,kit,sn7,fm){
  }
  if(t.kind>1){const s=notesOfSong(masterSource(t),kit)
   // Chips with few voices: the YM2413 comes from the enhanced version, as for the SN76489, whose tones are already in it.
-  if(t.few&&fm&&t.alts?.length)try{const {opll:x,sn7:y}=notesOfSong((t.kind===3?songOfXG2:songOfXGC)(t.alts.at(-1)),kit);if(x)return {psg:sn7?arrangeSN7(s.sn7):null,fm:{...arrangeOPLL({...thirdVoice(x,y,smsBoth),harmony:2},t.voices),both:smsBoth}}}catch(e){console.info(t.name,e)}
+  if(t.few&&fm&&t.alts?.length)try{const {opll:x,sn7:y}=notesOfSong((t.kind===3?songOfXG2:songOfXGC)(t.alts.at(-1)),kit);if(x)return {psg:sn7?arrangeSN7(s.sn7):null,fm:{...arrangeOPLL((q=>({...q,notes:joinFast(q.notes),harmony:2,strict:true}))(thirdVoice(x,y,smsBoth)),t.voices),both:smsBoth}}}catch(e){console.info(t.name,e)}
   let f=fm&&s.opll?arrangeOPLL(s.opll,t.voices):null
   if(f&&smsBoth)f=withArrangement(f,s.sn7)
   return {psg:sn7||!f?arrangeSN7(s.sn7):null,fm:f}}
