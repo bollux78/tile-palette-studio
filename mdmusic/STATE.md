@@ -199,3 +199,4 @@
 - REGRA DO USUÁRIO (28/12): a conferência de notas é feita sempre, antes de publicar qualquer mudança nos conversores: tool/test-notes.py (marcas em test-notes.json; cair mais de .03, ou o FM ficar .08 abaixo dos samples, reprova).
 - Escolha "Melodia dos módulos e chips de samples" (smsLead -> smpLean): 0, só o que não cabe vai para o YM2413; .35, melodia, baixo e acordes que o FM imita bem vão também. Pedido do usuário ouvindo o Unreal (28/12); falta ele dizer qual vira o padrão.
 - Conversão 2x mais rápida, saída idêntica: score.made guarda as cópias das amostras, pass pula os trechos sem eventos, t.smp guarda a leitura.
+- 28/12, decisão do usuário: "a versão toda em samples não faz sentido, porque aí poderia ser um wave. Isso fica pro Mega." No Master, músicas de samples têm FM + samples e, sem o YM2413, um arranjo SN7 das notas (plain em sampleVersions). Samples puros só quando a pessoa desmarca o YM2413, ou quando a música não tem notas.

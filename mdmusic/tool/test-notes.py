@@ -3,10 +3,10 @@
   python3 test-notes.py ROM.sms EMULATOR.py original1 original2 ...     (same order as in the ROM)
   --write saves the marks as the new reference, in test-notes.json; without it, a mark that falls by more than .03 fails.
 
-Each song is heard for 22 s, with the YM2413 and without it, and compared with the original played by ffmpeg (libopenmpt: MOD, XM,
+Each song is heard for 22 s, with the YM2413 (and samples) and as the arrangement for the SN76489 alone, and compared with the original played by ffmpeg (libopenmpt: MOD, XM,
 S3M, IT) or with a WAV of it. The mark is how alike the energy on 48 parts of the octave is at every moment: a part that is a
 quarter of a tone out, or on wrong notes, brings it down. 1 is the same; .7 and up is normal. The version with FM must not be
-more than .08 under the one of samples alone.
+more than .08 under the one of the SN76489 alone, which has three voices and lies at .55 to .75.
 EMULATOR.py must have ouve(rom, song, seconds, wav, sn=False) -> samples at 44100 Hz.
 MDMusic, GPL-3.0-or-later."""
 import sys,json,subprocess,pathlib,importlib.util,io,contextlib,tempfile,wave
@@ -29,9 +29,9 @@ for i,f in enumerate(songs):
     for sn in (False,True):
         with contextlib.redirect_stdout(io.StringIO()):x=m.ouve(rom,i,S,tmp+'/q.wav',sn=sn)
         r.append(round(mark(parts(x),R),2))
-    was=old.get(name);why=[] if was is None else [t for t,u,v in (('com FM',r[0],was[0]),('so samples',r[1],was[1])) if u<v-.03]
-    if r[0]<r[1]-.08:why.append('FM desafina dos samples')
+    was=old.get(name);why=[] if was is None else [t for t,u,v in (('com FM',r[0],was[0]),('so SN7',r[1],was[1])) if u<v-.03]
+    if r[0]<r[1]-.08:why.append('FM abaixo do SN7')
     if why:bad.append(name)
-    print(f'{name[:44]:44} com FM {r[0]:.2f}  so samples {r[1]:.2f}  {"antes "+str(was) if was else "nova"}  {"REPROVADA: "+", ".join(why) if why else "ok"}');new[name]=r
+    print(f'{name[:44]:44} com FM {r[0]:.2f}  so SN7 {r[1]:.2f}  {"antes "+str(was) if was else "nova"}  {"REPROVADA: "+", ".join(why) if why else "ok"}');new[name]=r
 if write:ref.write_text(json.dumps(new,indent=1,ensure_ascii=False))
 print('REPROVADAS '+str(len(bad)) if bad else 'PASS '+str(len(songs)));sys.exit(bool(bad))

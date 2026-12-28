@@ -34,6 +34,12 @@ async function sampleVersions(t,own,wantFM){
  const b=t.raw,score=t.smp??=sampleScore(RGVGM.parse(b.buffer.slice(b.byteOffset,b.byteOffset+b.length),{events:true,pcm:true,name:t.name.replace(/umx$/i,'')})) // kept: a second ROM does not read the file again
  if(!score||!score.notes.length)return null
  const full=()=>samplesSN7(score)
+ // Without the YM2413: the same notes in the three tones and the noise of the SN76489. A version all of samples would be little
+ // more than a recording, and the largest thing in the ROM (choice of the user, 28/12).
+ const plain=(split,end,loop,hits)=>{
+  const part={...split.full,notes:split.full.notes.filter(n=>split.kinds.get(n.i)?.root!==undefined&&!split.drum(n.src))},notes=part.notes.length?sharedNotes(part,split.kinds,end,split.full):[]
+  return notes.length?arrangeSN7({notes:[...notes,...hits],end,loop,raw:true,marked:true,noise:null}):null
+ }
  if(!wantFM)return {psg:own?null:full(),fm:null}
  const split=splitDrums(score),{hits}=split;let {rest}=split;if(!rest.length)return own?null:{psg:full(),fm:null}
  let part=null,shift=0
@@ -47,17 +53,19 @@ async function sampleVersions(t,own,wantFM){
  const end=own?own.end:Math.max(60,Math.round(score.end*60)),loop=own?own.loop:score.loop>=0?Math.min(end-1,Math.round(score.loop*60)):-1
  const drums=hits.map(h=>({c:9,k:h.k,v:127,a:Math.round(h.t*60)+shift,p:0,V:[[0,h.v]],B:[[0,0]],s:0})).filter(h=>h.a>=0&&h.a<end).map(h=>({...h,z:h.a+2}))
  // With the YM2413 free, it takes the instruments that suit it when the samples do not fit.
- const shared=own?null:shareVoices(score,split),extra=shared?.info.moved?sharedNotes(shared.fm,split.kinds,end,split.full):[]
+ let shared=own?null:shareVoices(score,split)
+ if(shared&&!shared.info.moved&&!drums.length)shared=shareVoices(score,split,.35) // or nothing would be left for the YM2413
+ const extra=shared?.info.moved?sharedNotes(shared.fm,split.kinds,end,split.full):[]
  if(extra.length)rest=shared.keep
- if(!rest.length)return {psg:full(),fm:null}
  if(drums.length||extra.length)part=arrangeOPLL({...(own||{raw:true,marked:true}),notes:[...(own?.notes||extra),...drums],end,loop},t.voices)
  if(extra.length&&shared.soft){let rhythm=false;for(const f of part.frames)for(const o of f?.order||[])if(o.kind==='fm')for(let i=0;i<o.bytes.length;i+=2){const r=o.bytes[i],v=o.bytes[i+1];if(r===14)rhythm=!!(v&32);if(r>=0x30&&r<(rhythm?0x36:0x39))o.bytes[i+1]=v&0xf0|Math.min(15,(v&15)+shared.soft)}}
  if(!part)return {psg:full(),fm:null}
+ if(!rest.length)return {psg:plain(split,end,loop,drums),fm:part} // everything went to the YM2413
  // Three voices have a better sound than four: enough when hardly a note is lost.
  const tones={...score,notes:rest,all:score.notes,made:score.made||=new Map()},v3=samplesSN7(tones,{voices:3}),v4=v3.info.lost>rest.length*.02?samplesSN7(tones):null,best=v4&&v4.info.lost<v3.info.lost-rest.length*.03?v4:v3
  const fm=samplesSN7(tones,{voices:best.voices,fm:{...part,shift}})
  Object.assign(fm.info,{voices:best.voices,drums:drums.length,shared:shared&&{...shared.info,notes:extra.length,soft:shared.soft,lost:part.info.lost}})
- return {psg:own?null:full(),fm}
+ return {psg:own?null:plain(split,end,loop,drums),fm}
 }
 // Which samples are pieces of a drum kit: those go to the drums of the YM2413. The same judge as for the RF5C164 (master-any.js).
 function sampleDrums(score){
@@ -98,7 +106,7 @@ function splitDrums(score){
   if(n.vol[0][1]>0)hits.push({t:n.t,k,v:n.vol[0][1]*p})
  }
  const top=hits.reduce((m,h)=>Math.max(m,h.v),1e-6);for(const h of hits)h.v=10**(-Math.min(18,20*Math.log10(top/Math.max(1e-6,h.v)))*.5/26)
- return {hits,rest,kinds,full}
+ return {hits,rest,kinds,full,drum:n=>keys.has(n.key)}
 }
 // A song only of samples leaves six voices of the YM2413 free, and often has more voices than the mixer. Which parts
 // (an instrument in a channel) go there: each one costs what it loses with an FM instrument, and saves the notes that would not fit beside the others.
