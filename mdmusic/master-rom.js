@@ -12,7 +12,7 @@ function masterVGM(b){
 const masterReady=t=>!!t.master||t.kind>0&&t.kind<4
 const masterNames=()=>[$('smsSN7').checked&&'SN7',$('smsFM').checked&&'YM2413'].filter(Boolean).join(' + ')||'SN7'
 let masterCore=null
-async function buildMasterROM(list,{name='',sn7=true,fm=true,english=false,progress=()=>{}}={}){
+async function buildMasterROM(list,{name='',sn7=true,fm=true,progress=()=>{}}={}){
  if(list.length>300)throw Error('A ROM de Master System leva até 300 músicas')
  masterCore??=loadAsset('sms.gz').then(b=>new Uint8Array(b)).catch(e=>{masterCore=null;throw e})
  const core=(await masterCore).slice(),songs=[],problems=[],kit=await fluidKit();if(!sn7&&!fm)sn7=true
@@ -32,11 +32,10 @@ async function buildMasterROM(list,{name='',sn7=true,fm=true,english=false,progr
  }
  if(!songs.length)throw Error(problems.join('\n')||'sem notas')
  progress(.96,'Montando a ROM…');await new Promise(r=>setTimeout(r,0))
- if(english)for(const [a,z] of [['YM2413 (FM): ENCONTRADO     ','YM2413 (FM): FOUND          '],['YM2413 (FM): NAO ENCONTRADO ','YM2413 (FM): NOT FOUND      '],[' 1:TOCA  2:FM/SN7  PAUSE        ',' 1:PLAY  2:FM/SN7  PAUSE        '],[' SEM YM2413 AQUI. 2 = TOCA ASSIM',' NO YM2413 HERE. 2 = PLAY ANYWAY']]){
-  const x=[...a].map(c=>c.charCodeAt(0)),p=core.findIndex((_,i)=>x.every((c,j)=>core[i+j]===c));if(p<0||a.length!==z.length)throw Error('Player incompatível');for(let i=0;i<z.length;i++)core[p+i]=z.charCodeAt(i)
- }
- const count=n=>n+(english?(n===1?' SONG':' SONGS'):(n===1?' MUSICA':' MUSICAS')),wrap=s=>(s||'MDMUSIC').match(/.{1,28}/g).slice(0,2)
- const intro=['','','  MDMUSIC STUDIO','',...wrap(name.toUpperCase()).map(s=>'  '+s),'','  '+count(songs.length),'','',...(english?['  UP/DOWN      CHOOSE','  LEFT/RIGHT   PAGE','  BUTTON 1     PLAY','  BUTTON 2     YM2413 / SN7','  PAUSE        PAUSE']:['  CIMA/BAIXO   ESCOLHE','  LADOS        PAGINA','  BOTAO 1      TOCA','  BOTAO 2      YM2413 / SN7','  PAUSE        PAUSA'])]
- while(intro.length<21)intro.push('');intro.length=21;intro.push(english?'  PRESS 1 OR WAIT 15 SECONDS':'  APERTE 1 OU AGUARDE 15 SEG.')
+ // Everything in the two languages: the console has no setting to choose one.
+ const intro=['  MDMUSIC STUDIO','',...(name.toUpperCase()||'MDMUSIC').match(/.{1,28}/g).slice(0,2).map(s=>'  '+s),'  '+songs.length+' MUSICAS / SONGS','',
+  '  CIMA/BAIXO  ESCOLHE A MUSICA','  LADOS       PULA UMA PAGINA','  BOTAO 1     TOCA','  BOTAO 2     TROCA FM / SN7','  PAUSE       PAUSA','',
+  '  UP/DOWN     CHOOSE A SONG','  LEFT/RIGHT  SKIP A PAGE','  BUTTON 1    PLAY','  BUTTON 2    SWITCH FM / SN7']
+ while(intro.length<20)intro.push('');intro.length=20;intro.push('  APERTE 1 OU AGUARDE 15 SEG.','  PRESS 1 OR WAIT 15 SECONDS')
  const r=buildMaster(core,songs,{name:name||'MDMUSIC',intro});return {...r,problems}
 }

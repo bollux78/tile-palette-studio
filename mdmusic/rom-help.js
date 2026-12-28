@@ -1,0 +1,152 @@
+// The help inside the Mega Drive ROM (Start), in Portuguese and English: three pages each, first the language of the page.
+// First character of a line: 0 white, 1 red, 2 grey. Up to 36 characters more, no accents: the font of the player has none.
+// MDMusic, GPL-3.0-or-later.
+const ROM_HELP={
+en:[`1PLAYLIST
+0UP / DOWN      CHOOSE A SONG
+0LEFT / RIGHT   CHANGE ALBUM
+0A              PLAY
+0A AGAIN        NEXT SOUND VERSION
+
+1PLAYER
+0LEFT / RIGHT   CHANGE TRACK
+0UP / DOWN      CHANGE PICTURE
+0A              NEXT SOUND VERSION
+
+1ANYWHERE
+0B              SCREEN OFF / ON
+0C              PAUSE
+0C + UP/DOWN    FM VOLUME
+0C + LEFT/RIGHT LOOP OFF / ON
+0C + B          PLAYLIST / PLAYER
+0START          THIS HELP
+2X Z VOLUME   Y PLAYER   MODE LOOP
+
+2LOOP OFF: A SONG THAT LOOPS PLAYS
+2TWICE, THEN COMES THE NEXT ONE.`,
+`1SOUND VERSIONS  -  PRESS A
+
+0ORIGINAL
+2THE SONG AS THE GAME PLAYS IT.
+0FM ENHANCED  (YM2612 AND YM2413)
+2SAME FM INSTRUMENTS. THE DRUMS
+2PLAY AS FLUID SAMPLES.
+0SN7 ENHANCED 1  (PSG CHIPS)
+2MELODY AND BASS MOVE TO THE
+2YM2612, WITH ECHO. FM DRUMS.
+0SN7 ENHANCED 2
+2ENHANCED 1 WITH FLUID SAMPLES
+2FOR THE DRUMS.
+
+1WHILE A MIDI PLAYS
+
+0A + LEFT/RIGHT  CHANGE THE FM BANK
+0A + UP/DOWN     FM LEVEL
+0B + UP/DOWN     PCM LEVEL
+0C + LEFT/RIGHT  SKIP 10 SECONDS
+0X Z  /  MODE    FM LEVEL / FM BANK
+2A AND B ALONE ACT WHEN RELEASED.`,
+`1LICENSE
+0MDMUSIC STUDIO IS FREE SOFTWARE:
+0GNU GPL, VERSION 3 OR LATER.
+2YOU MAY USE, STUDY, CHANGE, SHARE
+2AND EVEN SELL IT.
+
+0IF YOU PASS IT ON, CHANGED OR NOT,
+0YOU MUST:
+2- KEEP THE COPYRIGHT AND CREDITS
+2- GIVE THE FULL SOURCE CODE
+2- KEEP IT UNDER THE GPL
+2- SAY WHAT YOU CHANGED
+
+0THE ROMS YOU MAKE ARE YOURS, WITHOUT
+0THESE DUTIES. SONGS AND THIRD PARTY
+0PARTS KEEP THEIR OWN LICENSES.
+2THERE IS NO WARRANTY.
+
+0PROJECT AND FULL TEXT:
+2GITHUB.COM/BOLLUX78/
+2TILE-PALETTE-STUDIO`],
+pt:[`1LISTA DE MUSICAS
+0CIMA / BAIXO   ESCOLHE A MUSICA
+0ESQ / DIR      TROCA DE ALBUM
+0A              TOCA
+0A DE NOVO      OUTRA VERSAO DO SOM
+
+1PLAYER
+0ESQ / DIR      TROCA DE FAIXA
+0CIMA / BAIXO   TROCA DE CENA
+0A              OUTRA VERSAO DO SOM
+
+1EM QUALQUER TELA
+0B              APAGA / ACENDE A TELA
+0C              PAUSA
+0C + CIMA/BAIXO VOLUME DO FM
+0C + ESQ/DIR    REPETICAO SIM / NAO
+0C + B          LISTA / PLAYER
+0START          ESTA AJUDA
+2X Z VOLUME  Y PLAYER  MODE REPETE
+
+2SEM REPETICAO: A MUSICA QUE TEM
+2VOLTA TOCA DUAS VEZES E PASSA.`,
+`1VERSOES DO SOM  -  APERTE A
+
+0ORIGINAL
+2A MUSICA COMO O JOGO TOCA.
+0FM ENHANCED  (YM2612 E YM2413)
+2OS MESMOS INSTRUMENTOS FM, COM
+2BATERIA EM SAMPLES.
+0SN7 ENHANCED 1  (CHIPS PSG)
+2MELODIA E BAIXO PASSAM PARA O
+2YM2612, COM ECO. BATERIA FM.
+0SN7 ENHANCED 2
+2O ENHANCED 1, COM BATERIA EM
+2SAMPLES.
+
+1ENQUANTO UM MIDI TOCA
+
+0A + ESQ/DIR     TROCA O BANCO FM
+0A + CIMA/BAIXO  VOLUME DO FM
+0B + CIMA/BAIXO  VOLUME DO PCM
+0C + ESQ/DIR     PULA 10 SEGUNDOS
+0X Z  /  MODE    VOLUME / BANCO FM
+2A E B SOZINHOS AGEM AO SOLTAR.`,
+`1LICENCA
+0O MDMUSIC STUDIO E SOFTWARE LIVRE:
+0GNU GPL, VERSAO 3 OU POSTERIOR.
+2VOCE PODE USAR, ESTUDAR, MUDAR,
+2COMPARTILHAR E ATE VENDER.
+
+0SE PASSAR ADIANTE, MUDADO OU NAO,
+0E PRECISO:
+2- MANTER OS CREDITOS E O COPYRIGHT
+2- ENTREGAR O CODIGO-FONTE COMPLETO
+2- MANTER A LICENCA GPL
+2- DIZER O QUE FOI MUDADO
+
+0AS ROMS QUE VOCE GERA SAO SUAS, SEM
+0ESSES DEVERES. MUSICAS E PARTES DE
+0TERCEIROS SEGUEM AS LICENCAS DELAS.
+2NAO HA GARANTIA.
+
+0PROJETO E TEXTO COMPLETO:
+2GITHUB.COM/BOLLUX78/
+2TILE-PALETTE-STUDIO`]}
+const ROM_HELP_AT=0x6000,ROM_HELP_END=0x8000
+// Last step of the ROM. The player had three pages in fixed places; now it follows a table.
+function installRomHelp(rom,first){
+ const b=s=>s.match(/../g).map(x=>parseInt(x,16)),same=(p,h)=>b(h).every((x,i)=>rom[p+i]===x),find=h=>{const x=b(h);for(let p=0x1bc00;p<0x1d000;p++)if(x.every((y,i)=>y===rom[p+i]))return p;return -1}
+ const draw=find('0c39000100fffa55'),last=find('13fc000300fffa55'),wrap=find('0c39000400fffa55')
+ if(draw<0||last<0||wrap<0||rom[draw-4]!==0x41||rom[draw-3]!==0xfa||!same(draw+14,'0c39000200fffa55')||rom.subarray(ROM_HELP_AT,ROM_HELP_END).some(x=>x))return false // another player: its own help stays
+ const v=new DataView(rom.buffer,rom.byteOffset),order=first==='en'?['en','pt']:['pt','en'],pages=order.flatMap(l=>ROM_HELP[l].map((t,i)=>[l,t,i]));let q=ROM_HELP_AT+4*pages.length
+ pages.forEach(([l,t,i],n)=>{
+  const lines=['',...t.split('\n')],other=l===order[0]?4:1;while(lines.length<23)lines.push('')
+  lines.push(l==='en'?'2PORTUGUES: PAGINA '+other:'2ENGLISH: PAGE '+other,l==='en'?'1LEFT/RIGHT PAGE '+(n+1)+'/6    START CLOSE':'1ESQ/DIR PAGINA '+(n+1)+'/6    START FECHA')
+  if(lines.length>25||lines.some(x=>x.length>37||/[^ -~]/.test(x)))throw Error('Texto longo')
+  v.setUint32(ROM_HELP_AT+4*n,q);for(const x of lines){for(const c of x)rom[q++]=c.charCodeAt(0);q++}rom[q++]=255
+ })
+ if(q>ROM_HELP_END)throw Error('Texto longo')
+ // page = table[HELP - 1]
+ rom.set(b('7000103900fffa55e548207c'+(ROM_HELP_AT-4).toString(16).padStart(8,'0')+'20700000'+'4e71'.repeat(6)),draw-4)
+ rom[last+3]=6;rom[wrap+3]=7;return true
+}

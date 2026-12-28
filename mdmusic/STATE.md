@@ -164,3 +164,4 @@
 - FM drums come from the enhanced version of the song; its samples are told by the waves of the kit. YM2413 VGM reads its rhythm register.
 - MOD, WAV, MP3, OGG and songs recorded as PCM stay on the Mega Drive: the user does not want PCM on the Master System (2026-12-27). Not there yet: album headings and covers on the console.
 - Checked in Genesis Plus GX: 94 songs of 9 packs; notes 0.91 (SN7) and 0.92 (YM2413) against the page's own VGM.
+- Two languages in the ROMs (2026-12-27): rom-help.js has the Mega Drive help (Start) in Portuguese and English, six pages at 0x6000, first the language of the page; skin-code.js keeps the old three pages, unused. The Master System shows both at once. Site help: tool/help.py writes help.html, opened in a window.

@@ -183,7 +183,7 @@ $('pack').onclick=async()=>{
 async function makeMaster(list){
  render();lock(true);const button=$('go');button.classList.add('active');button.setAttribute('aria-busy','true')
  try{
-  const name=$('romName').value.trim(),r=await buildMasterROM(list,{name,sn7:$('smsSN7').checked,fm:$('smsFM').checked,english:language==='en',progress:(p,label)=>{const n=Math.floor(p*100);$('goFill').style.width=n+'%';show($('goLabel'),'Gerando ROM · '+n+'%');tell(label)}})
+  const name=$('romName').value.trim(),r=await buildMasterROM(list,{name,sn7:$('smsSN7').checked,fm:$('smsFM').checked,progress:(p,label)=>{const n=Math.floor(p*100);$('goFill').style.width=n+'%';show($('goLabel'),'Gerando ROM · '+n+'%');tell(label)}})
   const link=download(r.rom,(fileName(name.replace(/\.sms$/i,''))||'MDMusic-Master-System')+'.sms',true)
   $('goFill').style.width='100%';show($('goLabel'),'Gerar novamente · 100%');tell(['ROM pronta. Teste ou baixe o cartucho abaixo.',...r.problems].join('\n'));link.click()
  }catch(e){resetProgress();tell(e.message,true)}finally{button.setAttribute('aria-busy','false');lock(false)}
