@@ -162,7 +162,7 @@
 - master.js: SN76489 and YM2413 VGM goes in as it is. master-midi.js: arrangers for MIDI (SN7 with noise drums; YM2413 with the programmable voice changing by phrase). master-any.js: YM2612 + SN76489 + samples (XG2, XGC, so every translated chip) read back as notes for the same arrangers. master-rom.js: the playlist and the opening screen.
 - SN76489-only VGM also gets a YM2413 version from SN7 ENHANCED (asked for by the user), and YM2413 VGM an SN7 one.
 - FM drums come from the enhanced version of the song; its samples are told by the waves of the kit. YM2413 VGM reads its rhythm register.
-- MOD, WAV, MP3, OGG and songs recorded as PCM stay on the Mega Drive: the user does not want PCM on the Master System (2026-12-27). Not there yet: album headings and covers on the console.
+- (Until 28/12, see the end) MOD, WAV, MP3, OGG and songs recorded as PCM stay on the Mega Drive: the user does not want PCM on the Master System (2026-12-27). Not there yet: album headings and covers on the console.
 - Checked in Genesis Plus GX: 94 songs of 9 packs; notes 0.91 (SN7) and 0.92 (YM2413) against the page's own VGM.
 - Two languages in the ROMs (2026-12-27): rom-help.js has the Mega Drive help (Start) in Portuguese and English, six pages at 0x6000, first the language of the page; skin-code.js keeps the old three pages, unused. The Master System shows both at once. Site help: tool/help.py writes help.html, opened in a window.
 - Instruments of the YM2413 by song (timbre.js, 2026-12-27): the user picks melody, bass and backing, listens in the page and may repeat it in the album; nothing changes by itself, since the user wants it case by case. "Sugerir pelo som" reads the shape of the SN76489 notes (dies fast, swells, vibrato, length, register) and fills the choices.
@@ -185,3 +185,11 @@
 - YM2413 + SN7 em toda conversão, MIDI incluído (withArrangement): o SN7 toca um arranjo das mesmas notas, sem bateria, 12 dB mais baixo, nos tons que a música deixa livres; os tons que ela já usa ficam como são. VGM feito para o YM2413 continua sem mudança nenhuma.
 - few-enhance.js: ENHANCED para os chips de poucos canais sem FM (AY, NES, Game Boy, SCC, PC Engine, WonderSwan, Virtual Boy, POKEY, Lynx...). ymTranslate(..., {watch}) dá o estado das vozes; a mais grave vira o baixo, a mais ativa a melodia, a terceira fica no PSG e o resto usa os canais de FM livres; daí segue o motor do SN7 (sn7-enhance.js, parâmetro more). Duas versões na ROM de Mega: ORIGINAL e ENHANCED FM+PSG (t.few). No Master System o YM2413 parte da ENHANCED, com acordes e SN7. Música com OPN/OPM/OPL continua com a tradução de FM dela.
 - Chips de poucos canais no YM2413: joinFast junta arpejos e trêmulos de um quadro (o AY chegava a 70 ataques por segundo) e os acordes só usam notas que a música toca ali (strict).
+
+## Samples no Master System (28/12/2026)
+- Pedido do usuário: o que antes era gravação vira notas + samples no SN7, com bateria e melodias FM no YM2413. Autorização do Luc Niemann para usar tudo do repositório dele, com crédito (rodapé, credits.txt, rg-ADDITIONAL-TERMS.md).
+- rg-timbres.js/rg-formats.js (dele, sem mudança) dão notas e samples de qualquer chip de VGM e de MOD/S3M/XM/IT. master-samples.js: sampleScore -> splitDrums (kindsOfScore decide o que é bateria; hits e vozes ficam) -> samplesSN7 (simula o mixer voltas a volta e escreve cada salto).
+- Mixer (tool/sms/mixer.py, só local): os três canais somados = conversor de ~8 bits (tabela dac.bin sem passos falsos). 4 vozes a 7,46 kHz ou 3 a 8,6 kHz. Todo caminho gasta o mesmo tempo: pausa de tempo variável era o chiado do teste 1.
+- Volume: FM em 12 e bateria do 2413 em 13 (ouvido, Silpheed). Botão 2 + cima/baixo muda na ROM; a troca FM/SN7 é ao soltar o botão 2.
+- Falta: a mesma coisa no Mega (PCM do Z80), XM/S3M/IT na página, YMF278B.
+- Conferência das aprovadas: /tmp/sw/both_.py compara com ref.sms; só os 2 bytes da soma do cabeçalho mudam.

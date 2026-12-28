@@ -17,7 +17,7 @@ const openTimbre=(()=>{
  async function play(){
   stop();const my=turn;context??=new AudioContext();context.resume();say('Preparando…');await new Promise(r=>setTimeout(r,16))
   try{
-   const s=masterVersions(song,await fluidKit(),false,true).fm;if(!s)throw Error('sem notas');const x=await recordVGM(masterVGMFile(s),44100,0);if(my!==turn)return
+   const s=(await masterVersions(song,await fluidKit(),false,true)).fm;if(!s)throw Error('sem notas');const x=await recordVGM(masterVGMFile(s),44100,0);if(my!==turn)return
    let top=.05;for(const y of x)top=Math.max(top,Math.abs(y));const b=context.createBuffer(1,x.length,44100),c=b.getChannelData(0);for(let i=0;i<x.length;i++)c[i]=x[i]*.8/top
    sound=context.createBufferSource();sound.buffer=b;sound.connect(context.destination);sound.onended=()=>{if(my===turn)stop()};sound.start();show($('timbrePlay'),'■ Parar');say('Tocando os primeiros segundos, no YM2413.')
   }catch(e){if(my===turn)say(e.message,true)}

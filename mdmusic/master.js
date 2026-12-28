@@ -85,11 +85,17 @@ function buildMaster(core,songs,{name='MDMUSIC',intro=null,limit=4}={}){
   const p=64+48*i;text(p,s.name,28)
   for(const [key,q,sec] of [['psg',32,28],['fm',38,30]]){
    const x=s[key];if(!x)continue
-   const {start,loop}=write(smsTokens(x)),pass=x.end/60
+   let start,loop;const pass=x.end/60
+   if(x.samples){ // samples on the SN76489 (master-samples.js): banks of their own
+    const s=x.place(banks.length+2);if(banks.length+s.banks.length>Math.min(250,limit*64-2))throw Object.assign(Error('ROM de Master System cheia'),{at:i})
+    banks.push(...s.banks);({start,loop}=s);open()
+   }else ({start,loop}=write(smsTokens(x)))
    if(banks.length>Math.min(250,limit*64-2))throw Object.assign(Error('ROM de Master System cheia'),{at:i})
    w.setUint16(p+sec,Math.min(5999,Math.round(pass)),true);table[p+q]=start[0];w.setUint16(p+q+1,start[1],true)
    if(x.loop>=0){table[p+q+3]=loop[0];w.setUint16(p+q+4,loop[1],true)}
-   if(key==='fm')table[p+44]=x.both?131:x.psg?3:1 // bit 7: button 2 can turn the tones of the SN76489 off
+   if(key==='fm'){table[p+45]=x.down||0;table[p+46]=x.samples?x.drums:0} // attenuation of the YM2413 to begin with, 3 dB a step
+   if(key==='fm')table[p+44]|=x.samples?67|(x.voices===3?16:0):x.both?131:x.psg?3:1 // bit 7: button 2 can turn the tones of the SN76489 off. Bit 6: samples
+   else if(x.samples)table[p+44]|=32|(x.voices===3?16:0)
   }
  })
  if(intro)for(let i=0;i<24;i++)text(0x3a00+32*i,intro[i]||'',32)

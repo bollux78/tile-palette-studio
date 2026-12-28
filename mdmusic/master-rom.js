@@ -9,10 +9,10 @@ function masterVGM(b){
  for(let c=0x30;c<0x100;c++)if(n[c]>4&&!(c===0x4f||c===0x50||c===0x51||c>=0x61&&c<=0x67||c>=0x70&&c<0x80))return null
  return b
 }
-const masterReady=t=>!!t.master||t.kind>0&&t.kind<4
+const masterReady=t=>!!t.master||t.kind>0&&t.kind<4||!!t.raw
 const masterNames=()=>[$('smsSN7').checked&&'SN7',$('smsFM').checked&&'YM2413'].filter(Boolean).join(' + ')||'SN7'
 // Instruments of the YM2413, for the choice of the user (timbre.js): t.voices = {lead, bass, rest}.
-const canPickVoices=t=>masterReady(t)&&$('smsFM').checked&&!(t.master&&smsSong(t.master)?.fm)
+const canPickVoices=t=>masterReady(t)&&(t.master||t.kind<4)&&$('smsFM').checked&&!(t.master&&smsSong(t.master)?.fm)
 // The two versions of a song: {psg, fm}, null for the one that does not exist.
 // Fast arpeggios and tremolos of the AY-3-8910, NES and others arrive as notes of one or two steps. The YM2413 has slow
 // attacks: struck like that its instruments never sound. They become one note whose pitch and volume move; a clearly louder
@@ -67,7 +67,7 @@ function withArrangement(fm,x){
  const used=new Set(x.notes.filter(n=>x.raw&&n.c>9&&n.c<13).map(n=>n.c-10));if(used.size>2)return fm
  return withTones(fm,arrangeSN7({...x,notes:x.notes.filter(n=>n.c!==9&&!(x.raw&&n.c>9&&n.c<13)),noise:null}),{soft:6,shift:0,used})
 }
-function masterVersions(t,kit,sn7,fm){
+async function masterVersions(t,kit,sn7,fm){
  if(t.master){
   const s=smsSong(t.master);if(!s)throw Error('sem notas')
   // A song for the YM2413 would be silent on a console without it: the SN76489 gets its own version.
@@ -75,6 +75,13 @@ function masterVersions(t,kit,sn7,fm){
   // And a song for the SN76489 alone gets a YM2413 version from the enhanced one of the page: FM instruments, echo and drums.
   let own=s.fm?s:null;if(!s.fm&&fm&&t.alts?.length)try{const {opll:x,sn7}=notesOfSong(songOfXG2(t.alts.at(-1)),kit);if(x)own=arrangeOPLL({...thirdVoice(x,sn7),harmony:2},t.voices);if(own&&smsBoth)own=withTones(own,s)}catch(e){console.info(t.name,e)}
   return {psg,fm:own}
+ }
+ // Samples of a tracker or of a sample chip: the SN76489 plays them, beside the FM part when the song has one (master-samples.js).
+ if(hasSamples(t)){
+  const s=t.kind<4?notesOfSong(masterSource(t),kit):null,own=s?.opll?.notes.filter(n=>n.c<9)||[] // the rest are samples
+  let x=null;try{x=await sampleVersions(t,own.length?{...s.opll,notes:own}:null,fm)}catch(e){console.info(t.name,e)}
+  if(x)return own.length?{psg:sn7||!x.fm?arrangeSN7(s.sn7):null,fm:x.fm}:{psg:sn7||!x.fm?x.psg:null,fm:x.fm}
+  if(t.kind>3)throw Error('sem notas: é uma gravação')
  }
  if(t.kind>1){const s=notesOfSong(masterSource(t),kit)
   // Chips with few voices: the YM2413 comes from the enhanced version, as for the SN76489, whose tones are already in it.
@@ -88,10 +95,11 @@ let masterCore=null
 async function buildMasterROM(list,{name='',sn7=true,fm=true,limit=4,progress=()=>{}}={}){
  masterCore??=loadAsset('sms.gz').then(b=>new Uint8Array(b)).catch(e=>{masterCore=null;throw e})
  const core=(await masterCore).slice(),songs=[],problems=[],kit=await fluidKit();if(!sn7&&!fm)sn7=true
+ if(list.some(t=>t.raw))await loadSampleReader()
  for(let i=0;i<list.length;i++){
   const t=list[i];progress(i/list.length*.95,'Convertendo · '+(i+1)+' de '+list.length+' · '+t.name);await new Promise(r=>setTimeout(r,0))
   const title=t.name.replace(/\.[^.]+$/,'').replace(/_+/g,' ').replace(/^\d+\s*[-.\s]\s*/,'')
-  try{songs.push({name:title,...masterVersions(t,kit,sn7,fm)})
+  try{songs.push({name:title,...await masterVersions(t,kit,sn7,fm)})
   }catch(e){console.info(t.name,e);problems.push(t.name+' — '+e.message)}
  }
  if(!songs.length)throw Error(problems.join('\n')||'sem notas')
@@ -107,8 +115,8 @@ async function buildMasterROM(list,{name='',sn7=true,fm=true,limit=4,progress=()
  const own=songs.slice(from,to).map((s,i)=>({...s,name:String(i+1).padStart(2,'0')+' '+s.name}))
  // Everything in the two languages: the console has no setting to choose one.
  const intro=['  MDMUSIC STUDIO','',...(name.toUpperCase()||'MDMUSIC').match(/.{1,28}/g).slice(0,2).map(s=>'  '+s),'  '+own.length+' MUSICAS / SONGS'+(cuts.length>1?'   ROM '+(part+1)+'/'+cuts.length:''),'',
-  '  CIMA/BAIXO  ESCOLHE A MUSICA','  LADOS       PULA UMA PAGINA','  BOTAO 1     TOCA','  BOTAO 2     TROCA FM / SN7','  PAUSE       PAUSA','',
-  '  UP/DOWN     CHOOSE A SONG','  LEFT/RIGHT  SKIP A PAGE','  BUTTON 1    PLAY','  BUTTON 2    SWITCH FM / SN7']
+  '  CIMA/BAIXO  ESCOLHE A MUSICA','  LADOS       PULA UMA PAGINA','  BOTAO 1     TOCA','  BOTAO 2     TROCA FM / SN7','  2+CIMA/BAIXO  VOLUME DO FM','  PAUSE       PAUSA','',
+  '  UP/DOWN     CHOOSE A SONG','  LEFT/RIGHT  SKIP A PAGE','  BUTTON 1    PLAY','  BUTTON 2    SWITCH FM / SN7','  2+UP/DOWN   FM VOLUME']
  while(intro.length<20)intro.push('');intro.length=20;intro.push('  APERTE 1 OU AGUARDE 15 SEG.','  PRESS 1 OR WAIT 15 SECONDS')
  return buildMaster(core,own,{name:name||'MDMUSIC',intro,limit})
  })

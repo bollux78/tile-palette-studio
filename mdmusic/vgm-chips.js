@@ -27,6 +27,12 @@ function vgmHonest(b){
  if(!drop.length)return b
  const x=b.slice(),w=new DataView(x.buffer);for(const p of drop)w.setUint32(p,0,true);return x
 }
+// Does it bring samples of its own: a ROM or a stream of any chip that plays them (the DAC of the YM2612 aside)?
+function vgmSamples(b){
+ const v=new DataView(b.buffer,b.byteOffset,b.length);let p=v.getUint32(8,true)>=0x150&&v.getUint32(52,true)?52+v.getUint32(52,true):64
+ while(p<b.length&&b[p]!==0x66){if(b[p]===0x67&&b[p+2]>0&&b[p+2]!==0x7f)return true;const n=vgmLength(b,p);if(!n)break;p+=n}
+ return false
+}
 // The same song with some commands turned into waits of nothing, for converters that stumble over them.
 function vgmWithout(b,...ops){
  const x=b.slice(),v=new DataView(x.buffer);let p=v.getUint32(8,true)>=0x150&&v.getUint32(52,true)?52+v.getUint32(52,true):64

@@ -5,7 +5,7 @@ const sourceFormat=t=>(t.name.match(/\.(mid|midi|smf|rmi|vgm|vgz|xgc|xg2|mod|mp3
 const assets=new Map()
 async function loadAsset(name){
  const fluid=name.startsWith('fluid/')
- const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+(name==='sms.gz'?'?v=3':'?v=05e')
+ const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+(name==='sms.gz'?'?v=5':'?v=05e')
  if(!assets.has(path)){
   assets.set(path,(async()=>{
    const r=await fetch(path)
@@ -88,7 +88,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   for(;;){const {done,value}=await reader.read();if(done)break;n+=value.length;if(n>32*MiB){await reader.cancel();throw Error('VGZ expandido acima de 32 MiB')}parts.push(value)}
   bytes=new Uint8Array(await new Blob(parts).arrayBuffer());ext='vgm'
  }
- let master=null,cdScore=null
+ let master=null,cdScore=null,rawVGM=null,rawSamples=false // the file as it came, for the samples of the Master System
  if(ext==='vgm'||ext==='vgz'){
   if(bytes.length<64||bytes.length>32*MiB||bytes[0]!==86||bytes[1]!==103||bytes[2]!==109||bytes[3]!==32)throw Error('Cabeçalho VGM inválido ou VGM acima de 32 MiB')
   tags=vgmTags(bytes)
@@ -101,7 +101,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   if(start<64||start>=bytes.length)throw Error('Offset de dados VGM inválido')
   if(n)vgmDuration={ms:Math.round(n*1000/44100),loop:!!v.getUint32(28,true)}
   let cd=null,yam=null,track=null
-  const vgmSource=bytes
+  const vgmSource=bytes;rawVGM=bytes
   try{
   cd=segaCD(bytes);cdScore=cd?.score||null
   if(!cd&&ymChips(bytes)){
@@ -114,6 +114,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   const dual=cd||yam?null:segaPSG2(bytes),fm=cd||yam||dual?null:segaFM(bytes),psg=cd||yam||dual||fm?null:segaPSG(bytes)
   const whole=bytes,source=vgmScan(bytes)[0xb2]?vgmWithout(bytes,0xb2):bytes
   if(yam){
+   if(vgmSamples(vgmSource))rawSamples=true
    // Other Yamaha chips: from here on it is a Mega Drive song, with samples when it had them.
    chip=yam.chip;ext='xg2'
    const extra=hits=>({hits,kit:yam.kit,info:{notes:yam.notes.length?yam.notes:[{time:0}]},moved:0,kept:0,track})
@@ -164,7 +165,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
    for(let i=0;i<x.length;i++)x[i]*=.92/top
    if(loops&&!cdSound)for(let i=0,n=Math.min(x.length,5*44100);i<n;i++)x[x.length-1-i]*=i/n
    const pcm=monoPCM(x,44100,rate),names=vgmNames(vgmSource);vgmDuration=null
-   return {...finishPCM(name,pcm,rate,hq,(names||'VGM')+' GRAVADO'),tags,master}
+   return {...finishPCM(name,pcm,rate,hq,(names||'VGM')+' GRAVADO'),tags,master,raw:vgmSource}
   }
   alts=alts.filter(Boolean)
   // Master System and other direct songs also move to the XGM2 driver, for the FM volume of the
@@ -200,7 +201,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   bytes=wavPCM(bytes,rate)
  }else throw Error('Formato desconhecido')
  if(kind===5)return finishPCM(name,bytes,rate,hq)
- const t={name,bytes,kind,rate,chip,alts,recorded,tags,master,score:cdScore,few:few&&alts.length>0};const d=trackDuration(t);t.duration=d.ms===null&&vgmDuration?vgmDuration:d;return t
+ const t={name,bytes,kind,rate,chip,alts,recorded,tags,master,score:cdScore,few:few&&alts.length>0,raw:recorded||cdScore||rawSamples?rawVGM:kind===4?bytes:null};const d=trackDuration(t);t.duration=d.ms===null&&vgmDuration?vgmDuration:d;return t
 }
 // Last look before the ROM leaves: no part over another one, and each one still as it was written.
 function checkROM(rom,parts){
