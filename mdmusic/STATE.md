@@ -193,3 +193,7 @@
 - Volume: FM em 12 e bateria do 2413 em 13 (ouvido, Silpheed). Botão 2 + cima/baixo muda na ROM; a troca FM/SN7 é ao soltar o botão 2.
 - Falta: a mesma coisa no Mega (PCM do Z80), XM/S3M/IT na página, YMF278B.
 - Conferência das aprovadas: /tmp/sw/both_.py compara com ref.sms; só os 2 bytes da soma do cabeçalho mudam.
+- XM, S3M, IT, MPTM e UMX (28/12): moduleTrack, kind 7, só na ROM de Master System até a versão do Mega. moduleInside tira o módulo do pacote .umx do Unreal. Objetivo do usuário: tocar a trilha do Unreal.
+- shareVoices: sem FM próprio na música, o YM2413 pega as partes (instrumento + canal) que perdem menos em FM quando os samples não cabem em 4 vozes. tuneKinds: o FM toca na afinação do módulo (laço = períodos inteiros), nunca arredondado para 440 Hz; era a dissonância de zeta force.
+- As versões com e sem FM dividem as amostras na ROM (pool em buildMaster).
+- REGRA DO USUÁRIO (28/12): a conferência de notas é feita sempre, antes de publicar qualquer mudança nos conversores: tool/test-notes.py (marcas em test-notes.json; cair mais de .03, ou o FM ficar .08 abaixo dos samples, reprova).

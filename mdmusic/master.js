@@ -51,7 +51,7 @@ const smsTokens=s=>{ // {bytes, mark: loop starts here}
 // limit: MiB. An error for a full ROM says in .at which song did not fit.
 function buildMaster(core,songs,{name='MDMUSIC',intro=null,limit=4}={}){
  if(!songs.length||songs.length>300)throw Error('Selecione de 1 a 300 músicas para o Master System')
- const banks=[],ids=new Map();let lit=[],where=new Map(),cur=null
+ const banks=[],pool=new Map(),ids=new Map();let lit=[],where=new Map(),cur=null
  const open=()=>{cur=[];banks.push(cur);lit=[];where=new Map()}
  const id=x=>{const k=String.fromCharCode(...x);if(!ids.has(k))ids.set(k,ids.size);return ids.get(k)}
  const here=()=>[banks.length+1,0x8000+cur.length]
@@ -87,7 +87,7 @@ function buildMaster(core,songs,{name='MDMUSIC',intro=null,limit=4}={}){
    const x=s[key];if(!x)continue
    let start,loop;const pass=x.end/60
    if(x.samples){ // samples on the SN76489 (master-samples.js): banks of their own
-    const s=x.place(banks.length+2);if(banks.length+s.banks.length>Math.min(250,limit*64-2))throw Object.assign(Error('ROM de Master System cheia'),{at:i})
+    const s=x.place(banks.length+2,pool);if(banks.length+s.banks.length>Math.min(250,limit*64-2))throw Object.assign(Error('ROM de Master System cheia'),{at:i})
     banks.push(...s.banks);({start,loop}=s);open()
    }else ({start,loop}=write(smsTokens(x)))
    if(banks.length>Math.min(250,limit*64-2))throw Object.assign(Error('ROM de Master System cheia'),{at:i})

@@ -118,14 +118,14 @@ function kindsOfScore(score,seconds){
    const top=Math.max(...h),rms=t=>{let e=0;for(let i=0;i<500;i++)e+=scoreAt(x,t*sr+i)**2;return Math.sqrt(e/500)},peak=Math.max(rms(0),rms(.02),rms(.05),1),e=[.1,.3,.7].map(t=>Math.min(30,Math.max(0,20*Math.log10(peak/Math.max(.03,rms(t))))))
    opllShapes??=OPLL_ROM.map((r,i)=>i?opllShape(i):null);let best=1e9,fixed=3
    for(let i=1;i<16;i++){const s=opllShapes[i];let d=0;for(let q=0;q<12;q++)d+=Math.abs(s.h[q]-Math.max(-40,h[q]-top))/(1+q*.25);for(let q=0;q<3;q++)d+=2*Math.abs(Math.min(30,s.e[q])-e[q]);if(d<best){best=d;fixed=i}}
-   kind.patch={own:null,fixed,heard:1,gain:1}
+   kind.patch={own:null,fixed,heard:1,gain:1,far:best}
   }
   if(kind)kind.info=info;kinds.set(key,kind)
  }
  return kinds
 }
-function notesOfScore(score,end,scale=null){
- const at=t=>Math.round(t/44100*SMS_HZ)+3,kinds=kindsOfScore(score,end/SMS_HZ),out=[],hits=[],db=x=>Math.max(0,-20*Math.log10(x+1e-5)) // rf.js writes the FM three frames late too
+function notesOfScore(score,end,scale=null,known=null){ // known: instruments already judged, whose pitch is to be kept as it is
+ const at=t=>Math.round(t/44100*SMS_HZ)+3,kinds=known||kindsOfScore(score,end/SMS_HZ),out=[],hits=[],db=x=>Math.max(0,-20*Math.log10(x+1e-5)) // rf.js writes the FM three frames late too
  // Where the pitch of a sample leaves a doubt (a chord, a slap), the harmony that the FM plays decides it.
  if(scale)for(const [key,kind] of kinds)if(kind?.root!==undefined){
   const l=score.notes.filter(n=>n.i===key),k=[];for(const n of l){let r=n.ev[0][2];for(const e of n.ev)if(e[0]<200)r=e[2];if(r)k.push([kind.root+12*Math.log2(r),Math.min(40,(n.z-n.t)/735)])}
@@ -150,7 +150,7 @@ function notesOfScore(score,end,scale=null){
    if(n.ev[e][1]<=0)continue
    hits.push({c:9,k,v:127,a,z:a+2,p:0,V:[[0,peak*n.ev[e][1]]],B:[[0,0]],s:0});continue
   }
-  const key=r=>kind.root+12*Math.log2(r||1e-6),k0=key(n.ev[e][2]),real=Math.round(k0),snap=real-k0;if(real<0||real>110)continue
+  const key=r=>kind.root+12*Math.log2(r||1e-6),k0=key(n.ev[e][2]),real=Math.round(k0),snap=known?0:real-k0;if(real<0||real>110)continue
   let near=real;while(near<24)near+=12
   const V=[],Bd=[];let pos=0,last=-1,bent=1e9,stop=a+1
   for(let f=a;f<z;f++){

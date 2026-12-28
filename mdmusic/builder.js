@@ -1,7 +1,7 @@
 const MiB=1048576,align=(n,k)=>Math.ceil(n/k)*k,enc=new TextEncoder()
 const clean=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^ -~]/g,'?').toUpperCase()
 // The format shown in the playlist comes from the original filename.
-const sourceFormat=t=>(t.name.match(/\.(mid|midi|smf|rmi|vgm|vgz|xgc|xg2|mod|mp3|ogg|wav)$/i)?.[1].toUpperCase()||['','MID','XGC','XG2','MOD','WAV'][t.kind])
+const sourceFormat=t=>(t.name.match(/\.(mid|midi|smf|rmi|vgm|vgz|xgc|xg2|mod|xm|s3m|it|mptm|umx|mp3|ogg|wav)$/i)?.[1].toUpperCase()||['','MID','XGC','XG2','MOD','WAV'][t.kind])
 const assets=new Map()
 async function loadAsset(name){
  const fluid=name.startsWith('fluid/')
@@ -187,6 +187,8 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   while(i<end){let n=bytes[i];if(!n||i+n>end)throw Error('Quadro XGC inválido');i+=n}
  }else if(ext==='xg2'){
   kind=3;if(bytes.length>0x1fff00||bytes[0]!==16||(bytes[1]&242)||!le(4)||!le(6)||256*(1+le(2)+le(4)+le(6))>bytes.length)throw Error('XG2 incompatível')
+ }else if(['xm','s3m','it','mptm','umx'].includes(ext)||ext==='mod'&&!['M.K.','M!K!','4CHN','FLT4'].includes(String.fromCharCode(...bytes.slice(1080,1084)))){
+  return moduleTrack(name,bytes)
  }else if(ext==='mod'){
   kind=4
   if(!['M.K.','M!K!','4CHN','FLT4'].includes(String.fromCharCode(...bytes.slice(1080,1084)))||!bytes[950]||bytes[950]>128)throw Error('Use MOD ProTracker de 4 canais')
