@@ -78,6 +78,22 @@ function sn7Kicks(list){
  }
  return out
 }
+// Being compared by ear (2026-12-28): 'beat' = sn7Backbeat first; 'loud' = sn7Loud first.
+let SN7_KICKS='beat'
+// The kick is what the noise plays louder. Two loudness levels of the light noise: the loud one is the kick,
+// the soft one the hi-hat. One level only, with a snare on every beat and three or more hits in between
+// (E-SWAT, final boss: three kicks and a snare): there is no room for a hi-hat part, all of them are kicks.
+// Returns the times of the kicks, or null when the noise does not say.
+function sn7Loud(list){
+ const of=(...k)=>list.filter(g=>k.includes(g.kind)).flatMap(g=>g.a).sort((a,b)=>a.t-b.t),S=of('snare'),light=of('hat','open')
+ if(S.length<4||light.length<S.length*.25)return null
+ const count=new Array(16).fill(0);for(const h of light)count[h.a]++
+ const used=[...count.keys()].filter(a=>count[a]>=light.length*.05);let cut=-1,gap=1
+ for(let i=1;i<used.length;i++)if(used[i]-used[i-1]>gap){gap=used[i]-used[i-1];cut=used[i]}
+ if(cut>0){const loud=light.filter(h=>h.a<cut);if(loud.length>=light.length*.12&&loud.length<=light.length*.88&&loud.length>=S.length*.5)return new Set(loud.map(h=>h.t))}
+ const mid=a=>a.sort((p,q)=>p-q)[a.length>>1],beat=mid(S.slice(1).map((h,i)=>h.t-S[i].t)),between=mid(S.slice(1).map((h,i)=>light.filter(x=>x.t>S[i].t&&x.t<h.t).length))
+ return cut<0&&beat>=20&&beat<=40&&between>=3?new Set(light.map(h=>h.t)):null
+}
 // The 4/4 of a song whose noise has snares and hi-hats but no low sound: follow the snares with
 // a beat tracker, put the kick halfway between them, and leave only fills away from the beat.
 // Asked for by ear on Astro Warrior and E-SWAT, where the accents of the noise follow the bass.
@@ -297,7 +313,7 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
  const all=list.flatMap(g=>g.a.map(h=>({t:h.t,f:h.f,kind:g.kind,gain:loudness(g.kind,h.a)})))
  if(kit){
   const toms=all.filter(h=>h.kind==='tom'),size=fluidToms(toms.map(h=>h.f/14));toms.forEach((h,i)=>h.kind=size[i])
-  const kicks=all.filter(h=>h.kind==='kick').length,plain=kicks<drums.length*.04,four=plain?sn7Backbeat(list,last):null,clear=plain&&!four?sn7Kicks(list):null,loud=loudness('kick',0)
+  const kicks=all.filter(h=>h.kind==='kick').length,plain=kicks<drums.length*.04,strong=plain&&SN7_KICKS==='loud'?sn7Loud(list):null,four=plain&&!strong?sn7Backbeat(list,last):null,clear=strong||(plain&&!four?sn7Kicks(list):null),loud=loudness('kick',0)
   if(four){
    for(const h of all)if(h.kind==='snare'&&four.drop.has(h.t)){h.kind='hat';h.gain=loudness('hat',typical.hat??typical.open??0)*1.25}
    for(const t of four.kick){all.push({t,kind:'kick',gain:loud});count.kick=(count.kick||0)+1}

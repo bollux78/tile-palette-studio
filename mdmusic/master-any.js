@@ -49,10 +49,11 @@ const KIT_NOTE={kick:36,snare:38,snare2:40,stick:37,hat:42,open:46,ride:51,crash
 // The kit of the page is told by its waves, the rest by how it sounds.
 function drumOfKit(x,rate,kit){
  const n=Math.min(700,Math.floor(x.length*14000/rate)-4);if(n<200)return null
- const at=(i,r)=>{const p=i*r/14000,k=p|0;return (x[k]||0)*(1-p+k)+(x[k+1]||0)*(p-k)};let best=.8,name=null
+ const at=(i,r)=>{const p=i*r/14000,k=p|0;return (x[k]||0)*(1-p+k)+(x[k+1]||0)*(p-k)};let best=0,second=0,name=null
  for(const r of [rate,14000]){const a=Float32Array.from({length:n},(_,i)=>at(i,r));let aa=0;for(const y of a)aa+=y*y
-  for(const [k,{wave}] of Object.entries(kit))if(KIT_NOTE[k])for(let lag=-3;lag<4;lag++){let ab=0,bb=0;for(let i=3;i<n-3;i++){const y=wave[i+lag]||0;ab+=a[i]*y;bb+=y*y}const c=ab/Math.sqrt(aa*bb+1e-9);if(c>best){best=c;name=k}}}
- return name&&KIT_NOTE[name]
+  for(const [k,{wave}] of Object.entries(kit))if(KIT_NOTE[k])for(let lag=-3;lag<4;lag++){let ab=0,bb=0;for(let i=3;i<n-3;i++){const y=wave[i+lag]||0;ab+=a[i]*y;bb+=y*y}const c=ab/Math.sqrt(aa*bb+1e-9);if(k===name)best=Math.max(best,c);else if(c>best){second=best;best=c;name=k}else second=Math.max(second,c)}}
+ // The bright pieces lose their top octave on the way to the ROM (hi-hat: .74), but nothing else comes near them (.26).
+ return best>.8||best>.55&&best>second*2?KIT_NOTE[name]:null
 }
 function drumOfSample(x,rate,kit=null){
  if(x.length<80||x.length>rate*1.6)return null
