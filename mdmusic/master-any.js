@@ -67,39 +67,104 @@ function drumOfSample(x,rate,kit=null){
  if(f.low>.4||f.centre<450)return 36
  return 38
 }
-// The note of a sample: Mega CD songs play melody and bass with them. {k, harmonics as an instrument} or null when it has no steady pitch.
-function noteOfSample(x,rate){
- let n=x.length;while(n&&Math.abs(x[n-1])<2)n--;if(n<rate*.09)return null
- const W=Math.min(1024,n>>1),low=Math.floor(rate/2200),high=Math.min(Math.floor(rate/45),W),found=[];let loud=0
- const spots=Math.min(12,Math.max(3,Math.floor(n/W))),power=[]
- for(let j=0;j<spots;j++){
-  const p=Math.floor((n-W-high)*(j+.3)/spots);if(p<0)continue;let e=0,m=0;for(let i=0;i<W;i++)m+=x[p+i]/W;for(let i=0;i<W;i++)e+=(x[p+i]-m)**2;if(e/W<4)continue;loud++
-  const r=new Float64Array(high+2);let top=0
-  for(let l=low-1;l<=high;l++){let ab=0,bb=0;for(let i=0;i<W;i++){const y=(x[p+i+l]||0)-m;ab+=(x[p+i]-m)*y;bb+=y*y}r[l]=ab/Math.sqrt(e*bb+1e-9)}
-  let l=low;while(l<high&&r[l]>.5)l++ // past the first fall
-  for(let i=l;i<=high;i++)top=Math.max(top,r[i]);if(top<.75)continue
-  for(;l<high;l++)if(r[l]>top*.93&&r[l]>=r[l-1]&&r[l]>=r[l+1]){const a=r[l-1],b=r[l],c=r[l+1];found.push({k:69+12*Math.log2(rate/(l+(a-c)/(2*(a-2*b+c)||-1))/440),p});power.push(e);break}
+// ---- The score of a sample chip (rf.js) ---------------------------------------------------------------------------
+// score: {insts: Map(key -> {wave, loop}), notes: [{j, t, z, i, ev: [[t, level, pitch]]}], rate}. Nothing here knows any game: what an
+// instrument is comes from how many pitches the song asks of it, where its energy is, how it falls and how often it is heard.
+const scoreAt=(x,p)=>{const w=x.wave,l=x.loop;if(p<w.length)return w[p|0];return l.length?l[(p-w.length|0)%l.length]:0}
+function rootOf(x,ratio,rate){ // key of the wave at that pitch: {k, steady}; from the sum of the correlations of several windows
+ const total=x.wave.length+(x.loop.length>64?Math.max(x.loop.length,8192):0),sr=rate*ratio,low=Math.max(3,Math.floor(sr/2100)),high=Math.min(4000,Math.ceil(sr/32)),W=Math.max(1024,Math.min(4096,high*2)),sum=new Float64Array(high+2),found=[];let all=0
+ const best=(r,min)=>{let l=low;while(l<high&&r[l]>.5)l++;let top=0;for(let i=l;i<=high;i++)top=Math.max(top,r[i]);if(top<min)return null;for(;l<high;l++)if(r[l]>top*.92&&r[l]>=r[l-1]&&r[l]>=r[l+1]){const a=r[l-1],b=r[l],c=r[l+1];return {k:69+12*Math.log2(sr/(l+(a-c)/(2*(a-2*b+c)||-1))/440),top}}return null}
+ const last=Math.max(1,total-W-high)
+ for(let j=0;j<8;j++){
+  const p=Math.floor(last*(j+.4)/8),y=new Float32Array(W+high+2);for(let i=0;i<y.length;i++)y[i]=scoreAt(x,p+i)
+  let m=0,e=0;for(let i=0;i<W;i++)m+=y[i]/W;for(let i=0;i<W;i++)e+=(y[i]-m)**2;if(e/W<2)continue
+  const r=new Float64Array(high+2);let bb=0;for(let i=0;i<W;i++)bb+=(y[i+low-1]-m)**2
+  for(let l=low-1;l<=high;l++){let ab=0;for(let i=0;i<W;i+=2)ab+=(y[i]-m)*(y[i+l]-m);r[l]=2*ab/Math.sqrt(e*bb+1e-9);bb+=(y[l+W]-m)**2-(y[l]-m)**2}
+  for(let l=0;l<r.length;l++)sum[l]+=r[l];all++;const f=best(r,.72);if(f)found.push(f.k)
  }
- if(!loud||found.length<Math.max(2,loud*.5))return null
- const mid=found.map(f=>f.k).sort((a,b)=>a-b)[found.length>>1],same=found.filter(f=>Math.abs(f.k-mid)<.5);if(same.length<found.length*.6)return null
- if(n<rate*.8&&found[0].k<56&&found[0].k-found.at(-1).k>.25)return null // a tom: it falls while it sounds
- const k=same.reduce((s,f)=>s+f.k,0)/same.length,f0=440*2**((k-69)/12),p=same[0].p,h=[]
- for(let q=1;q<=12;q++){let a=0,b=0;const w=2*Math.PI*f0*q/rate;if(f0*q<rate/2)for(let i=0;i<W;i++){const y=x[p+i]*(1-Math.cos(2*Math.PI*i/W));a+=y*Math.cos(w*i);b+=y*Math.sin(w*i)}h.push(10*Math.log10(a*a+b*b+1e-3))}
- const top=Math.max(...h),rms=t=>{const o=Math.floor(t*rate);let e=0;for(let i=0;i<400;i++)e+=(x[o+i]||0)**2;return Math.sqrt(e/400)},peak=Math.max(rms(.01),rms(.03),rms(.06),1),e=[.1,.3,.7].map(t=>Math.min(30,Math.max(0,20*Math.log10(peak/Math.max(.03,rms(t))))))
- opllShapes??=OPLL_ROM.map((r,i)=>i?opllShape(i):null);let best=1e9,fixed=3
- for(let i=1;i<16;i++){const s=opllShapes[i];let d=0;for(let q=0;q<12;q++)d+=Math.abs(s.h[q]-Math.max(-40,h[q]-top))/(1+q*.25);for(let q=0;q<3;q++)d+=2*Math.abs(Math.min(30,s.e[q])-e[q]);if(d<best){best=d;fixed=i}}
- return {k,patch:{own:null,fixed,heard:1,gain:1}}
+ if(!all)return null
+ for(let l=0;l<sum.length;l++)sum[l]/=all
+ const f=best(sum,.12);if(!f)return null
+ const near=found.filter(k=>Math.abs(k-f.k)<.4);return {k:f.k,steady:f.top>.6&&near.length>=all*.5}
 }
-// The plays of tuned samples as notes, one part for each sample channel, with the volume that the wave has.
-function sampleNotes(s,tuned,step,end){
- const out=[],spf=s.rate/SMS_HZ,live=new Map(),close=(c,f)=>{const n=live.get(c);if(n&&f<n.z)n.z=Math.max(n.a+1,f);live.delete(c)}
- for(const [g,c,id] of s.plays){
-  const f=step(g);close(c,f);const t=id&&tuned[id-1];if(!t||f>=end)continue
-  const x=s.samples[id-1],k=Math.round(t.k),len=Math.min(end-f,Math.ceil(x.length/spf)),V=[];let last=-1,z=1
-  for(let i=0;i<len;i++){let e=0;const p=Math.floor(i*spf),q=Math.min(x.length,Math.floor(p+spf*2));for(let j=p;j<q;j++)e+=x[j]*x[j];const d=Math.max(0,-20*Math.log10(Math.sqrt(2*e/(q-p||1))/75+1e-4)),y=Math.round(d);if(d<42)z=i+1;if(y!==last){V.push([f+i,10**(-d/26)]);last=y}}
-  const n={c:20+c,k,v:127,a:f,z:f+z,p:200+id,patch:t.patch,V,B:[[f,t.k-k]],s:0,env:[0,0,0,2,0]};live.set(c,n);out.push(n)
+// How much of each note of the scale a part plays; null when there is too little to tell.
+function scaleOf(notes){const h=new Array(12).fill(0);let n=0;for(const x of notes)if(x.c<6&&x.a<1e8){h[(x.k%12+12)%12]+=Math.min(40,x.z-x.a);n++}const s=Math.hypot(...h);return n>100?h.map(x=>x/s):null}
+function kindsOfScore(score,seconds){
+ const kinds=new Map(),by=new Map();for(const n of score.notes)(by.get(n.i)||by.set(n.i,[]).get(n.i)).push(n)
+ for(const [key,l] of by){
+  const x=score.insts.get(key),mid=a=>a.sort((p,q)=>p-q)[a.length>>1],pitch=n=>{let r=n.ev[0][2];for(const e of n.ev)if(e[0]<200)r=e[2];return r},count=new Map()
+  for(const n of l){const q=pitch(n);if(!q)continue;const s=Math.round(12*Math.log2(q)*2)/2;count.set(s,(count.get(s)||0)+1)}
+  if(!count.size||x.wave.length<16){kinds.set(key,null);continue}
+  const tones=[...count].filter(([,c])=>c>=Math.max(1,l.length*.01)).length,ratio=mid(l.map(pitch).filter(Boolean)),sr=score.rate*ratio,heard=mid(l.map(n=>(n.z-n.t)/44100)),often=l.length/seconds
+  // Where the energy is and how it falls, in what the song lets be heard of it.
+  const len=Math.max(.04,Math.min(heard,.5,(x.loop.length>64?9:x.wave.length)/sr)),N=2048,F=new Float64Array(5),env=[];let cent=0
+  const hz=[40,60,85,120,150,220,330,480,700,1000,1500,2200,3100,4400,6200,8800,12000].filter(f=>f<sr/2),steps=Math.max(1,Math.min(4,Math.floor(len*sr/N))),M=Math.min(N,Math.floor(len*sr))
+  const spec=hz.map(()=>0);for(let s=0;s<steps;s++){const p=Math.floor((len*sr-M)*s/Math.max(1,steps-1));hz.forEach((f,k)=>{for(const g of [f*.85,f,f*1.15]){let a=0,b=0;const w=2*Math.PI*g/sr;for(let i=0;i<M;i++){const y=scoreAt(x,p+i)*(1-Math.cos(2*Math.PI*i/M));a+=y*Math.cos(w*i);b+=y*Math.sin(w*i)}spec[k]+=(a*a+b*b)*f}})}
+  let T=1e-9;hz.forEach((f,k)=>{T+=spec[k];cent+=spec[k]*f});cent/=T;const part=(a,b)=>hz.reduce((s,f,k)=>s+(f>=a&&f<b?spec[k]:0),0)/T
+  for(let k=0;k<8;k++){let e=0;const p=len*sr*k/8,q=Math.max(8,len*sr/8);for(let i=0;i<q;i++)e+=scoreAt(x,p+i)**2;env.push(Math.sqrt(e/q))}
+  const top=Math.max(...env,1e-6),falls=Math.max(env[0],env[1])>top*.95&&(env[4]+env[5])/2<top*.62,lo=part(0,140),hi=part(3900,1e9),root=rootOf(x,ratio,score.rate)
+  const info={n:l.length,tones,heard,often,lo,hi,cent,falls,steady:!!root?.steady,ratio};let kind
+  if(hi>.5&&!(root?.steady&&tones>4))kind=often>1.5?{drum:'hat'}:{drum:'crash'}
+  else if(tones<3&&lo>.5&&falls&&heard<.8)kind={drum:36}
+  else if(root&&(tones>4||root.steady&&(tones>2||!falls)||tones>1&&!falls||tones>2&&often>1.2&&cent<500)){let k=root.k;while(440*2**((k-69)/12)>cent*1.1&&k>36)k-=12;kind={root:k-12*Math.log2(ratio),steady:root.steady}} // the fundamental is not above the middle of the energy
+  else if(tones>2&&falls)kind={drum:'tom'}
+  else if(!falls&&cent>1800&&often<1.5)kind={drum:'crash'}
+  else if(!falls&&(heard>1.2||often<.3))kind=null // a voice, an effect
+  else kind={drum:cent>2500?39:cent<260&&falls?45:38}
+  if(kind?.root!==undefined){
+   const k=kind.root+12*Math.log2(ratio),f0=440*2**((k-69)/12),h=[],W=Math.min(4096,x.wave.length+(x.loop.length>64?4096:0)),p=Math.floor(Math.min(x.wave.length*.2,sr*.03))
+   for(let q=1;q<=12;q++){let a=0,b=0;const w=2*Math.PI*f0*q/sr;if(f0*q<sr/2)for(let i=0;i<W;i++){const y=scoreAt(x,p+i)*(1-Math.cos(2*Math.PI*i/W));a+=y*Math.cos(w*i);b+=y*Math.sin(w*i)}h.push(10*Math.log10(a*a+b*b+1e-3))}
+   const top=Math.max(...h),rms=t=>{let e=0;for(let i=0;i<500;i++)e+=scoreAt(x,t*sr+i)**2;return Math.sqrt(e/500)},peak=Math.max(rms(0),rms(.02),rms(.05),1),e=[.1,.3,.7].map(t=>Math.min(30,Math.max(0,20*Math.log10(peak/Math.max(.03,rms(t))))))
+   opllShapes??=OPLL_ROM.map((r,i)=>i?opllShape(i):null);let best=1e9,fixed=3
+   for(let i=1;i<16;i++){const s=opllShapes[i];let d=0;for(let q=0;q<12;q++)d+=Math.abs(s.h[q]-Math.max(-40,h[q]-top))/(1+q*.25);for(let q=0;q<3;q++)d+=2*Math.abs(Math.min(30,s.e[q])-e[q]);if(d<best){best=d;fixed=i}}
+   kind.patch={own:null,fixed,heard:1,gain:1}
+  }
+  if(kind)kind.info=info;kinds.set(key,kind)
  }
- return out
+ return kinds
+}
+function notesOfScore(score,end,scale=null){
+ const at=t=>Math.round(t/44100*SMS_HZ)+3,kinds=kindsOfScore(score,end/SMS_HZ),out=[],hits=[],db=x=>Math.max(0,-20*Math.log10(x+1e-5)) // rf.js writes the FM three frames late too
+ // Where the pitch of a sample leaves a doubt (a chord, a slap), the harmony that the FM plays decides it.
+ if(scale)for(const [key,kind] of kinds)if(kind?.root!==undefined){
+  const l=score.notes.filter(n=>n.i===key),k=[];for(const n of l){let r=n.ev[0][2];for(const e of n.ev)if(e[0]<200)r=e[2];if(r)k.push([kind.root+12*Math.log2(r),Math.min(40,(n.z-n.t)/735)])}
+  const fit=d=>{const h=new Array(12).fill(0);for(const [x,w] of k)h[(Math.round(x+d)%12+12)%12]+=w;const s=Math.hypot(...h)||1;return h.reduce((a,x,i)=>a+x/s*scale[i],0)}
+  // First the half step that rounding may miss, then any other, only when the song clearly says so.
+  let d=0,best=fit(0);for(const x of [-.35,.35])if(fit(x)>best+.12){best=fit(x);d=x}
+  if(l.length>=20)for(let x=-5;x<=6;x++)if(fit(d+x)>best+(kind.steady?.35:.2)){best=fit(d+x);kind.shift=x}
+  kind.root+=d+(kind.shift||0)
+ }
+ // Loudness of each wave by blocks, so that a note can follow it.
+ const B=256,blocks=x=>x.blocks??=(()=>{const e=(w,p)=>{let s=0,n=0;for(let i=p;i<Math.min(w.length,p+B);i++,n++)s+=w[i]**2;return Math.sqrt(2*s/(n||1))},f=w=>Float32Array.from({length:Math.ceil(w.length/B)},(_,i)=>e(w,i*B));return {w:f(x.wave),l:f(x.loop)}})()
+ const tall=new Map();for(const n of score.notes){const v=Math.max(...n.ev.map(e=>e[1]));if(v>(tall.get(n.i)||0))tall.set(n.i,v)}
+ const drumLoud=new Map()
+ for(const n of score.notes){
+  const kind=kinds.get(n.i);if(!kind)continue
+  const a=at(n.t),z=Math.min(end,Math.max(a+1,at(n.z)));if(a>=end)continue
+  const x=score.insts.get(n.i),b=blocks(x),len=x.wave.length;let e=0;while(e+1<n.ev.length&&n.ev[e+1][0]<200)e++
+  if(kind.drum){
+   const long=(n.z-n.t)/44100;let k=kind.drum,peak=0;for(let i=0;i<Math.min(8,b.w.length);i++)peak=Math.max(peak,b.w[i])
+   if(k==='hat')k=long>.3?46:42;else if(k==='crash')k=long<.12?42:49
+   else if(k==='tom'){const s=12*Math.log2(n.ev[e][2]/kind.info.ratio);k=s>2?48:s<-2?41:45}
+   if(n.ev[e][1]<=0)continue
+   hits.push({c:9,k,v:127,a,z:a+2,p:0,V:[[0,peak*n.ev[e][1]]],B:[[0,0]],s:0});continue
+  }
+  const key=r=>kind.root+12*Math.log2(r||1e-6),k0=key(n.ev[e][2]),real=Math.round(k0),snap=real-k0;if(real<0||real>110)continue
+  let near=real;while(near<24)near+=12
+  const V=[],Bd=[];let pos=0,last=-1,bent=1e9,stop=a+1
+  for(let f=a;f<z;f++){
+   const t=(f-a)*44100/SMS_HZ;while(e+1<n.ev.length&&n.ev[e+1][0]<=t+100)e++
+   const [,v,r]=n.ev[e],w=pos<len?b.w[pos/B|0]:b.l.length&&x.loop.length>64?b.l[((pos-len)%x.loop.length)/B|0]:0,d=db(w*v*.59/75),y=Math.round(d);if(d<42)stop=f+1
+   if(y!==last){V.push([f,10**(-d/26)]);last=y}
+   const bend=key(r)-real+snap;if(r&&Math.abs(bend-bent)>.04){Bd.push([f,Math.abs(bend)<.04?0:bend]);bent=bend}
+   pos+=r*score.rate/SMS_HZ
+  }
+  if(!V.length)continue
+  out.push({c:20+n.j,k:near,v:127,a,z:stop,p:200+[...kinds.keys()].indexOf(n.i),patch:kind.patch,V,B:Bd.length?Bd:[[a,0]],s:0,env:[0,0,0,2,0],inst:n.i})
+ }
+ // Accents of the drums, with the loudest one of the song as the measure.
+ const top=hits.reduce((m,h)=>Math.max(m,h.V[0][1]),1e-6);for(const h of hits)h.V[0][1]=10**(-Math.min(18,20*Math.log10(top/Math.max(1e-6,h.V[0][1])))*.5/26)
+ return {notes:out,hits,kinds}
 }
 // {frames, plays, samples, end, loop, hz, rate} -> the notes that the arrangers take, for each kind of ROM.
 function notesOfSong(s,kit=null){
@@ -157,11 +222,11 @@ function notesOfSong(s,kit=null){
  for(let c=0;c<6;c++)off(c,end);for(const x of sn)if(x.n){x.n.z=end;notes.push(x.n)}
  // 50 Hz songs leave steps without a picture of the noise.
  if(s.hz!==60)for(let f=1;f<end;f++)noise[f]??=noise[f-1]&&noise[f+1]?noise[f-1]:undefined
- const tuned=s.rf?s.samples.map(x=>kit&&drumOfKit(x,s.rate,kit)?null:noteOfSample(x,s.rate)):[],sampled=s.rf?sampleNotes(s,tuned,step,end):[];notes.push(...sampled)
- const kinds=s.samples.map((x,i)=>tuned[i]?null:drumOfSample(x,s.rate,kit)),hits=[];for(const [g,,id] of s.plays)if(id&&kinds[id-1])hits.push({c:9,k:kinds[id-1],v:127,a:step(g),z:step(g)+2,p:0,V:[[0,1]],B:[[0,0]],s:0})
+ const cd=s.score?notesOfScore(s.score,end,scaleOf(notes)):null,kinds=cd?[]:s.samples.map(x=>drumOfSample(x,s.rate,kit)),hits=cd?cd.hits:[];if(cd)notes.push(...cd.notes)
+ else for(const [g,,id] of s.plays)if(id&&kinds[id-1])hits.push({c:9,k:kinds[id-1],v:127,a:step(g),z:step(g)+2,p:0,V:[[0,1]],B:[[0,0]],s:0})
  const fm=notes.filter(n=>(n.c<6||n.c>19)&&n.a<end),all=[...notes.filter(n=>n.a<end),...hits.filter(n=>n.a<end)]
  if(!notes.length&&!hits.length&&!noise.some(Boolean))throw Error('sem notas para o Master System')
- return {sn7:{notes:all,end,loop,raw:true,noise,marked:true},opll:fm.length||hits.length?{notes:[...fm,...all.filter(n=>n.c===9)],end,loop,raw:true,marked:true,psg:any>4?psg:null}:null,info:{sampled:sampled.length,fm:fm.length,psg:notes.length-fm.length,hits:hits.length,kinds,patches:patches.size}}
+ return {sn7:{notes:all,end,loop,raw:true,noise,marked:true},opll:fm.length||hits.length?{notes:[...fm,...all.filter(n=>n.c===9)],end,loop,raw:true,marked:true,psg:any>4?psg:null}:null,info:{sampled:cd?.notes.length||0,cd:cd?.kinds,fm:fm.length,psg:notes.length-fm.length,hits:hits.length,kinds,patches:patches.size}}
 }
 // The drums of the YM2413 by its own registers: which piece, when and how loud.
 function rhythmHits(s){
@@ -174,7 +239,7 @@ function rhythmHits(s){
 }
 // The song of a track. FM drums come from the enhanced version, where the page has already told them from the notes.
 function masterSource(t){
- const read=t.kind===3?songOfXG2:songOfXGC,s=read(t.bytes),keys=x=>x.frames.reduce((n,f)=>n+(f||[]).filter(w=>w[1]===0x28&&w[2]&0xf0).length,0)
+ const read=t.kind===3?songOfXG2:songOfXGC,s=read(t.bytes);s.score=t.score;const keys=x=>x.frames.reduce((n,f)=>n+(f||[]).filter(w=>w[1]===0x28&&w[2]&0xf0).length,0)
  if(!s.plays.length&&t.alts?.length&&/^YM/.test(t.chip))for(const b of t.alts)try{const x=read(b);if(x.plays.length&&keys(x)<keys(s)*.98)return x}catch{}
  return s
 }

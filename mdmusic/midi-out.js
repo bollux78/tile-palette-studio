@@ -9,7 +9,7 @@ function noiseHits(noise,end){
  for(let f=0;f<=end;f++){const n=f<end&&noise[f];if(!n){close(f);last=15;continue}if(start<0||last-n.v>=3){close(f);start=f;top=n.v}top=Math.min(top,n.v);last=n.v}
  return hits
 }
-// {notes, end, loop} in 60ths of a second. Channels: 1-6 FM, 7-9 PSG, 10 drums, 11-14 tuned samples of the Mega CD.
+// {notes, end, loop} in 60ths of a second. Channels: 1-6 FM, 7-9 PSG, 10 drums, 11-16, 7 and 8 the voices of the sample chip of the Mega CD.
 function midiNotes(t,kit){
  const main=notesOfSong(masterSource(t),kit),s=main.sn7,own=t.master&&smsSong(t.master),ym=own?.fm?rhythmHits(own):[];let hits=s.notes.filter(n=>n.c===9)
  // Drums that the page has already recognised, in the enhanced version, are better than a guess here.
@@ -25,7 +25,7 @@ function songMIDI({notes,end,loop},title=''){
  write([[0,0,255,3,...vl(name.length),...name],[0,0,255,81,3,7,161,32],[0,0,255,88,4,4,2,24,8],...(loop>=0?[mark(loop,'loopStart'),mark(end,'loopEnd')]:[])])
  const db=x=>x>0?-26*Math.log10(x):60,gm=d=>127*10**(-d/40) // the volume of General MIDI is a square law
  for(const c of [...new Set(notes.map(n=>n.c))].sort((a,b)=>a-b)){
-  const ch=c<6?c:c===9?9:c>19?c-10:c-4,list=notes.filter(n=>n.c===c).sort((a,b)=>a.a-b.a),ev=[],label=text(c===9?'Drums':c<6?'FM '+(c+1):c>19?'PCM '+(c-19):'PSG '+(c-9));let prog=-1,bend=8192,exp=127
+  const ch=c<6?c:c===9?9:c>19?[10,11,12,13,14,15,6,7][c-20]:c-4,list=notes.filter(n=>n.c===c).sort((a,b)=>a.a-b.a),ev=[],label=text(c===9?'Drums':c<6?'FM '+(c+1):c>19?'PCM '+(c-19):'PSG '+(c-9));let prog=-1,bend=8192,exp=127
   ev.push([0,0,255,3,label.length,...label]);if(c!==9)ev.push([0,1,176|ch,101,0],[0,1,176|ch,100,0],[0,1,176|ch,6,RANGE],[0,1,176|ch,38,0])
   list.forEach((n,i)=>{
    if(c===9){ev.push([n.a,5,0x99,n.k,limit(gm(db(n.V[0][1])),1,127)],[n.a+4,2,0x89,n.k,0]);return}
