@@ -156,7 +156,7 @@ const ENGLISH={
 "GRAVADO":"RECORDED",
 "· fora da ROM":"· not in the ROM",
 "Duração de uma passagem":"Length of one pass",
-"Salvar para SD":"Save for SD card","Baixar em MIDI (.mid)":"Download as MIDI (.mid)","MIDI · teclados, módulos e editores":"MIDI · keyboards, sound modules and editors","Mover":"Move","Excluir":"Remove",
+"Salvar para SD":"Save for SD card"," — não cabe na ROM":" — does not fit in the ROM","não cabe na ROM":"does not fit in the ROM","4 MiB · emuladores e cartuchos atuais":"4 MiB · emulators and current cartridges","1 MiB · cartuchos antigos":"1 MiB · older cartridges","Se a lista não couber, sai em várias ROMs.":"If the list does not fit, you get several ROMs.","Baixar em MIDI (.mid)":"Download as MIDI (.mid)","MIDI · teclados, módulos e editores":"MIDI · keyboards, sound modules and editors","Mover":"Move","Excluir":"Remove",
 "Estimativa mínima · {}":"Minimum estimate · {}",
 "Ocupação real · {}":"Space used · {}",
 "Adicione faixas para montar a ROM.":"Add songs to build the ROM.",

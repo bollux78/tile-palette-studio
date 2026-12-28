@@ -185,9 +185,9 @@ $('pack').onclick=async()=>{
 async function makeMaster(list){
  render();lock(true);const button=$('go');button.classList.add('active');button.setAttribute('aria-busy','true')
  try{
-  const name=$('romName').value.trim(),r=await buildMasterROM(list,{name,sn7:$('smsSN7').checked,fm:$('smsFM').checked,progress:(p,label)=>{const n=Math.floor(p*100);$('goFill').style.width=n+'%';show($('goLabel'),'Gerando ROM · '+n+'%');tell(label)}})
-  const link=download(r.rom,(fileName(name.replace(/\.sms$/i,''))||'MDMusic-Master-System')+'.sms',true)
-  $('goFill').style.width='100%';show($('goLabel'),'Gerar novamente · 100%');tell(['ROM pronta. Teste ou baixe o cartucho abaixo.',...r.problems].join('\n'));link.click()
+  const name=$('romName').value.trim(),r=await buildMasterROM(list,{name,sn7:$('smsSN7').checked,fm:$('smsFM').checked,limit:+$('smsLimit').value,progress:(p,label)=>{const n=Math.floor(p*100);$('goFill').style.width=n+'%';show($('goLabel'),'Gerando ROM · '+n+'%');tell(label)}})
+  const file=fileName(name.replace(/\.sms$/i,''))||'MDMusic-Master-System',links=r.parts.map(({rom},i)=>download(rom,file+(r.parts.length>1?'-'+String(i+1).padStart(2,'0'):'')+'.sms',true))
+  $('goFill').style.width='100%';show($('goLabel'),'Gerar novamente · 100%');tell([links.length===1?'ROM pronta. Teste ou baixe o cartucho abaixo.':'Playlist dividida em '+links.length+' ROMs. Teste ou baixe cada parte abaixo.',...r.problems].join('\n'));if(links.length===1)links[0].click()
  }catch(e){resetProgress();tell(e.message,true)}finally{button.setAttribute('aria-busy','false');lock(false)}
 }
 $('go').onclick=async()=>{

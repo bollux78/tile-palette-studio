@@ -48,7 +48,8 @@ const smsTokens=s=>{ // {bytes, mark: loop starts here}
  flush();o.push({bytes:[255],stop:true});return o
 }
 // songs: [{name, psg: song or null, fm: song or null}]. intro: up to 24 lines of 32 characters, or null.
-function buildMaster(core,songs,{name='MDMUSIC',intro=null}={}){
+// limit: MiB. An error for a full ROM says in .at which song did not fit.
+function buildMaster(core,songs,{name='MDMUSIC',intro=null,limit=4}={}){
  if(!songs.length||songs.length>300)throw Error('Selecione de 1 a 300 músicas para o Master System')
  const banks=[],ids=new Map();let lit=[],where=new Map(),cur=null
  const open=()=>{cur=[];banks.push(cur);lit=[];where=new Map()}
@@ -85,6 +86,7 @@ function buildMaster(core,songs,{name='MDMUSIC',intro=null}={}){
   for(const [key,q,sec] of [['psg',32,28],['fm',38,30]]){
    const x=s[key];if(!x)continue
    const {start,loop}=write(smsTokens(x)),pass=x.end/60
+   if(banks.length>Math.min(250,limit*64-2))throw Object.assign(Error('ROM de Master System cheia'),{at:i})
    w.setUint16(p+sec,Math.min(5999,Math.round(pass)),true);table[p+q]=start[0];w.setUint16(p+q+1,start[1],true)
    if(x.loop>=0){table[p+q+3]=loop[0];w.setUint16(p+q+4,loop[1],true)}
    if(key==='fm')table[p+44]=x.psg?3:1
@@ -92,7 +94,6 @@ function buildMaster(core,songs,{name='MDMUSIC',intro=null}={}){
  })
  if(intro)for(let i=0;i<24;i++)text(0x3a00+32*i,intro[i]||'',32)
  const used=(2+banks.length)*SMS_BANK;let size=65536;while(size<used)size*=2
- if(banks.length>250)throw Error('ROM de Master System cheia')
  const rom=new Uint8Array(size).fill(255);rom.set(core.subarray(0,SMS_BANK),0);rom.set(table,SMS_BANK);banks.forEach((x,i)=>rom.set(x,(2+i)*SMS_BANK))
  // Header for the BIOS of the console: 32 KiB checked, export region.
  rom.set([84,77,82,32,83,69,71,65,32,32,0,0,0,0,0,0x4c],0x7ff0);let sum=0;for(let i=0;i<0x7ff0;i++)sum+=rom[i];rom[0x7ffa]=sum&255;rom[0x7ffb]=sum>>8&255

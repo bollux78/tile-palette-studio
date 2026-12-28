@@ -93,7 +93,8 @@ const SMS_DRUM={27:'stick',28:'shaker',29:'guiro',30:'guiro',31:'stick',33:'stic
 const snPeriod=hz=>{let n=3579545/32/hz;while(n>1023.5)n/=2;return Math.max(5,Math.round(n))},midiHz=k=>440*2**((k-69)/12)
 const midiToSN7=b=>arrangeSN7(smsNotes(b)),midiToOPLL=(b,voices)=>arrangeOPLL(smsNotes(b),voices)
 // raw: notes read from another chip (master-any.js), with their own envelopes and bends; noise: [{r, v, h}] of its noise channel.
-function arrangeSN7({notes,end,loop,marked,raw=false,noise=null}){
+// mix 1: the melody in front; .5: the same with stronger drums. Levels follow the song as it is heard, not its one loudest note, and the drums stay under them.
+function arrangeSN7({notes,end,loop,marked,raw=false,noise=null},mix=0){
  const {S,lead}=smsRank(notes),mel=notes.filter(n=>n.c!==9)
  // Chords of one MIDI channel become one part that runs through its notes; the lead and the bass keep the outer one.
  const parts=[],by=new Map();for(const n of mel){const k=n.c+':'+n.a;(by.get(k)||by.set(k,[]).get(k)).push(n)}
@@ -134,22 +135,34 @@ function arrangeSN7({notes,end,loop,marked,raw=false,noise=null}){
    V[c][f]=[snPeriod(midiHz(k)),Math.max(0,Math.round(v)),n.c,q.r]
   }
  }))
+ if(mix){
+  // The strongest voice of each moment should be near the top of the chip; soft voices come closer to it.
+  const best=[];for(let f=0;f<end;f++){const v=Math.min(...V.map(l=>l[f]?l[f][1]:15));if(v<12)best.push(v)}
+  best.sort((a,b)=>a-b);const lift=Math.min(8,Math.max(0,(best[best.length*.5|0]||0)-2)),near=v=>v<=9?v*.75:6.75+(v-9)*1.375
+  for(const l of V)for(const x of l)if(x)x[1]=Math.max(0,Math.min(15,Math.round(near(Math.max(0,x[1]-(x[1]<13?lift:lift*(15-x[1])/3))))))
+ }
  // Free moments repeat the lead, softer and a little later.
  const L=new Array(end);for(let f=0;f<end;f++)for(let c=0;c<3;c++)if(V[c][f]?.[2]===lead)L[f]=V[c][f]
  let echo=0;if(!raw)for(let f=9;f<end;f++)if(L[f-9]&&L[f-9][1]<9)for(let c=2;c>=0;c--)if(!V[c][f]){V[c][f]=[L[f-9][0]+(L[f-9][0]>200?1:0),L[f-9][1]+6,-1,-99];echo++;break}
  // Drums. One noise: the strongest piece of each moment. The falling tone takes the least important voice.
  const hits=drums.map(n=>({a:n.a,k:SMS_KIT[SMS_DRUM[n.k]],add:Math.min(9,(smsLoud(n,n.a)-drumTop)/2),name:SMS_DRUM[n.k]})).sort((x,y)=>x.a-y.a||y.k.w-x.k.w)
+ if(mix){
+  // Pieces that never stop are a texture: the more often they come, the softer. Then all the noise goes under the voices.
+  const last=new Map();for(const h of hits){if(h.k.w>2)continue;const gap=h.a-(last.get(h.name)??-60);last.set(h.name,h.a);h.add+=gap<9?3:gap<18?2:1}
+  let tone=0,hiss=0;for(const l of V)for(const x of l)if(x)tone+=10**(-x[1]/5);for(const h of hits)h.k.n?.forEach(([,v],t)=>{if(v+h.add<15&&h.a+t<end)hiss+=10**(-(v+h.add)/5)})
+  const under=hiss?Math.max(0,Math.min(5,((mix<1?7:10)-10*Math.log10(tone/hiss))/2)):0;for(const h of hits)h.add+=h.k.w>4?Math.min(3,under):under
+ }
  for(const h of hits){
   const cut=/hat|pedal|open/.test(h.name)
   h.k.n?.forEach(([r,v],t)=>{const f=h.a+t;if(f>=end)return;const y=v+h.add,o=N[f];if(y<15&&(!o||y-(t<2?h.k.w:0)<o.score||cut&&o.hat&&o.h!==h))N[f]={r,v:Math.round(y),score:y-(t<2?h.k.w:0),h,hat:cut,new:t===0}})
  }
  if(noise)for(let f=0;f<end;f++){const x=noise[f],o=N[f];if(x&&x.v<15&&(!o||x.v<o.v-3))N[f]={r:x.r,v:x.v,score:x.v,h:x.h}}
  // Kick and snare open a little room for themselves: three square waves would cover the noise.
- for(const h of hits)if(h.k.w>4&&h.add<6)for(let f=h.a;f<Math.min(end,h.a+3);f++)if(N[f]?.h===h)for(let c=0;c<3;c++){const x=V[c][f];if(x&&!x[4])V[c][f]=[x[0],Math.min(15,x[1]+(x[2]===lead?1:3)),x[2],x[3],1]}
+ for(const h of hits)if(h.k.w>4&&h.add<6)for(let f=h.a;f<Math.min(end,h.a+3);f++)if(N[f]?.h===h)for(let c=0;c<3;c++){const x=V[c][f];if(x&&!x[4])V[c][f]=[x[0],Math.min(15,x[1]+(mix?x[2]===lead?0:1:x[2]===lead?1:3)),x[2],x[3],1]}
  const busy=[-1,-1,-1];for(const h of hits)if(h.k.t){
   let c=0,worst=1e9;for(let i=0;i<3;i++){if(busy[i]>h.a)continue;const x=V[i][h.a],r=x?x[3]:-200;if(r<worst){worst=r;c=i}}
   if(worst===1e9)continue
-  h.k.t.forEach(([hz,v],t)=>{const f=h.a+t,y=Math.round(v+h.add*.8);if(f<end&&y<15&&!(V[c][f]&&y>V[c][f][1]+3&&t>2))V[c][f]=[snPeriod(hz),y,9,500]});busy[c]=h.a+Math.min(5,h.k.t.length)
+  h.k.t.forEach(([hz,v],t)=>{const f=h.a+t,y=Math.round(v+h.add*.8);if(mix&&t>3&&V[c][f]&&V[c][f][2]!==9)return;if(f<end&&y<15&&!(V[c][f]&&y>V[c][f][1]+3&&t>2))V[c][f]=[snPeriod(hz),y,9,500]});busy[c]=h.a+Math.min(5,h.k.t.length)
  }
  // Register writes: only what changes.
  const frames=[],was=[[-1,-1],[-1,-1],[-1,-1]];let nr=-1,nv=-1,mh=null

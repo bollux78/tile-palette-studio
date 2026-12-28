@@ -23,26 +23,36 @@ function masterVersions(t,kit,sn7,fm){
   let own=s.fm?s:null;if(!s.fm&&fm&&t.alts?.length)try{const x=notesOfSong(songOfXG2(t.alts.at(-1)),kit).opll;if(x)own=arrangeOPLL(x,t.voices)}catch(e){console.info(t.name,e)}
   return {psg,fm:own}
  }
- if(t.kind>1){const s=notesOfSong(masterSource(t),kit),f=fm&&s.opll?arrangeOPLL(s.opll,t.voices):null;return {psg:sn7||!f?arrangeSN7(s.sn7):null,fm:f}}
+ if(t.kind>1){const s=notesOfSong(masterSource(t),kit),f=fm&&s.opll?arrangeOPLL(s.opll,t.voices):null;return {psg:sn7||!f?arrangeSN7(s.sn7,t.mix):null,fm:f}}
  return {psg:sn7?midiToSN7(t.bytes):null,fm:fm?midiToOPLL(t.bytes,t.voices):null}
 }
 let masterCore=null
-async function buildMasterROM(list,{name='',sn7=true,fm=true,progress=()=>{}}={}){
- if(list.length>300)throw Error('A ROM de Master System leva até 300 músicas')
+async function buildMasterROM(list,{name='',sn7=true,fm=true,limit=4,progress=()=>{}}={}){
  masterCore??=loadAsset('sms.gz').then(b=>new Uint8Array(b)).catch(e=>{masterCore=null;throw e})
  const core=(await masterCore).slice(),songs=[],problems=[],kit=await fluidKit();if(!sn7&&!fm)sn7=true
  for(let i=0;i<list.length;i++){
   const t=list[i];progress(i/list.length*.95,'Convertendo · '+(i+1)+' de '+list.length+' · '+t.name);await new Promise(r=>setTimeout(r,0))
-  const title=String(songs.length+1).padStart(2,'0')+' '+t.name.replace(/\.[^.]+$/,'').replace(/_+/g,' ').replace(/^\d+\s*[-.\s]\s*/,'')
+  const title=t.name.replace(/\.[^.]+$/,'').replace(/_+/g,' ').replace(/^\d+\s*[-.\s]\s*/,'')
   try{songs.push({name:title,...masterVersions(t,kit,sn7,fm)})
   }catch(e){console.info(t.name,e);problems.push(t.name+' — '+e.message)}
  }
  if(!songs.length)throw Error(problems.join('\n')||'sem notas')
  progress(.96,'Montando a ROM…');await new Promise(r=>setTimeout(r,0))
+ // As many ROMs as the songs need: each one takes what fits, in the order of the playlist.
+ const cuts=[];for(let from=0;from<songs.length;){
+  let to=Math.min(songs.length,from+300);progress(.96,'Montando a ROM…');await new Promise(r=>setTimeout(r,0))
+  try{buildMaster(core,songs.slice(from,to),{limit})}catch(e){if(e.at===undefined)throw e;if(!e.at){problems.push(songs[from].name+' — não cabe na ROM');songs.splice(from,1);continue}to=from+e.at}
+  cuts.push([from,to]);from=to
+ }
+ if(!cuts.length)throw Error(problems.join('\n'))
+ const parts=cuts.map(([from,to],part)=>{
+ const own=songs.slice(from,to).map((s,i)=>({...s,name:String(i+1).padStart(2,'0')+' '+s.name}))
  // Everything in the two languages: the console has no setting to choose one.
- const intro=['  MDMUSIC STUDIO','',...(name.toUpperCase()||'MDMUSIC').match(/.{1,28}/g).slice(0,2).map(s=>'  '+s),'  '+songs.length+' MUSICAS / SONGS','',
+ const intro=['  MDMUSIC STUDIO','',...(name.toUpperCase()||'MDMUSIC').match(/.{1,28}/g).slice(0,2).map(s=>'  '+s),'  '+own.length+' MUSICAS / SONGS'+(cuts.length>1?'   ROM '+(part+1)+'/'+cuts.length:''),'',
   '  CIMA/BAIXO  ESCOLHE A MUSICA','  LADOS       PULA UMA PAGINA','  BOTAO 1     TOCA','  BOTAO 2     TROCA FM / SN7','  PAUSE       PAUSA','',
   '  UP/DOWN     CHOOSE A SONG','  LEFT/RIGHT  SKIP A PAGE','  BUTTON 1    PLAY','  BUTTON 2    SWITCH FM / SN7']
  while(intro.length<20)intro.push('');intro.length=20;intro.push('  APERTE 1 OU AGUARDE 15 SEG.','  PRESS 1 OR WAIT 15 SECONDS')
- const r=buildMaster(core,songs,{name:name||'MDMUSIC',intro});return {...r,problems}
+ return buildMaster(core,own,{name:name||'MDMUSIC',intro,limit})
+ })
+ return {parts,problems}
 }
