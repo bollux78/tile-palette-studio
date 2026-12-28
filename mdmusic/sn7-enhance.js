@@ -253,8 +253,10 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
   for(const o of f){
    if(o[1]&128)latch=o[1]>>4&7
    if(latch===4||latch===5||latch===6)q.push(kit&&latch===5&&o[1]&128&&(o[1]&15)<15?[o[0],Math.min(15,(o[1]&15)+1)|o[1]&0xf0]:o)
+   // Second level: tones 1 and 2 keep playing on the PSG too, 4 dB softer, under their FM voices (asked for by ear).
+   else if(kit&&latch<4)q.push(latch&1&&(o[1]&15)<15?[o[0],Math.min(14,(o[1]&15)+2)|o[1]&0xf0]:o)
   }
-  if(t===first)q.push([24,0x9f],[24,0xbf])
+  if(t===first)q[kit?'unshift':'push']([24,0x9f],[24,0xbf])
   const x=skip[t]?15:vol[t]
   if(x!==sent||t===first){q.push([24,0xf0|x]);sent=x}
   if(q.length||f.length)frames[t]=q

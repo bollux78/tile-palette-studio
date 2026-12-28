@@ -18,9 +18,9 @@ const canPickVoices=t=>masterReady(t)&&$('smsFM').checked&&!(t.master&&smsSong(t
 // it: it becomes one more voice, as loud as it was beside the others, and the harmony hears it. The noise stays.
 function thirdVoice(x,sn7){
  const third=sn7.notes.filter(n=>n.c===12);for(const n of x.notes)if(n.c===3||n.c===4)n.tail=true // its echoes: a note repeated over the echo of the one before is still a note
- if(!third.length||!x.psg)return x
+ if(!x.psg)return x
  for(const n of third){n.third=true;n.patch={own:null,fixed:6,gain:0};n.V=n.V.map(([f,v])=>[f,v*10**(-4/26)])}
- let latch=0;const psg=x.psg.map(l=>l&&l.map(d=>{if(d&128)latch=d>>4&7;return latch===5?0xbf:d}))
+ let latch=0;const psg=x.psg.map(l=>l&&l.map(d=>{if(d&128)latch=d>>4&7;return latch<6&&latch&1?0x9f|latch>>1<<5:d}))
  return {...x,notes:[...x.notes,...third],psg}
 }
 let smsBoth=false // the choice of the page: the SN76489 keeps playing the melodies beside the YM2413
