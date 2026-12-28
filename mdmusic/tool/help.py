@@ -112,11 +112,13 @@ import re
 L=open(HERE+'language.js').read();F={k:re.search(k+r":'(<svg.*?</svg>)'",L,re.S)[1] for k in('pt','en')}
 open(HERE+'help.html','w').write('''<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MDMusic Studio · Ajuda / Help</title>
 <!-- Made by tool/help.py: edit the texts there. Every text exists in Portuguese and in English. -->
-<style>'''+CSS+'''</style></head><body><main>
+<style>'''+CSS+'''
+.window header>a,.window .bar>a,.window .open{display:none}.window header{border:0;padding:0}.window .bar{margin:0;justify-content:flex-end}.window .intro{margin:0 0 30px;max-width:none}.window main{max-width:none;padding:16px 28px 40px}.window .intro p{margin:0}@media(max-width:760px){.window main{padding:12px 12px 32px}}</style></head><body><main>
 <header><a href="./"><img src="mdmusic-banner.webp" width="1920" height="320" alt="MDMusic Studio"></a><div class="bar"><a href="./">← MDMusic Studio</a><span class="flags" role="group" aria-label="Idioma / Language"><button data-l="pt" title="Português" aria-label="Português">'''+F['pt']+'''</button><button data-l="en" title="English" aria-label="English">'''+F['en']+'''</button></span></div></header>
 '''+o+'''</main><script>
 // The language is the one chosen on the main page; a link to a section opens in the language of the section.
 const choose=(l,keep)=>{for(const a of document.querySelectorAll('article'))a.hidden=!a.lang.startsWith(l);for(const b of document.querySelectorAll('[data-l]'))b.setAttribute('aria-pressed',b.dataset.l===l);document.documentElement.lang=l==='en'?'en':'pt-BR';if(keep)try{localStorage.setItem('studio-language',l)}catch{}}
+if(new URLSearchParams(location.search).has('window'))document.body.className='window'
 let l='pt';try{if(localStorage.getItem('studio-language')==='en')l='en'}catch{}
 const from=/^#(pt|en)-(.+)/.exec(location.hash);if(from){l=from[1]}choose(l);if(from)document.getElementById(location.hash.slice(1))?.scrollIntoView()
 for(const b of document.querySelectorAll('[data-l]'))b.onclick=()=>choose(b.dataset.l,true)

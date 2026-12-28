@@ -29,3 +29,13 @@
   return button
  }
 })()
+// The help opens over the page, so the playlist stays where it is. Opening the link in a new tab still works.
+;(function(){
+ const box=document.getElementById('helpBox'),mount=document.getElementById('helpMount')
+ for(const a of document.querySelectorAll('a.help'))a.addEventListener('click',e=>{
+  if(e.ctrlKey||e.metaKey||e.shiftKey||!box.showModal)return
+  e.preventDefault();const frame=document.createElement('iframe');showTitle(frame,'Ajuda');frame.src='help.html?window=1';mount.replaceChildren(frame);box.showModal()
+ })
+ document.getElementById('helpClose').onclick=()=>box.close();box.addEventListener('close',()=>mount.replaceChildren())
+ box.addEventListener('click',e=>{if(e.target===box)box.close()})
+})()
