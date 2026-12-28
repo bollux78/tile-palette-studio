@@ -24,16 +24,31 @@ function thirdVoice(x,sn7){
  return {...x,notes:[...x.notes,...third],psg}
 }
 let smsBoth=false // the choice of the page: the SN76489 keeps playing the melodies beside the YM2413
-// The tones of the original song under its YM2413 version, softer. The noise is the one of the FM version: the drums are there.
-function withTones(fm,s,soft=2,shift=fm.loop>=0&&s.loop>=0?fm.loop-s.loop:3){
- const frames=[]
- const pick=(o,low)=>{let latch=0;const r=[];for(const x of o||[])if(x.kind==='psg')for(const d of x.bytes){if(d&128)latch=d>>4&7;if(latch<6===low)r.push(low&&d&128&&latch&1?d&0xf0|((d&15)===15?15:Math.min(14,(d&15)+soft)):d)}return r}
+// The SN76489 beside the YM2413. tones: a song of the SN76489 whose tones go under the FM version, softer. used: tones that
+// the FM version already plays there (they stay); the others take the tones of the song in order. The noise of the FM version stays.
+function withTones(fm,tones,{soft=2,shift=fm.loop>=0&&tones.loop>=0?fm.loop-tones.loop:3,used=new Set()}={}){
+ const frames=[],free=[0,1,2].filter(c=>!used.has(c)),lo=new Uint8Array(8);let latch=0,from=0
+ const keeps=l=>l>5||used.has(l>>1)
  for(let f=0;f<fm.end;f++){
-  const own=fm.frames[f]?.order,bytes=[...pick(s.frames[f-shift]?.order,true),...pick(own,false)],order=[]
-  for(let i=0;i<bytes.length;i+=64)order.push({kind:'psg',bytes:bytes.slice(i,i+64)})
+  const own=fm.frames[f]?.order,bytes=[]
+  for(const x of tones.frames[f-shift]?.order||[])if(x.kind==='psg')for(const d of x.bytes){
+   if(d&128)from=d>>4&7;const c=free[from>>1];if(from>5||c===undefined)continue
+   if(!(d&128))bytes.push(d);else{const v=d&15;bytes.push(128|c<<5|(from&1)<<4|(from&1&&v<15?Math.min(14,v+soft):v))}
+  }
+  // A driver may send the second half of a period alone, counting on the register chosen before: here others wrote in between.
+  let sure=false;for(const x of own||[])if(x.kind==='psg')for(const d of x.bytes){
+   if(d&128){latch=d>>4&7;lo[latch]=d&15;sure=true}else if(!sure&&keeps(latch)){bytes.push(128|latch<<4|lo[latch]);sure=true}
+   if(keeps(latch))bytes.push(d)
+  }
+  const order=[];for(let i=0;i<bytes.length;i+=64)order.push({kind:'psg',bytes:bytes.slice(i,i+64)})
   if(own)order.push(...own.filter(x=>x.kind==='fm'));if(order.length)frames[f]={order}
  }
  return {...fm,psg:true,both:true,frames}
+}
+// Any other song: the SN76489 plays an arrangement of the same notes, without drums, in the tones that the song leaves free.
+function withArrangement(fm,x){
+ const used=new Set(x.notes.filter(n=>x.raw&&n.c>9&&n.c<13).map(n=>n.c-10));if(used.size>2)return fm
+ return withTones(fm,arrangeSN7({...x,notes:x.notes.filter(n=>n.c!==9&&!(x.raw&&n.c>9&&n.c<13)),noise:null}),{soft:6,shift:0,used})
 }
 function masterVersions(t,kit,sn7,fm){
  if(t.master){
@@ -45,10 +60,9 @@ function masterVersions(t,kit,sn7,fm){
   return {psg,fm:own}
  }
  if(t.kind>1){const s=notesOfSong(masterSource(t),kit);let f=fm&&s.opll?arrangeOPLL(s.opll,t.voices):null
-  // Songs of other chips that leave the SN76489 free: it plays the arrangement of the same notes, without drums.
-  if(f&&smsBoth&&!s.sn7.notes.some(n=>n.c>9&&n.c<13))f=withTones(f,arrangeSN7({...s.sn7,notes:s.sn7.notes.filter(n=>n.c!==9),noise:null}),6,0) // 12 dB softer: that arrangement fills the chip, and here it only accompanies
+  if(f&&smsBoth)f=withArrangement(f,s.sn7)
   return {psg:sn7||!f?arrangeSN7(s.sn7):null,fm:f}}
- return {psg:sn7?midiToSN7(t.bytes):null,fm:fm?midiToOPLL(t.bytes,t.voices):null}
+ return {psg:sn7?midiToSN7(t.bytes):null,fm:fm?(f=>smsBoth?withArrangement(f,smsNotes(t.bytes)):f)(midiToOPLL(t.bytes,t.voices)):null}
 }
 let masterCore=null
 async function buildMasterROM(list,{name='',sn7=true,fm=true,limit=4,progress=()=>{}}={}){
