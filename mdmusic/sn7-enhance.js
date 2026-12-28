@@ -78,8 +78,6 @@ function sn7Kicks(list){
  }
  return out
 }
-// Being compared by ear (2026-12-28): 'beat' = sn7Backbeat first; 'loud' = sn7Loud first.
-let SN7_KICKS='beat'
 // The kick is what the noise plays louder. Two loudness levels of the light noise: the loud one is the kick,
 // the soft one the hi-hat. One level only, with a snare on every beat and three or more hits in between
 // (E-SWAT, final boss: three kicks and a snare): there is no room for a hi-hat part, all of them are kicks.
@@ -313,7 +311,7 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
  const all=list.flatMap(g=>g.a.map(h=>({t:h.t,f:h.f,kind:g.kind,gain:loudness(g.kind,h.a)})))
  if(kit){
   const toms=all.filter(h=>h.kind==='tom'),size=fluidToms(toms.map(h=>h.f/14));toms.forEach((h,i)=>h.kind=size[i])
-  const kicks=all.filter(h=>h.kind==='kick').length,plain=kicks<drums.length*.04,strong=plain&&SN7_KICKS==='loud'?sn7Loud(list):null,four=plain&&!strong?sn7Backbeat(list,last):null,clear=strong||(plain&&!four?sn7Kicks(list):null),loud=loudness('kick',0)
+  const kicks=all.filter(h=>h.kind==='kick').length,plain=kicks<drums.length*.04,strong=plain?sn7Loud(list):null,four=plain&&!strong?sn7Backbeat(list,last):null,clear=strong||(plain&&!four?sn7Kicks(list):null),loud=loudness('kick',0)
   if(four){
    for(const h of all)if(h.kind==='snare'&&four.drop.has(h.t)){h.kind='hat';h.gain=loudness('hat',typical.hat??typical.open??0)*1.25}
    for(const t of four.kick){all.push({t,kind:'kick',gain:loud});count.kick=(count.kick||0)+1}
