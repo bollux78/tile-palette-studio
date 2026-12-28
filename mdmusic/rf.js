@@ -53,6 +53,7 @@ function segaCD(b){
     reg[ch][r]=d
     const n=active[ch]
     if(n&&r<6)n.events.push([time-n.time,...reg[ch]])
+    if(n&&n.time===time&&(r===2||r===3))n.pitch=reg[ch][2]+256*reg[ch][3] // some drivers write the pitch right after the key
    }
   }else if(op===80)frame(tick()+3).fm.push([16,b[p++]])
   else if(op===82||op===83){

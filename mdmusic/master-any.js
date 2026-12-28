@@ -67,6 +67,40 @@ function drumOfSample(x,rate,kit=null){
  if(f.low>.4||f.centre<450)return 36
  return 38
 }
+// The note of a sample: Mega CD songs play melody and bass with them. {k, harmonics as an instrument} or null when it has no steady pitch.
+function noteOfSample(x,rate){
+ let n=x.length;while(n&&Math.abs(x[n-1])<2)n--;if(n<rate*.09)return null
+ const W=Math.min(1024,n>>1),low=Math.floor(rate/2200),high=Math.min(Math.floor(rate/45),W),found=[];let loud=0
+ const spots=Math.min(12,Math.max(3,Math.floor(n/W))),power=[]
+ for(let j=0;j<spots;j++){
+  const p=Math.floor((n-W-high)*(j+.3)/spots);if(p<0)continue;let e=0,m=0;for(let i=0;i<W;i++)m+=x[p+i]/W;for(let i=0;i<W;i++)e+=(x[p+i]-m)**2;if(e/W<4)continue;loud++
+  const r=new Float64Array(high+2);let top=0
+  for(let l=low-1;l<=high;l++){let ab=0,bb=0;for(let i=0;i<W;i++){const y=(x[p+i+l]||0)-m;ab+=(x[p+i]-m)*y;bb+=y*y}r[l]=ab/Math.sqrt(e*bb+1e-9)}
+  let l=low;while(l<high&&r[l]>.5)l++ // past the first fall
+  for(let i=l;i<=high;i++)top=Math.max(top,r[i]);if(top<.75)continue
+  for(;l<high;l++)if(r[l]>top*.93&&r[l]>=r[l-1]&&r[l]>=r[l+1]){const a=r[l-1],b=r[l],c=r[l+1];found.push({k:69+12*Math.log2(rate/(l+(a-c)/(2*(a-2*b+c)||-1))/440),p});power.push(e);break}
+ }
+ if(!loud||found.length<Math.max(2,loud*.5))return null
+ const mid=found.map(f=>f.k).sort((a,b)=>a-b)[found.length>>1],same=found.filter(f=>Math.abs(f.k-mid)<.5);if(same.length<found.length*.6)return null
+ if(n<rate*.8&&found[0].k<56&&found[0].k-found.at(-1).k>.25)return null // a tom: it falls while it sounds
+ const k=same.reduce((s,f)=>s+f.k,0)/same.length,f0=440*2**((k-69)/12),p=same[0].p,h=[]
+ for(let q=1;q<=12;q++){let a=0,b=0;const w=2*Math.PI*f0*q/rate;if(f0*q<rate/2)for(let i=0;i<W;i++){const y=x[p+i]*(1-Math.cos(2*Math.PI*i/W));a+=y*Math.cos(w*i);b+=y*Math.sin(w*i)}h.push(10*Math.log10(a*a+b*b+1e-3))}
+ const top=Math.max(...h),rms=t=>{const o=Math.floor(t*rate);let e=0;for(let i=0;i<400;i++)e+=(x[o+i]||0)**2;return Math.sqrt(e/400)},peak=Math.max(rms(.01),rms(.03),rms(.06),1),e=[.1,.3,.7].map(t=>Math.min(30,Math.max(0,20*Math.log10(peak/Math.max(.03,rms(t))))))
+ opllShapes??=OPLL_ROM.map((r,i)=>i?opllShape(i):null);let best=1e9,fixed=3
+ for(let i=1;i<16;i++){const s=opllShapes[i];let d=0;for(let q=0;q<12;q++)d+=Math.abs(s.h[q]-Math.max(-40,h[q]-top))/(1+q*.25);for(let q=0;q<3;q++)d+=2*Math.abs(Math.min(30,s.e[q])-e[q]);if(d<best){best=d;fixed=i}}
+ return {k,patch:{own:null,fixed,heard:1,gain:1}}
+}
+// The plays of tuned samples as notes, one part for each sample channel, with the volume that the wave has.
+function sampleNotes(s,tuned,step,end){
+ const out=[],spf=s.rate/SMS_HZ,live=new Map(),close=(c,f)=>{const n=live.get(c);if(n&&f<n.z)n.z=Math.max(n.a+1,f);live.delete(c)}
+ for(const [g,c,id] of s.plays){
+  const f=step(g);close(c,f);const t=id&&tuned[id-1];if(!t||f>=end)continue
+  const x=s.samples[id-1],k=Math.round(t.k),len=Math.min(end-f,Math.ceil(x.length/spf)),V=[];let last=-1,z=1
+  for(let i=0;i<len;i++){let e=0;const p=Math.floor(i*spf),q=Math.min(x.length,Math.floor(p+spf*2));for(let j=p;j<q;j++)e+=x[j]*x[j];const d=Math.max(0,-20*Math.log10(Math.sqrt(2*e/(q-p||1))/75+1e-4)),y=Math.round(d);if(d<42)z=i+1;if(y!==last){V.push([f+i,10**(-d/26)]);last=y}}
+  const n={c:20+c,k,v:127,a:f,z:f+z,p:200+id,patch:t.patch,V,B:[[f,t.k-k]],s:0,env:[0,0,0,2,0]};live.set(c,n);out.push(n)
+ }
+ return out
+}
 // {frames, plays, samples, end, loop, hz, rate} -> the notes that the arrangers take, for each kind of ROM.
 function notesOfSong(s,kit=null){
  const step=g=>Math.round(g*SMS_HZ/s.hz),end=Math.max(60,step(s.end)),loop=s.loop>=0?Math.min(step(s.loop),end-1):-1,notes=[],patches=new Map(),st=[new Uint8Array(256),new Uint8Array(256)],live=new Array(6).fill(null)
@@ -123,10 +157,11 @@ function notesOfSong(s,kit=null){
  for(let c=0;c<6;c++)off(c,end);for(const x of sn)if(x.n){x.n.z=end;notes.push(x.n)}
  // 50 Hz songs leave steps without a picture of the noise.
  if(s.hz!==60)for(let f=1;f<end;f++)noise[f]??=noise[f-1]&&noise[f+1]?noise[f-1]:undefined
- const kinds=s.samples.map(x=>drumOfSample(x,s.rate,kit)),hits=[];for(const [g,,id] of s.plays)if(id&&kinds[id-1])hits.push({c:9,k:kinds[id-1],v:127,a:step(g),z:step(g)+2,p:0,V:[[0,1]],B:[[0,0]],s:0})
- const fm=notes.filter(n=>n.c<6&&n.a<end),all=[...notes.filter(n=>n.a<end),...hits.filter(n=>n.a<end)]
+ const tuned=s.rf?s.samples.map(x=>kit&&drumOfKit(x,s.rate,kit)?null:noteOfSample(x,s.rate)):[],sampled=s.rf?sampleNotes(s,tuned,step,end):[];notes.push(...sampled)
+ const kinds=s.samples.map((x,i)=>tuned[i]?null:drumOfSample(x,s.rate,kit)),hits=[];for(const [g,,id] of s.plays)if(id&&kinds[id-1])hits.push({c:9,k:kinds[id-1],v:127,a:step(g),z:step(g)+2,p:0,V:[[0,1]],B:[[0,0]],s:0})
+ const fm=notes.filter(n=>(n.c<6||n.c>19)&&n.a<end),all=[...notes.filter(n=>n.a<end),...hits.filter(n=>n.a<end)]
  if(!notes.length&&!hits.length&&!noise.some(Boolean))throw Error('sem notas para o Master System')
- return {sn7:{notes:all,end,loop,raw:true,noise,marked:true},opll:fm.length||hits.length?{notes:[...fm,...all.filter(n=>n.c===9)],end,loop,raw:true,marked:true,psg:any>4?psg:null}:null,info:{fm:fm.length,psg:notes.length-fm.length,hits:hits.length,kinds,patches:patches.size}}
+ return {sn7:{notes:all,end,loop,raw:true,noise,marked:true},opll:fm.length||hits.length?{notes:[...fm,...all.filter(n=>n.c===9)],end,loop,raw:true,marked:true,psg:any>4?psg:null}:null,info:{sampled:sampled.length,fm:fm.length,psg:notes.length-fm.length,hits:hits.length,kinds,patches:patches.size}}
 }
 // The drums of the YM2413 by its own registers: which piece, when and how loud.
 function rhythmHits(s){

@@ -1,7 +1,7 @@
 // XGC -> XG2. Only the XGM2 driver can turn the FM and the PSG down while a song plays, and that
 // is the volume of the console (C + up/down): the samples stay at full level in the ROM, once.
 function xgcParts(b){
- const v=new DataView(b.buffer,b.byteOffset,b.length),bank=256*v.getUint16(252,true),start=260+bank,samples=[],frames=[[]],plays=[],at=new Map()
+ const v=new DataView(b.buffer,b.byteOffset,b.length),bank=256*v.getUint16(252,true),start=260+bank,samples=[],frames=[[]],plays=[],at=new Map();let rf=false
  for(let j=0;j<63;j++){const a=v.getUint16(j*4,true),n=v.getUint16(j*4+2,true);samples.push(a===65535?null:new Int8Array(b.buffer.slice(b.byteOffset+256+a*256,b.byteOffset+256+(a+n)*256)))}
  let p=start,t=0,loop=-1
  for(;;){
@@ -16,9 +16,10 @@ function xgcParts(b){
    else if(h===2||h===3)for(let i=0;i<=x;i++){frames[t].push([h===2?0x52:0x53,b[q],b[q+1]]);q+=2}
    else if(h===4)for(let i=0;i<=x;i++)frames[t].push([0x52,0x28,b[q++]])
    else if(h===5)plays.push([t,x&3,b[q++]])
+   else if(h===6){q+=2*(x+1);rf=true} // state of the driver: rf.js turns the DAC on with it, only in Mega CD songs
    else throw Error('XGC 0x'+op.toString(16))
   }
-  if(last)return {samples,frames,plays,loop}
+  if(last)return {samples,frames,plays,loop,rf}
   p=end;if(!more)frames[++t]=[]
  }
 }

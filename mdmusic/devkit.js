@@ -48,7 +48,7 @@ function songOfXG2(b){
  return {hz:b[1]&1?50:60,end:Math.max(fm.end,psg.end),loop:fm.loop>=0?fm.loop:psg.loop,frames,samples,plays,rate:XGM2_RATE}
 }
 function songOfXGC(b){
- const x=xgcParts(b);return {hz:b[255]&1?50:60,end:x.frames.length,loop:x.loop,frames:x.frames,samples:x.samples.map(s=>s||new Int8Array(0)),plays:x.plays.map(p=>[...p,false]),rate:XGM_RATE}
+ const x=xgcParts(b);return {hz:b[255]&1?50:60,end:x.frames.length,loop:x.loop,frames:x.frames,samples:x.samples.map(s=>s||new Int8Array(0)),plays:x.plays.map(p=>[...p,false]),rate:XGM_RATE,rf:x.rf}
 }
 
 // ---- VGM --------------------------------------------------------------------------------------------------

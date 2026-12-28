@@ -165,7 +165,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   alts=alts.filter(Boolean)
   // Master System and other direct songs also move to the XGM2 driver, for the FM volume of the
   // console. All versions of a song share one driver.
-  if(ext==='xgc')try{const x=await Promise.all([bytes,...alts].map(xgcToXG2));bytes=x.shift();alts=x;ext='xg2'}
+  if(ext==='xgc'&&!(cd&&(bytes[252]||bytes[253])))try{const x=await Promise.all([bytes,...alts].map(xgcToXG2));bytes=x.shift();alts=x;ext='xg2'}
   catch(e){console.info('XGC mantido, sem volume de FM · '+name+' · '+e.message)}
   recorded=!!track||/PWM/.test(chip)
  }
