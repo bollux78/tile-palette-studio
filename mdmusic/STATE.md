@@ -165,3 +165,4 @@
 - MOD, WAV, MP3, OGG and songs recorded as PCM stay on the Mega Drive: the user does not want PCM on the Master System (2026-12-27). Not there yet: album headings and covers on the console.
 - Checked in Genesis Plus GX: 94 songs of 9 packs; notes 0.91 (SN7) and 0.92 (YM2413) against the page's own VGM.
 - Two languages in the ROMs (2026-12-27): rom-help.js has the Mega Drive help (Start) in Portuguese and English, six pages at 0x6000, first the language of the page; skin-code.js keeps the old three pages, unused. The Master System shows both at once. Site help: tool/help.py writes help.html, opened in a window.
+- Instruments of the YM2413 by song (timbre.js, 2026-12-27): the user picks melody, bass and backing, listens in the page and may repeat it in the album; nothing changes by itself, since the user wants it case by case. "Sugerir pelo som" reads the shape of the SN76489 notes (dies fast, swells, vibrato, length, register) and fills the choices.

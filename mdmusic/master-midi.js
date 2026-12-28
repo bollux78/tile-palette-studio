@@ -91,7 +91,7 @@ const hand=(f,s)=>({n:s?[[0,4],[1,9]]:[[2,6],[2,11]],t:[[f*1.2,1],[f,2],[f,4],..
 Object.assign(SMS_KIT,{t1:drop(112),t2:drop(126),t3:drop(142),t4:drop(165),t5:drop(195),t6:drop(230),bongoH:hand(480),bongoL:hand(360),congaM:hand(330,1),congaH:hand(320),congaL:hand(230),timbH:{...hand(520),n:[[1,2],[1,6],[1,10]]},timbL:{...hand(380),n:[[1,2],[1,6],[1,10]]},cuica:hand(620)})
 const SMS_DRUM={27:'stick',28:'shaker',29:'guiro',30:'guiro',31:'stick',33:'stick',34:'tri',35:'kick',36:'kick',37:'stick',38:'snare',39:'clap',40:'snare2',41:'t1',42:'hat',43:'t2',44:'pedal',45:'t3',46:'open',47:'t4',48:'t5',49:'crash',50:'t6',51:'ride',52:'china',53:'bell',54:'tamb',55:'splash',56:'cow',57:'crash',58:'guiro',59:'ride',60:'bongoH',61:'bongoL',62:'congaM',63:'congaH',64:'congaL',65:'timbH',66:'timbL',67:'agogo',68:'agogo2',69:'cabasa',70:'shaker',71:'whistle',72:'whistle',73:'guiro',74:'guiro',75:'wood',76:'wood',77:'wood2',78:'cuica',79:'cuica',80:'tri',81:'tri',82:'shaker'}
 const snPeriod=hz=>{let n=3579545/32/hz;while(n>1023.5)n/=2;return Math.max(5,Math.round(n))},midiHz=k=>440*2**((k-69)/12)
-const midiToSN7=b=>arrangeSN7(smsNotes(b)),midiToOPLL=b=>arrangeOPLL(smsNotes(b))
+const midiToSN7=b=>arrangeSN7(smsNotes(b)),midiToOPLL=(b,voices)=>arrangeOPLL(smsNotes(b),voices)
 // raw: notes read from another chip (master-any.js), with their own envelopes and bends; noise: [{r, v, h}] of its noise channel.
 function arrangeSN7({notes,end,loop,marked,raw=false,noise=null}){
  const {S,lead}=smsRank(notes),mel=notes.filter(n=>n.c!==9)
@@ -170,10 +170,12 @@ const OPLL_LEVEL=[0,0,0,2,0,1,2,1,0,0,0,1,0,0,2,2]
 // The closest of the 15 instruments of the chip for each General MIDI program.
 const OPLL_GM=[3,3,3,3,3,3,11,11, 12,12,12,12,12,12,12,12, 8,8,8,8,8,8,8,8, 2,2,15,15,15,15,15,15, 14,14,14,14,13,13,13,13, 1,1,1,1,1,2,11,14, 1,1,10,10,9,9,10,7, 7,9,9,7,9,7,7,7, 6,6,6,6,6,6,6,5, 4,4,4,4,4,4,4,4, 10,7,4,10,15,9,10,13, 10,9,10,9,1,10,9,9, 12,10,12,10,10,9,10,10, 11,2,11,11,12,6,1,6, 12,12,12,14,14,14,13,1, 10,10,10,10,10,10,10,10]
 const OPLL_HIT={35:16,36:16,38:8,40:8,37:8,39:8,41:4,43:4,45:4,47:4,48:4,50:4,42:1,44:1,46:1,54:1,69:1,70:1,82:1,49:2,51:2,52:2,53:2,55:2,57:2,59:2,56:4,60:4,61:4,62:4,63:4,64:4,65:4,66:4,67:1,68:1,75:8,76:4,77:4}
-const opllOwn=n=>n.patch?n.patch.own:OPLL_BANK[n.p],opllFixed=n=>n.patch?n.patch.fixed:OPLL_GM[n.p],opllGain=n=>n.patch?n.patch.gain:OPLL_GAIN[n.p]||1
+const opllOwn=n=>n.pick?null:n.patch?n.patch.own:OPLL_BANK[n.p],opllFixed=n=>n.pick||(n.patch?n.patch.fixed:OPLL_GM[n.p]),opllGain=n=>n.patch?n.patch.gain:OPLL_GAIN[n.p]||1
 // psg: register writes of the SN76489 by step, played beside the FM as they are.
-function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null}){
+// voices: {lead, bass, rest}: instruments 1 to 15 chosen by the user; 0 or nothing leaves the choice to the program.
+function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null},voices=null){
  const {S,lead}=smsRank(notes),mel=notes.filter(n=>n.c!==9).sort((x,y)=>y.r-x.r||x.a-y.a),drums=notes.filter(n=>n.c===9&&OPLL_HIT[n.k]).sort((x,y)=>x.a-y.a),rhythm=drums.length>0,CH=rhythm?6:9
+ if(voices)for(const n of mel)n.pick=voices[n.c===lead?'lead':S.get(n.c).bass>.6?'bass':'rest']||0
  const T=Array.from({length:CH},()=>[]);let lost=0
  for(const q of mel){
   let best=null;const need=Math.min(q.z-q.a,Math.max(3,Math.round((q.z-q.a)*.4)))

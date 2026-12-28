@@ -11,6 +11,21 @@ function masterVGM(b){
 }
 const masterReady=t=>!!t.master||t.kind>0&&t.kind<4
 const masterNames=()=>[$('smsSN7').checked&&'SN7',$('smsFM').checked&&'YM2413'].filter(Boolean).join(' + ')||'SN7'
+// Instruments of the YM2413, for the choice of the user (timbre.js): t.voices = {lead, bass, rest}.
+const canPickVoices=t=>masterReady(t)&&$('smsFM').checked&&!(t.master&&smsSong(t.master)?.fm)
+// The two versions of a song: {psg, fm}, null for the one that does not exist.
+function masterVersions(t,kit,sn7,fm){
+ if(t.master){
+  const s=smsSong(t.master);if(!s)throw Error('sem notas')
+  // A song for the YM2413 would be silent on a console without it: the SN76489 gets its own version.
+  let psg=s.fm?null:s;if(s.fm&&sn7)try{const x=notesOfSong(masterSource(t),kit).sn7,d=rhythmHits(s);if(d.length)x.notes=x.notes.filter(n=>n.c!==9).concat(d);psg=arrangeSN7(x)}catch(e){console.info(t.name,e)}
+  // And a song for the SN76489 alone gets a YM2413 version from the enhanced one of the page: FM instruments, echo and drums.
+  let own=s.fm?s:null;if(!s.fm&&fm&&t.alts?.length)try{const x=notesOfSong(songOfXG2(t.alts.at(-1)),kit).opll;if(x)own=arrangeOPLL(x,t.voices)}catch(e){console.info(t.name,e)}
+  return {psg,fm:own}
+ }
+ if(t.kind>1){const s=notesOfSong(masterSource(t),kit),f=fm&&s.opll?arrangeOPLL(s.opll,t.voices):null;return {psg:sn7||!f?arrangeSN7(s.sn7):null,fm:f}}
+ return {psg:sn7?midiToSN7(t.bytes):null,fm:fm?midiToOPLL(t.bytes,t.voices):null}
+}
 let masterCore=null
 async function buildMasterROM(list,{name='',sn7=true,fm=true,progress=()=>{}}={}){
  if(list.length>300)throw Error('A ROM de Master System leva até 300 músicas')
@@ -19,15 +34,7 @@ async function buildMasterROM(list,{name='',sn7=true,fm=true,progress=()=>{}}={}
  for(let i=0;i<list.length;i++){
   const t=list[i];progress(i/list.length*.95,'Convertendo · '+(i+1)+' de '+list.length+' · '+t.name);await new Promise(r=>setTimeout(r,0))
   const title=String(songs.length+1).padStart(2,'0')+' '+t.name.replace(/\.[^.]+$/,'').replace(/_+/g,' ').replace(/^\d+\s*[-.\s]\s*/,'')
-  try{
-   if(t.master){const s=smsSong(t.master);if(!s)throw Error('sem notas');
-    // A song for the YM2413 would be silent on a console without it: the SN76489 gets its own version.
-    let psg=s.fm?null:s;if(s.fm&&sn7)try{{const x=notesOfSong(masterSource(t),kit).sn7,d=rhythmHits(s);if(d.length)x.notes=x.notes.filter(n=>n.c!==9).concat(d);psg=arrangeSN7(x)}}catch(e){console.info(t.name,e)}
-    // And a song for the SN76489 alone gets a YM2413 version from the enhanced one of the page: FM instruments, echo and drums.
-    let own=s.fm?s:null;if(!s.fm&&fm&&t.alts?.length)try{const x=notesOfSong(songOfXG2(t.alts.at(-1)),kit).opll;if(x)own=arrangeOPLL(x)}catch(e){console.info(t.name,e)}
-    songs.push({name:title,psg,fm:own})}
-   else if(t.kind>1){const s=notesOfSong(masterSource(t),kit),f=fm&&s.opll?arrangeOPLL(s.opll):null;songs.push({name:title,psg:sn7||!f?arrangeSN7(s.sn7):null,fm:f})}
-   else songs.push({name:title,psg:sn7?midiToSN7(t.bytes):null,fm:fm?midiToOPLL(t.bytes):null})
+  try{songs.push({name:title,...masterVersions(t,kit,sn7,fm)})
   }catch(e){console.info(t.name,e);problems.push(t.name+' — '+e.message)}
  }
  if(!songs.length)throw Error(problems.join('\n')||'sem notas')
