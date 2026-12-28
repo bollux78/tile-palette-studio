@@ -93,6 +93,7 @@ const SMS_DRUM={27:'stick',28:'shaker',29:'guiro',30:'guiro',31:'stick',33:'stic
 const snPeriod=hz=>{let n=3579545/32/hz;while(n>1023.5)n/=2;return Math.max(5,Math.round(n))},midiHz=k=>440*2**((k-69)/12)
 const midiToSN7=b=>arrangeSN7(smsNotes(b)),midiToOPLL=(b,voices)=>arrangeOPLL(smsNotes(b),voices)
 // raw: notes read from another chip (master-any.js), with their own envelopes and bends; noise: [{r, v, h}] of its noise channel.
+const OPLL_FRONT=.5 // how far the voices of the YM2413 go from the level of the loudest note (0) to the level of the song as it is heard (1); chosen by ear
 let smsMix=.5 // the choice of the page
 // mix 1: the melody in front; .5: the same with stronger drums. Levels follow the song as it is heard, not its one loudest note, and the drums stay under them.
 function arrangeSN7({notes,end,loop,marked,raw=false,noise=null},mix=smsMix){
@@ -226,9 +227,13 @@ function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null},voices=null){
  const F=Array.from({length:end},()=>({off:[],set:[],on:[]})),reg=new Int16Array(64).fill(-1)
  const pitch=(k,o)=>{const hz=midiHz(k+12*o);let bl=0,fn=hz*2**19/49716;while(fn>=511.5&&bl<7){fn/=2;bl++}return bl<<9|Math.min(511,Math.round(fn))}
  for(const l of T)l.forEach((n,i)=>{const m=l[i+1];if(m&&n.e>=m.a)n.e=m.a-n.a>2?m.a-1:m.a}) // released one step before the next note
+ const level=(n,f)=>(smsLoud(n,f)-loudest)/3+(n.echo?1:n.c===lead?0:S.get(n.c).bass>.6?0:n.inner?2:1)+(n.own?opllOwn(n).v:OPLL_LEVEL[opllFixed(n)])-lift
+ // The strongest voice of each moment should be near the full volume, and the soft ones closer to it; fades keep their end.
+ let up=0;{const best=new Array(end).fill(99);for(const l of T)for(const n of l)for(let f=n.a;f<n.e;f++)best[f]=Math.min(best[f],level(n,f));const b=best.filter(v=>v<9).sort((x,y)=>x-y);up=Math.min(5,Math.max(0,(b[b.length>>1]||0)-1))}
+ const near=v=>{if(!up)return v;const x=Math.max(0,v-(v<9?up:up*Math.max(0,15-v)/6)),y=x<7?x*.8:5.6+(x-7)*1.175;return v+(y-v)*OPLL_FRONT}
  T.forEach((l,c)=>l.forEach((n,i)=>{
-  const B=n.own?opllOwn(n):null,inst=B?0:opllFixed(n),o=B?B.o:0,role=n.echo?1:n.c===lead?0:S.get(n.c).bass>.6?0:n.inner?2:1
-  const vol=f=>Math.max(0,Math.min(15,Math.round((smsLoud(n,f)-loudest)/3+role+(B?B.v:OPLL_LEVEL[inst])-lift)))
+  const B=n.own?opllOwn(n):null,inst=B?0:opllFixed(n),o=B?B.o:0
+  const vol=f=>Math.max(0,Math.min(15,Math.round(near(level(n,f)))))
   if(B)F[n.a].set.push(...B.r.map((v,r)=>[r,v]))
   let last=-1,lv=-1
   for(let f=n.a;f<n.e;f++){
