@@ -5,7 +5,7 @@ const sourceFormat=t=>(t.name.match(/\.(mid|midi|smf|rmi|vgm|vgz|xgc|xg2|mod|mp3
 const assets=new Map()
 async function loadAsset(name){
  const fluid=name.startsWith('fluid/')
- const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+(name==='sms.gz'?'?v=2':'?v=05e')
+ const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+(name==='sms.gz'?'?v=3':'?v=05e')
  if(!assets.has(path)){
   assets.set(path,(async()=>{
    const r=await fetch(path)

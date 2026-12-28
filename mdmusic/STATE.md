@@ -180,3 +180,4 @@
 - thirdVoice (master-rom.js): a 3ª voz do SN7 sai do PSG e vira mais uma voz do FM; antes o FM a cobria e a harmonia não a ouvia.
 - Notas do eco (canais 3 e 4 da versão ENHANCED) não fazem mais a nota verdadeira repetida sumir (smsRank, tail): eram 217 das 432 notas do baixo na Galaxy Zone.
 - sn7-enhance.js: quatro caixas ou mais no dobro do passo ficam como caixas; chimbal sobre a cauda da caixa conta (over). Vale também no ENHANCED 2 do Mega.
+- SN7 junto com o YM2413 (withTones, master-rom.js; opção smsBoth, desligada até ser aprovada de ouvido): os três tons da música original, 4 dB mais baixos, por baixo do FM. Bit 7 do modo (tabela da ROM) avisa o player; o botão 2 passa por YM2413 + SN7, YM2413 e SN7, os dois primeiros sem recomeçar.

@@ -23,13 +23,25 @@ function thirdVoice(x,sn7){
  let latch=0;const psg=x.psg.map(l=>l&&l.map(d=>{if(d&128)latch=d>>4&7;return latch===5?0xbf:d}))
  return {...x,notes:[...x.notes,...third],psg}
 }
+let smsBoth=false // the choice of the page: the SN76489 keeps playing the melodies beside the YM2413
+// The tones of the original song under its YM2413 version, softer. The noise is the one of the FM version: the drums are there.
+function withTones(fm,s,soft=2){
+ const shift=fm.loop>=0&&s.loop>=0?fm.loop-s.loop:3,frames=[]
+ const pick=(o,low)=>{let latch=0;const r=[];for(const x of o||[])if(x.kind==='psg')for(const d of x.bytes){if(d&128)latch=d>>4&7;if(latch<6===low)r.push(low&&d&128&&latch&1?d&0xf0|((d&15)===15?15:Math.min(14,(d&15)+soft)):d)}return r}
+ for(let f=0;f<fm.end;f++){
+  const own=fm.frames[f]?.order,bytes=[...pick(s.frames[f-shift]?.order,true),...pick(own,false)],order=[]
+  for(let i=0;i<bytes.length;i+=64)order.push({kind:'psg',bytes:bytes.slice(i,i+64)})
+  if(own)order.push(...own.filter(x=>x.kind==='fm'));if(order.length)frames[f]={order}
+ }
+ return {...fm,psg:true,both:true,frames}
+}
 function masterVersions(t,kit,sn7,fm){
  if(t.master){
   const s=smsSong(t.master);if(!s)throw Error('sem notas')
   // A song for the YM2413 would be silent on a console without it: the SN76489 gets its own version.
   let psg=s.fm?null:s;if(s.fm&&sn7)try{const x=notesOfSong(masterSource(t),kit).sn7,d=rhythmHits(s);if(d.length)x.notes=x.notes.filter(n=>n.c!==9).concat(d);psg=arrangeSN7(x)}catch(e){console.info(t.name,e)}
   // And a song for the SN76489 alone gets a YM2413 version from the enhanced one of the page: FM instruments, echo and drums.
-  let own=s.fm?s:null;if(!s.fm&&fm&&t.alts?.length)try{const {opll:x,sn7}=notesOfSong(songOfXG2(t.alts.at(-1)),kit);if(x)own=arrangeOPLL({...thirdVoice(x,sn7),harmony:2},t.voices)}catch(e){console.info(t.name,e)}
+  let own=s.fm?s:null;if(!s.fm&&fm&&t.alts?.length)try{const {opll:x,sn7}=notesOfSong(songOfXG2(t.alts.at(-1)),kit);if(x)own=arrangeOPLL({...thirdVoice(x,sn7),harmony:2},t.voices);if(own&&smsBoth)own=withTones(own,s)}catch(e){console.info(t.name,e)}
   return {psg,fm:own}
  }
  if(t.kind>1){const s=notesOfSong(masterSource(t),kit),f=fm&&s.opll?arrangeOPLL(s.opll,t.voices):null;return {psg:sn7||!f?arrangeSN7(s.sn7):null,fm:f}}

@@ -183,7 +183,7 @@ $('pack').onclick=async()=>{
 }
 
 async function makeMaster(list){
- smsMix=+$('smsMix').value
+ smsMix=+$('smsMix').value;smsBoth=$('smsBoth').checked
  render();lock(true);const button=$('go');button.classList.add('active');button.setAttribute('aria-busy','true')
  try{
   const name=$('romName').value.trim(),r=await buildMasterROM(list,{name,sn7:$('smsSN7').checked,fm:$('smsFM').checked,limit:+$('smsLimit').value,progress:(p,label)=>{const n=Math.floor(p*100);$('goFill').style.width=n+'%';show($('goLabel'),'Gerando ROM · '+n+'%');tell(label)}})

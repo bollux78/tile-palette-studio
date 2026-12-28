@@ -89,7 +89,7 @@ function buildMaster(core,songs,{name='MDMUSIC',intro=null,limit=4}={}){
    if(banks.length>Math.min(250,limit*64-2))throw Object.assign(Error('ROM de Master System cheia'),{at:i})
    w.setUint16(p+sec,Math.min(5999,Math.round(pass)),true);table[p+q]=start[0];w.setUint16(p+q+1,start[1],true)
    if(x.loop>=0){table[p+q+3]=loop[0];w.setUint16(p+q+4,loop[1],true)}
-   if(key==='fm')table[p+44]=x.psg?3:1
+   if(key==='fm')table[p+44]=x.both?131:x.psg?3:1 // bit 7: button 2 can turn the tones of the SN76489 off
   }
  })
  if(intro)for(let i=0;i<24;i++)text(0x3a00+32*i,intro[i]||'',32)
