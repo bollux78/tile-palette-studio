@@ -23,7 +23,7 @@ function masterVersions(t,kit,sn7,fm){
   let own=s.fm?s:null;if(!s.fm&&fm&&t.alts?.length)try{const x=notesOfSong(songOfXG2(t.alts.at(-1)),kit).opll;if(x)own=arrangeOPLL(x,t.voices)}catch(e){console.info(t.name,e)}
   return {psg,fm:own}
  }
- if(t.kind>1){const s=notesOfSong(masterSource(t),kit),f=fm&&s.opll?arrangeOPLL(s.opll,t.voices):null;return {psg:sn7||!f?arrangeSN7(s.sn7,t.mix):null,fm:f}}
+ if(t.kind>1){const s=notesOfSong(masterSource(t),kit),f=fm&&s.opll?arrangeOPLL(s.opll,t.voices):null;return {psg:sn7||!f?arrangeSN7(s.sn7):null,fm:f}}
  return {psg:sn7?midiToSN7(t.bytes):null,fm:fm?midiToOPLL(t.bytes,t.voices):null}
 }
 let masterCore=null

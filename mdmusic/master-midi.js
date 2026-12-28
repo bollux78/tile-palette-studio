@@ -93,8 +93,9 @@ const SMS_DRUM={27:'stick',28:'shaker',29:'guiro',30:'guiro',31:'stick',33:'stic
 const snPeriod=hz=>{let n=3579545/32/hz;while(n>1023.5)n/=2;return Math.max(5,Math.round(n))},midiHz=k=>440*2**((k-69)/12)
 const midiToSN7=b=>arrangeSN7(smsNotes(b)),midiToOPLL=(b,voices)=>arrangeOPLL(smsNotes(b),voices)
 // raw: notes read from another chip (master-any.js), with their own envelopes and bends; noise: [{r, v, h}] of its noise channel.
+let smsMix=.5 // the choice of the page
 // mix 1: the melody in front; .5: the same with stronger drums. Levels follow the song as it is heard, not its one loudest note, and the drums stay under them.
-function arrangeSN7({notes,end,loop,marked,raw=false,noise=null},mix=0){
+function arrangeSN7({notes,end,loop,marked,raw=false,noise=null},mix=smsMix){
  const {S,lead}=smsRank(notes),mel=notes.filter(n=>n.c!==9)
  // Chords of one MIDI channel become one part that runs through its notes; the lead and the bass keep the outer one.
  const parts=[],by=new Map();for(const n of mel){const k=n.c+':'+n.a;(by.get(k)||by.set(k,[]).get(k)).push(n)}
