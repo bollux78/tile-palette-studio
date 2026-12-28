@@ -16,11 +16,12 @@ const canPickVoices=t=>masterReady(t)&&$('smsFM').checked&&!(t.master&&smsSong(t
 // The two versions of a song: {psg, fm}, null for the one that does not exist.
 // The enhanced version leaves the third tone of the song on the SN76489, where the louder FM covers it. The YM2413 has room for
 // it: it becomes one more voice, as loud as it was beside the others, and the harmony hears it. The noise stays.
-function thirdVoice(x,sn7){
+function thirdVoice(x,sn7,keep=false){
  const third=sn7.notes.filter(n=>n.c===12);for(const n of x.notes)if(n.c===3||n.c===4)n.tail=true // its echoes: a note repeated over the echo of the one before is still a note
  if(!x.psg)return x
+ const mute=!keep
  for(const n of third){n.third=true;n.patch={own:null,fixed:6,gain:0};n.V=n.V.map(([f,v])=>[f,v*10**(-4/26)])}
- let latch=0;const psg=x.psg.map(l=>l&&l.map(d=>{if(d&128)latch=d>>4&7;return latch<6&&latch&1?0x9f|latch>>1<<5:d}))
+ let latch=0;const psg=x.psg.map(l=>l&&l.map(d=>{if(d&128)latch=d>>4&7;return mute&&latch<6&&latch&1?0x9f|latch>>1<<5:d}))
  return {...x,notes:[...x.notes,...third],psg}
 }
 let smsBoth=false // the choice of the page: the SN76489 keeps playing the melodies beside the YM2413
@@ -59,7 +60,10 @@ function masterVersions(t,kit,sn7,fm){
   let own=s.fm?s:null;if(!s.fm&&fm&&t.alts?.length)try{const {opll:x,sn7}=notesOfSong(songOfXG2(t.alts.at(-1)),kit);if(x)own=arrangeOPLL({...thirdVoice(x,sn7),harmony:2},t.voices);if(own&&smsBoth)own=withTones(own,s)}catch(e){console.info(t.name,e)}
   return {psg,fm:own}
  }
- if(t.kind>1){const s=notesOfSong(masterSource(t),kit);let f=fm&&s.opll?arrangeOPLL(s.opll,t.voices):null
+ if(t.kind>1){const s=notesOfSong(masterSource(t),kit)
+  // Chips with few voices: the YM2413 comes from the enhanced version, as for the SN76489, whose tones are already in it.
+  if(t.few&&fm&&t.alts?.length)try{const {opll:x,sn7:y}=notesOfSong((t.kind===3?songOfXG2:songOfXGC)(t.alts.at(-1)),kit);if(x)return {psg:sn7?arrangeSN7(s.sn7):null,fm:{...arrangeOPLL({...thirdVoice(x,y,smsBoth),harmony:2},t.voices),both:smsBoth}}}catch(e){console.info(t.name,e)}
+  let f=fm&&s.opll?arrangeOPLL(s.opll,t.voices):null
   if(f&&smsBoth)f=withArrangement(f,s.sn7)
   return {psg:sn7||!f?arrangeSN7(s.sn7):null,fm:f}}
  return {psg:sn7?midiToSN7(t.bytes):null,fm:fm?(f=>smsBoth?withArrangement(f,smsNotes(t.bytes)):f)(midiToOPLL(t.bytes,t.voices)):null}

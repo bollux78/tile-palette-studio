@@ -80,7 +80,7 @@ function midiRepair(b){
  return o
 }
 async function parseFile(name,bytes,rate=14700,hq=false){
- let ext=name.split('.').pop().toLowerCase(),kind=0,recorded=false,vgmDuration=null,alts=[],chip='',tags=null
+ let few=false,ext=name.split('.').pop().toLowerCase(),kind=0,recorded=false,vgmDuration=null,alts=[],chip='',tags=null
  // Some archives store gzip-compressed VGM with the .vgm extension.
  if((ext==='vgm'||ext==='vgz')&&bytes[0]===31&&bytes[1]===139){
   const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(),parts=[]
@@ -122,7 +122,9 @@ async function parseFile(name,bytes,rate=14700,hq=false){
     catch(e){if(track)throw e;console.info('XGC direto · '+name+' · '+e.message);return [mdXGC(vgm,hits.length?drumBank(hits.map(h=>({...h,t:3+Math.round(h.time/735),stop:h.stop&&3+Math.round(h.stop/735)})),yam.kit):undefined),'xgc']}
    };
    [bytes,ext]=await make(yam.vgm,yam.hits)
-   const plan=track||yam.hits.length?null:fmdPlan(yam.vgm,yam.kit)
+   // Chips with few voices: a version that uses all of the FM and the PSG.
+   if(!track)try{const x=fewEnhanced(source,yam.kit,songGroove);if(x){alts=[ext==='xg2'?await xgcToXG2(x):x];few=true}}catch(e){console.info('ENHANCED indisponível · '+name+' · '+e.message)}
+   const plan=few||track||yam.hits.length?null:fmdPlan(yam.vgm,yam.kit)
    if(plan)try{const [x,e]=await make(plan.vgm,plan.hits);if(e===ext)alts=[x]}catch(e){console.info('FM ENHANCED indisponível · '+name+' · '+e.message)}
    // No drums at all in the song: the enhanced version adds some that follow its beat.
    if(!track&&!yam.hits.length&&!plan&&!alts.length)try{
@@ -198,7 +200,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   bytes=wavPCM(bytes,rate)
  }else throw Error('Formato desconhecido')
  if(kind===5)return finishPCM(name,bytes,rate,hq)
- const t={name,bytes,kind,rate,chip,alts,recorded,tags,master,score:cdScore};const d=trackDuration(t);t.duration=d.ms===null&&vgmDuration?vgmDuration:d;return t
+ const t={name,bytes,kind,rate,chip,alts,recorded,tags,master,score:cdScore,few:few&&alts.length>0};const d=trackDuration(t);t.duration=d.ms===null&&vgmDuration?vgmDuration:d;return t
 }
 // Last look before the ROM leaves: no part over another one, and each one still as it was written.
 function checkROM(rom,parts){

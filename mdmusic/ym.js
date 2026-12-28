@@ -40,7 +40,7 @@ function ymKeys(b){
  while(p<b.length&&b[p]!==0x66){const n=vgmLength(b,p);if(!n)break;if(b[p]===0x52&&b[p+1]===0x28&&b[p+2]>15)return true;p+=n}
  return false
 }
-function ymTranslate(b,kit,{track=false,drums=false}={}){ // drums: leave FM6 to the DAC
+function ymTranslate(b,kit,{track=false,drums=false,watch=null}={}){ // drums: leave FM6 to the DAC. watch(time, voices): the state of every tone voice
  const names=ymChips(b);if(!names)return null
  const v=new DataView(b.buffer,b.byteOffset,b.length),u=p=>v.getUint32(p,true),version=u(8),start=version>=0x150&&u(52)?52+u(52):64
  const head=p=>p+4<=start?u(p):0,clock=c=>(head(YM_CLOCK[c])||(c==='opl'?head(0x58):c==='opl3'?Math.round((head(0x60)&0x3fffffff)*288/684):0))&0x3fffffff
@@ -156,6 +156,7 @@ function ymTranslate(b,kit,{track=false,drums=false}={}){ // drums: leave FM6 to
   if(force){tv.fill(-1);tp.fill(-1);nv=nm=-1}
   let natt=99,nper=0
   for(const s of [...ay||[],...chips.map(x=>x.ssg).filter(Boolean),...sources.values()])s.update(t)
+  watch?.(t,squares)
   for(const q of squares){
    const on=q.att<40&&q.tone&&q.hz>20&&q.hz<14000
    if(q.noise&&q.att<natt){natt=q.att;nper=q.nhz}

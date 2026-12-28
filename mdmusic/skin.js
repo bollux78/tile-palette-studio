@@ -80,6 +80,7 @@ function pickVersions(t,keep){
 function versionNames(t){
  if(t.names)return t.alts?.length?t.names:[]
  const n=t.alts?.length||0
+ if(n&&t.few)return ['ORIGINAL (A)','ENHANCED FM+PSG (A)']
  return !n?[]:t.chip?.startsWith('SN76489')?['SN7 ORIGINAL (A)',n>1?'SN7 ENHANCED 1 (A)':'SN7 ENHANCED (A)','SN7 ENHANCED 2 (A)'].slice(0,n+1):['FM (A)','FM ENHANCED (A)']
 }
 function skinTitleSize(list){

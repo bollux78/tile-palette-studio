@@ -149,7 +149,9 @@ function sn7Backbeat(list,last){
 }
 // frames[tick] = [[type,data...]] with type 16 tone / 24 volume; edited in place.
 // kit: second level, every drum from the Fluid bank (crashes keep the noise tail).
-function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
+// more (few-enhance.js, other chips): low[c][t] octaves below the period of tone c, nhz[t] rate of the noise in Hz, hits: recorded
+// drums [{t,kind,gain}] of the song, voices: tones beyond the three, [{vol,per,low,hit,bass}], echo: how many voices keep one.
+function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null,more=null){
  const n=last+1,vol=new Uint8Array(n).fill(15),reg=new Int8Array(n).fill(-1),per=new Uint16Array(n),wrote=new Uint8Array(n)
  let latch=0,v=15,r=-1,p3=0
  for(let t=0;t<n;t++){
@@ -179,7 +181,7 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
   // Brightness: shift rate of the noise register during the loud part.
   let s=0,w=0,tonal=0;const rates=[]
   for(let t=h.t;t<h.t+Math.min(h.len,5);t++){
-   const k=reg[t]&3,f=k<3?clock/512/2**k:clock/32/Math.max(1,per[t]),g=2**(-vol[t]/3)
+   const k=reg[t]&3,f=more?.nhz?.[t]||(k<3?clock/512/2**k:clock/32/Math.max(1,per[t])),g=2**(-vol[t]/3)
    s+=Math.log2(f)*g;w+=g;rates.push(f);if(!(reg[t]&4))tonal+=g
   }
   h.f=2**(s/w);h.periodic=tonal>w/2
@@ -240,7 +242,7 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
  }
  const playing=(q,t)=>t>=0&&q.vol[t]<15&&q.per[t]>4
  const used=tones.map(q=>q.vol.some((x,t)=>playing(q,t)))
- if(kit&&!drums.length)return null
+ if(kit&&!drums.length&&!more)return null
  const fm=kit?[]:list.filter(g=>NOISE_KIT[g.kind])
  if(!used.some(Boolean)&&!fm.length&&!kit)return null
  // 4. PSG keeps tone 3 and the noise. Kicks and toms leave one frame of it as attack.
@@ -279,19 +281,35 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
   if(!used[c])return
   const q=tones[c],b=bytes(k)
   for(const [ch,delay,db] of [[k.ch,0,k.db],[k.echo,SN7_ECHO.frames,k.db+SN7_ECHO.db]]){
+   if(delay&&more&&c>=more.echo)continue
    patch(2,ch,b);let on=false,v=-1,p=-1
    for(let t=first;t<n;t++){
     const s=t-delay,active=playing(q,s),force=t===loop // the jump expects a complete state
     if(!active){if(on||force)at(t).push([64,key(ch)]);on=false;continue}
     const start=!on||q.hit[s]
     if(start&&on)at(t).push([64,key(ch)])
-    if(start||force||q.per[s]!==p){p=q.per[s];pitch(t,ch,clock/32/p*k.ratio)}
+    if(start||force||q.per[s]!==p){p=q.per[s];pitch(t,ch,clock/32/p*k.ratio/2**(more?.low?.[c]?.[s]||0))}
     if(start||force||q.vol[s]!==v){v=q.vol[s];level(t,ch,b,v*2-db+(kit?3:0))} // Enhanced 2 leaves room for the samples: FM 3 dB lower
     if(start||force)at(t).push([64,0xf0|key(ch)])
     on=true
    }
   }
  })
+ // Tones that the PSG has no room for: the free channel, then those of the echoes.
+ for(const [i,q] of (more?.voices||[]).entries()){
+  const ch=[2,4,3][i];if(ch===undefined)break
+  const k=SN7_VOICES[q.bass?1:0],b=bytes(k);patch(2,ch,b);let on=false,v=-1,p=-1
+  for(let t=first;t<n;t++){
+   const active=playing(q,t),force=t===loop
+   if(!active){if(on||force)at(t).push([64,key(ch)]);on=false;continue}
+   const start=!on||q.hit[t],x=q.per[t]*2**q.low[t]
+   if(start&&on)at(t).push([64,key(ch)])
+   if(start||force||x!==p){p=x;pitch(t,ch,clock/32/p*k.ratio)}
+   if(start||force||q.vol[t]!==v){v=q.vol[t];level(t,ch,b,v*2-k.db+6)}
+   if(start||force)at(t).push([64,0xf0|key(ch)])
+   on=true
+  }
+ }
  const play=[],loaded={}
  for(const g of list){count[g.kind]=(count[g.kind]||0)+g.n;if(!kit&&NOISE_KIT[g.kind])for(const h of g.a)play.push([h.t,g.kind,h])}
  play.sort((a,b)=>a[0]-b[0])
@@ -336,6 +354,7 @@ function enhanceSN7(frames,first,last,loop=-1,clock=3579545,kit=null){
   }
  }
  if(kit&&typical.hat!==undefined)for(const h of over)if(Math.abs(h.a-typical.hat)<3&&!all.some(x=>Math.abs(x.t-h.t)<4)){all.push({t:h.t,kind:'hat',gain:loudness('hat',h.a)});count.hat=(count.hat||0)+1}
- const pcm=kit?drumBank(all,kit):undefined
+ if(kit&&more?.hits)all.push(...more.hits)
+ const pcm=kit&&(all.length||!more)?drumBank(all,kit):undefined
  return {pcm,tones:used.filter(Boolean).length,hits:drums.length,...count,kept:hits.length-drums.length}
 }
