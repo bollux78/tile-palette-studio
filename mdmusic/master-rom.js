@@ -92,16 +92,26 @@ async function masterVersions(t,kit,sn7,fm){
  return {psg:sn7?midiToSN7(t.bytes):null,fm:fm?(f=>smsBoth?withArrangement(f,smsNotes(t.bytes)):f)(midiToOPLL(t.bytes,t.voices)):null}
 }
 let masterCore=null
+// The console shows 28 letters: when every file begins with the name of the game, and then its number, the title is what comes after.
+// {titles, game}. Nothing is taken away if a title would be left without letters.
+function shortTitles(names){
+ const plain=s=>s.replace(/^\d+\s*[-.\s]\s*/,''),all=names.map(plain),keep={titles:all,game:''};if(all.length<2)return keep
+ let n=0;while(all.every(s=>n<s.length&&s[n]===all[0][n]))n++
+ const m=/^.*\s[-–—]\s+/.exec(all[0].slice(0,n));if(!m)return keep
+ let rest=all.map(s=>s.slice(m[0].length));if(rest.every(s=>/^\d+\s*[-.\s]\s*\S/.test(s)))rest=rest.map(plain)
+ return rest.every(s=>/\p{L}/u.test(s))?{titles:rest,game:m[0].replace(/\s[-–—]\s+$/,'').trim()}:keep
+}
 async function buildMasterROM(list,{name='',sn7=true,fm=true,limit=4,progress=()=>{}}={}){
  masterCore??=loadAsset('sms.gz').then(b=>new Uint8Array(b)).catch(e=>{masterCore=null;throw e})
  const core=(await masterCore).slice(),songs=[],problems=[],kit=await fluidKit();if(!sn7&&!fm)sn7=true
  if(list.some(t=>t.raw))await loadSampleReader()
  // Several at once: the songs of samples go to the workers (sample-jobs.js). The ROM keeps the order of the list.
+ const short=shortTitles(list.map(t=>t.name.replace(/\.[^.]+$/,'').replace(/_+/g,' ')));name||=short.game
  const made=new Array(list.length),bad=[];let next=0,ready=0
  async function one(){
   while(next<list.length){
    const i=next++,t=list[i];progress(ready/list.length*.95,'Convertendo · '+(ready+1)+' de '+list.length+' · '+t.name);await new Promise(r=>setTimeout(r,0))
-   const title=t.name.replace(/\.[^.]+$/,'').replace(/_+/g,' ').replace(/^\d+\s*[-.\s]\s*/,'')
+   const title=short.titles[i]
    try{made[i]={name:title,...await masterVersions(t,kit,sn7,fm)};if(fm&&!made[i].fm)bad[i]=t.name+' — só SN7: sem versão para o YM2413'}catch(e){console.info(t.name,e);bad[i]=t.name+' — '+e.message}
    ready++
   }

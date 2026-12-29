@@ -449,7 +449,7 @@ function recordedPCM(t){
  for(let i=0;i<n*2;i++)o[i]=y=y+d[i&1?b[9+(i>>1)]&15:b[9+(i>>1)]>>4]&255
  return o
 }
-const PACKAGE_FORMATS=['vgm','xgc','xg2','wav','mid']
+const PACKAGE_FORMATS=['vgm','xgc','xg2','wav','mid','fur']
 // list: songs with the versions that go into the ROM. options: as in build(), and formats: {vgm,xgc,xg2,wav}, loopMidi.
 // Returns {blob, files, songs, problems: [text]}. A format that fails leaves a note; the others go in.
 async function buildPackage(list,options){
@@ -472,6 +472,9 @@ async function buildPackage(list,options){
    const samples=(s)=>{if(!want.wav||!s?.samples?.length)return;const used=new Map();for(const [,,id,half] of s.plays)if(id&&!used.has(id))used.set(id,half);let n=0
     for(const [id,half] of [...used].sort((a,b)=>a[0]-b[0])){const y=s.samples[id-1];if(!y?.length)continue;const r=s.rate===XGM_RATE?14000:half?6650:13300;files.set('wav/'+x.file+'/'+String(++n).padStart(3,'0')+'.wav',wavFile(Uint8Array.from(y,q=>q+128),r))}
     info.sizes.wav=n}
+   // Furnace (fur-out.js): the song as it was written when its notes are at hand, or this version of it.
+   const fur=async(s=null)=>{if(want.fur)try{const o=await songFUR(t,s,tagsFor());files.set('furnace/'+x.nice+'.fur',o.bytes);info.sizes.fur=o.bytes.length}catch(e){fail('FUR',e)}}
+   const written=t.kind===7||t.kind===4||t.kind===5||t.master&&!k;if(written){await fur();if(!PACKAGE_FORMATS.some(f=>f!=='fur'&&want[f]))continue}
    if(want.mid&&!k&&canMIDI(t))try{const m=trackMIDI(t,await fluidKit(),plain);files.set('mid/'+x.nice+'.mid',m);info.sizes.mid=m.length}catch(e){fail('MIDI',e)}
    if(t.kind===2||t.kind===3){
     // What the ROM plays, note by note: the same data for its own driver, translated for the others.
@@ -479,7 +482,7 @@ async function buildPackage(list,options){
     if(want.vgm&&s)try{put('vgm',songVGM(s,tagsFor()))}catch(e){fail('VGM',e)}
     if(want.xgc)try{if(t.kind===2)put('xgc',x.bytes);else if(s)put('xgc',songXGC(s))}catch(e){fail('XGC',e)}
     if(want.xg2)try{put('xg2',t.kind===3?x.bytes:await xgcToXG2(x.bytes))}catch(e){fail('XG2',e)}
-    if(s)samples(s)
+    if(s){samples(s);if(!written)await fur(s)}
    }else if(t.kind===7){
     // Songs of samples: already mixed into one PCM channel, for games (song-files.js).
     let s;try{s=songOfSamples(t);time(s);info.mixed=s.info}catch(e){fail('VGM/XGC/XG2',e);continue}
@@ -503,6 +506,7 @@ async function buildPackage(list,options){
     // The drums of 04G are 7 kHz: half rate in XGM2 keeps them, at half the size.
     if(want.xg2)try{y=await make('xg2',midi4,{to:midi4?XGM2_RATE/2:XGM2_RATE,channels:3,max:midi4?61:120,room:midi4?0x30000:0x100000},songXG2)}catch(e){fail('XG2',e)}
     if(y)samples(y.half?{...y,rate:XGM2_RATE}:y)
+    if(want.fur){if(!y)try{y=await m.song(false,{to:XGM2_RATE,channels:3,max:120,room:0x100000})}catch(e){fail('FUR',e)}if(y)await fur(y.half?{...y,rate:XGM2_RATE}:y)}
    }else if(t.kind===5){
     const pcm=recordedPCM(t),rate=t.rate;Object.assign(info,{ms:pcm.length*1000/rate,loop:-1,recorded:true})
     if(want.vgm)put('vgm',pcmVGM(pcm,rate,tagsFor()))
@@ -531,7 +535,7 @@ function packageReadme(songs,options,res){
   const o=[x.file+'  ('+x.name+(x.label?' · '+x.label:'')+')']
   if(x.ms!=null)o.push('  '+(en?'length ':'duração ')+packageClock(x.ms)+(x.frames?' = '+x.frames+(en?' frames at ':' quadros a ')+x.hz+' Hz':''))
   if(x.loop>=0)o.push('  '+(en?'loop: back to ':'loop: volta para ')+packageClock(x.loopMs)+(en?' (frame ':' (quadro ')+x.loop+')'+(x.marked?(en?', marked in the MIDI file':', marcado no MIDI'):''));else if(!x.mod)o.push('  '+(en?'no loop':'sem loop'))
-  const z=x.sizes,l=[];if(z.vgm)l.push('VGM '+kb(z.vgm));if(z.xgc)l.push('XGC '+kb(z.xgc));if(z.xg2)l.push('XG2 '+kb(z.xg2));if(z.wav)l.push('WAV: '+z.wav);if(z.mid)l.push('MIDI '+kb(z.mid));if(z.mod)l.push('MOD '+kb(z.mod))
+  const z=x.sizes,l=[];if(z.vgm)l.push('VGM '+kb(z.vgm));if(z.xgc)l.push('XGC '+kb(z.xgc));if(z.xg2)l.push('XG2 '+kb(z.xg2));if(z.wav)l.push('WAV: '+z.wav);if(z.mid)l.push('MIDI '+kb(z.mid));if(z.fur)l.push('Furnace '+kb(z.fur));if(z.mod)l.push('MOD '+kb(z.mod))
   if(l.length)o.push('  '+l.join(' · '))
   if(x.recorded)o.push('  '+(en?'a recording: play it as a sample, not as a song':'é uma gravação: toque como sample, não como música'))
   if(x.mixed?.pieces)o.push('  '+(en?'all its samples are mixed into PCM channel 1; the others are free for the effects of the game':'todas as amostras já vão somadas no canal PCM 1; os outros ficam livres para os efeitos do jogo'))
@@ -547,7 +551,8 @@ function packageReadme(songs,options,res){
  'xgm/    .xgc prontos para o driver XGM do SGDK (4 canais de PCM a 14 kHz, até 63 samples).',
  'xgm2/   .xg2 prontos para o driver XGM2 do SGDK 2.00 ou mais novo (3 canais de PCM a 13,3 ou 6,65 kHz).',
  '        É o mesmo arquivo que o xgm2tool grava com a extensão .xgc; aqui ela é .xg2 para não confundir.',
- 'wav/    os samples de cada música, 8 bits mono, na frequência do driver.','',
+ 'wav/    os samples de cada música, 8 bits mono, na frequência do driver.',
+ 'furnace/ .fur, para editar no Furnace: notas, instrumentos e samples. As amostras ficam num chip ES5506, à parte.','',
  'COMO USAR NO SGDK','',
  '1. Escolha um driver e copie o conteúdo da pasta (xgm2/ ou xgm/) para a pasta res/ do seu projeto.',
  '   Músicas gravadas (linhas WAV) também precisam da pasta wav/, ao lado de res/.',
@@ -559,7 +564,8 @@ function packageReadme(songs,options,res){
  'xgm/    .xgc ready for the XGM driver of SGDK (4 PCM channels at 14 kHz, up to 63 samples).',
  'xgm2/   .xg2 ready for the XGM2 driver of SGDK 2.00 or newer (3 PCM channels at 13.3 or 6.65 kHz).',
  '        It is the file that xgm2tool writes with the extension .xgc; here it is .xg2 to tell them apart.',
- 'wav/    the samples of each song, 8-bit mono, at the rate of the driver.','',
+ 'wav/    the samples of each song, 8-bit mono, at the rate of the driver.',
+ 'furnace/ .fur, to edit in Furnace: notes, instruments and samples. The samples are on a chip of their own, an ES5506.','',
  'HOW TO USE IT IN SGDK','',
  '1. Choose a driver and copy the contents of its folder (xgm2/ or xgm/) to the res/ folder of your project.',
  '   Recorded songs (WAV lines) also need the wav/ folder, next to res/.',
@@ -574,6 +580,6 @@ function packageReadme(songs,options,res){
   o.push('',en?'SONGS':'MÚSICAS','',...table(en));return o
  }
  return [...PT,...tail(false).slice(1),'','',...EN,...tail(true).slice(1),
-  'MDMusic Studio: https://bollux78.github.io/tile-palette-studio/mdmusic/','Drivers XGM / XGM2: SGDK, Stephane Dallongeville (MIT) - https://github.com/Stephane-D/SGDK',...(midi?['Bateria / drums: FluidR3 GM, Frank Wen (MIT).','Bancos FM / FM banks: DMXOPN2, Wohlstand XG, GS Papiezak (MIT).']:[]),'']
+  'MDMusic Studio: https://bollux78.github.io/tile-palette-studio/mdmusic/','Drivers XGM / XGM2: SGDK, Stephane Dallongeville (MIT) - https://github.com/Stephane-D/SGDK',...(songs.some(x=>x.sizes.fur)?['Furnace: baseado em / based on Chiptune Studio, Luc Niemann (GPL-3.0-or-later) - https://github.com/LucNiemann/registro-gamer']:[]),...(midi?['Bateria / drums: FluidR3 GM, Frank Wen (MIT).','Bancos FM / FM banks: DMXOPN2, Wohlstand XG, GS Papiezak (MIT).']:[]),'']
 }
 const packageEnglish=s=>typeof toEnglish==='function'?s.replace(/^([A-Z0-9/]+: )?(.*)$/s,(_,a,b)=>(a||'')+toEnglish(b)):s

@@ -262,3 +262,10 @@
 - Decisão do usuário, com a ROM SN7-MIX-BC: as duas ficam na página ("tem jogo que merece a diferença"); a discreta (smsMix 1) é o padrão e a firme (.5) é opção. Só muda música convertida em que a bateria fica a menos de 10 dB da melodia; VGM de SN7 não muda. A escolha não chegava ao worker e os módulos saíam sempre com a firme: agora vai em settings (sample-jobs.js) e na chave do resultado guardado.
 - test-notes.json e test-notes-md.json têm agora as 32 do Unreal (antes apareciam como "nova" e nada reprovava). No emulador do teste, o botão 2 só é apertado depois de a música começar: com uma sem versão FM antes, a marca "só SN7" era a do FM.
 - Reprovam desde antes, por o FM ficar abaixo dos samples: UTemple e Newmca7.
+
+## Furnace e títulos do Master (29/12)
+- fur-out.js: botão FUR em cada música, na linha da ROM e no pacote (pedido do usuário). O escritor é rg-furnace.js = tools/vgm-fur.js do Luc, commit 1391113, sem mudança. Música escrita para os chips vai com eles (t.master, módulos); o resto vai como a versão de Mega (songVGM sem PCM + as batidas como notas).
+- Samples de VGM e dos canais de PCM viram notas num ES5506 (chip "PCM", que o conversor não conhece, cai na reserva dele). Não usar res.xgm4: esse chip (0xfa) é do fork do Luc.
+- O conversor ignora o deslocamento dentro do sample. O DAC em fluxo é remontado e cortado nos quadros (furStream).
+- Conferido no motor rg-furnace.wasm dele, contra o original: Fritando 0,98, Kaminari 0,95, Hub2 0,99, E1M2 0,96, MIDI 0,97. Falta abrir no programa Furnace, o oficial e o dele.
+- shortTitles (master-rom.js): quando todos os arquivos começam com o mesmo "Jogo - ", ele e o número saem do título; sem nome de ROM, o jogo vai para a tela de abertura.
