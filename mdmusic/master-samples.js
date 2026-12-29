@@ -82,7 +82,7 @@ async function sampleVersions(t,own,wantFM){
  if(!part)return {psg:full(),fm:null}
  if(!rest.length)return {psg:plain(split,end,loop,drums),fm:part} // everything went to the YM2413
  // Three voices have a better sound than four: enough when hardly a note is lost.
- const tones={...score,notes:rest,all:score.notes,made:score.made||=new Map()},v3=samplesSN7(tones,{voices:3}),v4=v3.info.lost>rest.length*.02?samplesSN7(tones):null,best=v4&&(calm||v4.info.lost<v3.info.lost-rest.length*.03)?v4:v3
+ const tones={...score,notes:rest,all:score.notes,made:score.made||=new Map()},v3=samplesSN7(tones,{voices:3}),v4=v3.info.lost>rest.length*.02?samplesSN7(tones):null,best=v4&&(calm||v4.info.lost<v3.info.lost-rest.length*.06)?v4:v3
  const fm=samplesSN7(tones,{voices:best.voices,fm:{...part,shift}})
  Object.assign(fm.info,{voices:best.voices,drums:drums.length,shared:shared&&{...shared.info,notes:extra.length,soft:shared.soft,lost:part.info.lost}})
  return {psg:own?null:plain(split,end,loop,drums),fm}
@@ -239,6 +239,29 @@ function sampleRead(x,step,n,from=0,heard=step){ // heard: the step at which it 
  }
  return o
 }
+// The mixer reads the nearest point of a copy, and that is by far its loudest noise (10 to 15 dB under the music; its 8 bits are 32 to 40 dB
+// under). Points twice as close take 6 dB off it and twice the ROM. So: how many times finer the one copy of each sample is. The
+// samples whose noise is heard most for each byte come first, until the noise is SMP_CLEAN dB under the music or the samples take
+// SMP_MORE times the bytes that they would. plans: Map of key -> {f, heard, top, len, list}.
+let SMP_CLEAN=28,SMP_MORE=1.5
+function smpFine(plans,pcm,end,REF){
+ const items=[];let signal=0,noise=0,bytes=0
+ for(const [key,{f,heard,top,len,list}] of plans){
+  const x=pcm.get(key),n=Math.min(6000,Math.ceil(len/f)),w=sampleRead(x,f,n,0,heard);let p=0,d=0;for(let i=1;i<n;i++){p+=w[i]**2;d+=(w[i]-w[i-1])**2}p/=n;d/=n
+  // Seconds of sound, by the square of the volume; whole steps make no noise.
+  let all=0,part=0;for(const q of list){
+   const r=q.rate[0][1],long=Math.min(q.off,end)-q.t,s=Math.max(0,x.loop>=0?long:Math.min(long,(x.end-q.from)/r)),e=s*q.vol[0][1]**2,st=Math.round(r/REF/f*256)
+   all+=e;if(st&255||q.rate.length>1)part+=e
+  }
+  const size=Math.ceil(len/f);signal+=p*all;const it={key,k:1,size,noise:d/12*part,most:Math.min(8,15/(top/f))};noise+=it.noise;bytes+=size;items.push(it)
+ }
+ const room=bytes*SMP_MORE,goal=signal*10**(-SMP_CLEAN/10),out=new Map(items.map(q=>[q.key,1]))
+ while(noise>goal){
+  let best=null;for(const q of items){if(q.k*2>q.most||bytes+q.size*q.k>room)continue;const g=q.noise*.75/(q.size*q.k);if(q.noise>noise*.002&&(!best||g>best[0]))best=[g,q]}
+  if(!best)break;const q=best[1];noise-=q.noise*.75;q.noise*=.25;bytes+=q.size*q.k;q.k*=2;out.set(q.key,q.k)
+ }
+ return out
+}
 // Score, and the frames of a YM2413 arrangement to play beside it -> song for buildMaster: {samples, end, loop, place(first bank)}.
 // The mixer never looks for the end of a sample: every jump is written here, so this follows each voice step by step.
 function samplesSN7(score,{fm=null,voices=4,level=1}={}){
@@ -250,17 +273,26 @@ function samplesSN7(score,{fm=null,voices=4,level=1}={}){
  const REF=SMP_CPU/SMP_MIX[4].slot,mine=new Set(notes.map(n=>n.key)),use=new Map();for(const n of score.all||notes)if(mine.has(n.key)){if(!use.has(n.key))use.set(n.key,[]);use.get(n.key).push(n)}
  const waves=new Map()
  const made=score.made||=new Map()
- for(const [key,list] of use){
-  if(made.has(key)){const w=made.get(key);if(w)waves.set(key,w);continue}
-  made.set(key,null)
+ const plan=(key,list)=>{
   const x=pcm.get(key),r=list.flatMap(n=>n.rate.map(q=>q[1])).sort((a,b)=>a-b),mid=r[Math.floor(r.length*.75)]/REF,top=r.at(-1)/REF
   // One copy, at the speed that most of its notes ask for: a step of about 1 costs least and sounds cleanest.
   let f=Math.max(.25,mid),len=x.end
   if(x.loop<0){let far=0;for(const n of list)far=Math.max(far,n.from+(Math.min(n.off,score.end)-n.t+.02)*Math.max(...n.rate.map(q=>q[1])));len=Math.min(len,Math.ceil(far)+8)}
   // Low notes take small steps, and a step has only 256 parts to be in tune: a short sample gets a finer copy.
   const heard=f;if(r.length>1||x.loop>=0)while(r[Math.floor(r.length*.05)]/REF/f<.6&&len/f<4000&&top/f<6)f/=2
+  return {f,heard,top,len,list}
+ }
+ // Decided once, for the whole song: its versions share the copies.
+ if(!score.fine||[...use.keys()].some(k=>!score.fine.has(k))){
+  const all=new Map();for(const n of score.all||notes){if(!all.has(n.key))all.set(n.key,[]);all.get(n.key).push(n)}
+  score.fine=smpFine(new Map([...all].map(([k,l])=>[k,plan(k,l)])),pcm,score.end,REF)
+ }
+ for(const [key,list] of use){
+  if(made.has(key)){const w=made.get(key);if(w)waves.set(key,w);continue}
+  made.set(key,null)
+  const x=pcm.get(key),K=score.fine.get(key);let {f,heard,top,len}=plan(key,list);f/=K
   let ls=0,ll=0,turn=0
-  if(x.loop>=0){const n=x.end-x.loop;ll=Math.max(2,Math.round(n/f));f=n/ll;ls=Math.ceil(x.loop/f);turn=ll*Math.ceil(2400/ll)}
+  if(x.loop>=0){const n=x.end-x.loop;ll=Math.max(2,Math.round(n/f));f=n/ll;ls=Math.ceil(x.loop/f);turn=ll*Math.ceil(2400*Math.min(K,2)/ll)}
   const over=Math.ceil(top/f*SMP_MIX[4].n*12)+8,size=ll?ls+turn+over:Math.ceil(len/f)+over,wave=sampleRead(x,f,size,0,heard)
   let peak=0;for(const v of wave)peak=Math.max(peak,Math.abs(v));if(peak<.004)continue
   const by=new Uint8Array(size);for(let i=0;i<size;i++)by[i]=Math.max(1,Math.min(255,Math.round(128+wave[i]*127/peak)))
@@ -275,8 +307,10 @@ function samplesSN7(score,{fm=null,voices=4,level=1}={}){
  marks.sort((a,b)=>a[0]-b[0]||a[1]-b[1])
  const cut=new Map(),LEV=10
  const turns=Math.max(2,Math.round(end/TURN)),loopTurn=loop>=0?Math.max(0,Math.min(turns-2,Math.round(loop/TURN))):-1
+ // Where a note is in its sample at a moment, or -1 after its end.
+ const placeAt=(n,t)=>{const x=pcm.get(n.key);let p=n.from;n.rate.forEach(([a,r],i)=>{const z=Math.min(t,n.rate[i+1]?.[0]??1/0);if(z>a)p+=(z-a)*r});return p<x.end-64?p:x.loop<0?-1:p<x.end?p:x.loop+(p-x.loop)%(x.end-x.loop)}
  function pass(gain,out){
-  let q=0,lost=0,pending=[],rhythm=false;const V=Array.from({length:voices},()=>({n:null,step:0,vol:0,pos:0,p:null,todo:0})),sums=[]
+  let q=0,pending=[],rhythm=false;const wait=new Set(),heard=new Set();const V=Array.from({length:voices},()=>({n:null,step:0,vol:0,pos:0,p:null,todo:0})),sums=[]
   const dB=(n,t)=>{const l=last(n.vol,t)*waves.get(n.key).peak/top;return l<=.002?0:Math.max(1,15+LEV*Math.log10(l*gain)-(cut.get(n)||0))}
   const page=(n,t)=>Math.max(0,Math.min(15,Math.round(dB(n,t))))
   const step=(n,t)=>Math.max(1,Math.min(0xfff,Math.round(last(n.rate,t)/RATE/waves.get(n.key).f*256)))
@@ -284,18 +318,25 @@ function samplesSN7(score,{fm=null,voices=4,level=1}={}){
   for(let f=0;f<turns;f++){
    const c=f*TURN,t=c/CPU
    if(f===loopTurn){out?.push({mark:true,f});for(const v of V)v.todo=v.n?3:4}
-   for(;q<marks.length&&marks[q][0]<=c+TURN/2;q++){
+   const grown=[];for(;q<marks.length&&marks[q][0]<=c+TURN/2;q++){
     const [,kind,n]=marks[q]
     if(kind===3){for(let i=0;i<n.length;i+=2)pending.push([n[i],n[i+1]]);continue}
-    const now=marks[q][0]/CPU,k=V.findIndex(v=>v.n===n)
+    const now=marks[q][0]/CPU,k=V.findIndex(v=>v.n===n);if(kind===1)wait.delete(n)
     if(kind===1){if(k>=0){V[k].n=null;V[k].todo=4}continue}
-    if(kind===2){if(k>=0)V[k].todo|=8;continue}
+    if(kind===2){if(k>=0)V[k].todo|=8;else if(wait.has(n))grown.push(n);continue}
     // A free voice, or the weakest one: what has sounded for long gives way first.
-    const mine=dB(n,now);if(last(n.vol,now)*waves.get(n.key).peak/top*gain<.02){lost++;continue}
+    const mine=dB(n,now);if(last(n.vol,now)*waves.get(n.key).peak/top*gain<.02){wait.add(n);continue}
     const force=v=>v.n?dB(v.n,now)+(now-v.n.t<.06?4:now-v.n.t<.25?0:-5):-99
-    const twin=V.findIndex(v=>v.n&&v.n.key===n.key&&now-v.n.t<.004);if(twin>=0&&dB(V[twin].n,now)>=mine){lost++;continue}
-    const i=twin>=0?twin:V.map((v,i)=>[force(v),i]).sort((a,b)=>a[0]-b[0])[0][1],v=V[i];if(v.n&&force(v)>mine+2){lost++;continue}
-    v.n=n;v.todo=3;v.want=n.from/waves.get(n.key).f;v.p=null
+    const twin=V.findIndex(v=>v.n&&v.n.key===n.key&&now-v.n.t<.004);if(twin>=0&&dB(V[twin].n,now)>=mine){continue}
+    const i=twin>=0?twin:V.map((v,i)=>[force(v),i]).sort((a,b)=>a[0]-b[0])[0][1],v=V[i];if(v.n&&force(v)>mine+2){wait.add(n);continue}
+    if(v.n)wait.add(v.n);heard.add(n);v.n=n;v.todo=3;v.want=n.from/waves.get(n.key).f;v.p=null
+   }
+   // Notes that wait: they began too soft to be heard (a sound that swells from nothing), or lost their voice. They enter where they
+   // would be by now, when a voice is free, or when they have grown well over the weakest one.
+   if(wait.size&&(grown.length||V.some(v=>!v.n))){
+    const enter=(v,n)=>{const p=placeAt(n,t);wait.delete(n);if(p<0)return false;if(v.n)wait.add(v.n);heard.add(n);v.n=n;v.todo=3;v.want=p/waves.get(n.key).f;v.p=null;return true},level=n=>last(n.vol,t)*waves.get(n.key).peak/top*gain
+    for(const v of V)while(!v.n&&wait.size){let best=null,m=.03;for(const n of wait){const l=level(n);if(l>m){m=l;best=n}}if(!best)break;enter(v,best)}
+    for(const n of grown){if(!wait.has(n)||level(n)<.03||V.some(v=>v.n&&v.n.key===n.key&&Math.abs(v.n.t-n.t)<.004))continue;const v=V.reduce((a,b)=>dB(b.n,t)<dB(a.n,t)?b:a);if(dB(n,t)>=dB(v.n,t)+3)enter(v,n)}
    }
    // One command for each turn: a voice about to run out, a new note (its step, then its place), silence, the YM2413, the rest.
    let op=null
@@ -333,7 +374,7 @@ function samplesSN7(score,{fm=null,voices=4,level=1}={}){
    for(const v of V)v.pos+=k*OUT*Math.max(0,v.step)
    f+=k-1
   }
-  close(turns);return {sums,lost}
+  close(turns);return {sums,lost:sorted.length-heard.size}
  }
  // The loudest moment must fit in 8 bits: a sum that goes over turns inside out. Rare peaks take their own notes down.
  const G=Array.from({length:16},(_,v)=>v?10**((v-15)*2/20):0)
