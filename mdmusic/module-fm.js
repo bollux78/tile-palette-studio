@@ -162,22 +162,54 @@ function moduleChips(score){
    }
    put(n.b,1,0,0x9f|ch.c<<5);ch.v=15;ch.until=n.b;ch.unit=u
   }
-  out.forEach((w,i)=>w.push(i));out.sort((a,b)=>a[0]-b[0]||a[4]-b[4])
-  // Back at the loop, the chips must be as they were there: written in the last moments of the song.
-  const tail=16,state=new Map(),keep=out.filter(w=>w[0]<end-(loopAt>=0?tail:1)),kind=([,w,r,v])=>w===1?(v&0x80?'p'+(v>>4&7):'q'):r===0x28?'k'+(v&7):w+'/'+r
-  const read=l=>{const m=new Map();let last=0;for(const w of l){if(w[1]===1){if(w[3]&0x80){last=w[3]>>4&7;m.set('p'+last,[w])}else m.set('p'+last,[(m.get('p'+last)||[w])[0],w])}else m.set(kind(w),[w])}return m}
-  const close=t=>{const l=[];for(const c of fm)l.push([t,0,0x28,c.key]);for(let c=0;c<3;c++)l.push([t,1,0,0x9f|c<<5]);return l}
-  if(loopAt>=0){
-   const then=read(keep.filter(w=>w[0]<loopAt)),now=read(keep),t=end-tail,last=[],sees=x=>JSON.stringify(x?.map(w=>[w[2],w[3]]));keep.push(...close(t))
-   for(const [k,x] of then)if(k[0]!=='k'&&(sees(x)!==sees(now.get(k))||/^p[1357]/.test(k)||/\/16[0-6]$/.test(k)))last.push(...x.map(w=>[t+1,w[1],w[2],w[3]]))
-   // The high part of a pitch waits for the low one.
-   last.sort((a,b)=>(a[1]!==1&&a[2]>=0xa0&&a[2]<0xb0?a[1]*100+(a[2]&3)*10+(a[2]<0xa4):-1)-(b[1]!==1&&b[2]>=0xa0&&b[2]<0xb0?b[1]*100+(b[2]&3)*10+(b[2]<0xa4):-1));keep.push(...last)
-   for(const [k,x] of then)if(k[0]==='k'&&x[0][3]&0xf0)keep.push([end-1,0,0x28,x[0][3]])
-  }else keep.push(...close(end-1))
-  // Seven writes at most (the Z80 looks eight times) in each run of sixteen outputs, and never more than the queue of the Z80 holds.
-  const slots=Array.from({length:end},()=>[]);let i=0,wait=[],far=0,sum=0
-  for(let t=0;t<end;t++){while(i<keep.length&&keep[i][0]<=t)wait.push(keep[i++]);if(t>=258)sum-=slots[t-258].length;const n=Math.min(7,wait.length,480-sum);slots[t]=wait.splice(0,Math.max(0,n));sum+=slots[t].length;far=Math.max(far,wait.length?t-wait[0][0]:0)}
-  return {slots,lost,late:far,count:keep.length}
+  return {...chipSlots(out,end,loopAt,fm.map(c=>c.key)),lost}
  }
  return {keep:score.notes.filter(n=>!gone.has(n)),need,writes,info}
+}
+
+// Writes [run, where, register, value] as the runs take them: the state of the chips at the loop comes back, and no run gets too many.
+function chipSlots(out,end,loopAt,keys){
+ out.forEach((w,i)=>w.push(i));out.sort((a,b)=>a[0]-b[0]||a[4]-b[4])
+ // Back at the loop, the chips must be as they were there: written in the last moments of the song.
+ const tail=16,state=new Map(),keep=out.filter(w=>w[0]<end-(loopAt>=0?tail:1)),kind=([,w,r,v])=>w===1?(v&0x80?'p'+(v>>4&7):'q'):r===0x28?'k'+(v&7):w+'/'+r
+ const read=l=>{const m=new Map();let last=0;for(const w of l){if(w[1]===1){if(w[3]&0x80){last=w[3]>>4&7;m.set('p'+last,[w])}else m.set('p'+last,[(m.get('p'+last)||[w])[0],w])}else m.set(kind(w),[w])}return m}
+ const close=t=>{const l=[];for(const k of keys)l.push([t,0,0x28,k]);for(let c=0;c<3;c++)l.push([t,1,0,0x9f|c<<5]);return l}
+ if(loopAt>=0){
+  const then=read(keep.filter(w=>w[0]<loopAt)),now=read(keep),t=end-tail,last=[],sees=x=>JSON.stringify(x?.map(w=>[w[2],w[3]]));keep.push(...close(t))
+  for(const [k,x] of then)if(k[0]!=='k'&&(sees(x)!==sees(now.get(k))||/^p[1357]/.test(k)||/\/16[0-6]$/.test(k)))last.push(...x.map(w=>[t+1,w[1],w[2],w[3]]))
+  // The high part of a pitch waits for the low one.
+  last.sort((a,b)=>(a[1]!==1&&a[2]>=0xa0&&a[2]<0xb0?a[1]*100+(a[2]&3)*10+!(a[2]&4):-1)-(b[1]!==1&&b[2]>=0xa0&&b[2]<0xb0?b[1]*100+(b[2]&3)*10+!(b[2]&4):-1));keep.push(...last)
+  for(const [k,x] of then)if(k[0]==='k'&&x[0][3]&0xf0)keep.push([end-1,0,0x28,x[0][3]])
+ }else keep.push(...close(end-1))
+ // Seven writes at most (the Z80 looks eight times) in each run of sixteen outputs, and never more than the queue of the Z80 holds.
+ const slots=Array.from({length:end},()=>[]);let i=0,wait=[],far=0,sum=0
+ for(let t=0;t<end;t++){while(i<keep.length&&keep[i][0]<=t)wait.push(keep[i++]);if(t>=258)sum-=slots[t-258].length;const n=Math.min(7,wait.length,480-sum);slots[t]=wait.splice(0,Math.max(0,n));sum+=slots[t].length;far=Math.max(far,wait.length?t-wait[0][0]:0)}
+ return {slots,late:far,count:keep.length}
+}
+// A song that brings its own writes for the YM2612 and the PSG (stream-psg.js): they go as they are, only softer when the samples need it.
+const FM_CARRIERS=[8,8,8,8,12,14,14,15] // operators in the order of the registers: bit 0 is 0x40
+function moduleRaw(score){
+ const RATE=MD8.rate,RUN=MD8.run,at=t=>2*Math.round(t*RATE/RUN/2),end=Math.max(1,at(score.end)),keys=[0,1,2,4,5]
+ const info={fm:new Set(score.raw.ym.filter(w=>w[2]===0x28&&w[3]>15).map(w=>w[3]&7)).size,psg:new Set(score.notes.filter(n=>n.chip).map(n=>n.j)).size,sample:new Set(score.notes.filter(n=>!n.chip).map(n=>n.j)).size,parts:0,sounds:[]},steps=gain=>Math.max(0,Math.ceil(-8*Math.log2(gain/127)-.01))
+ function writes(gain,loopAt){
+  return chipSlots(rawWrites(score.raw,steps(gain)).map(w=>[Math.min(end-1,at(w[0]/44100)),...w.slice(1)]),end,loopAt,keys)
+ }
+ return {keep:score.notes.filter(n=>!n.chip),need:118/127,writes,info,snap:gain=>127*2**(-steps(gain)/8)}
+}
+// down: steps of 0.75 dB. -> [time in 1/44100 s, where (0 and 2: ports of the YM2612; 1: PSG), register, value]
+function rawWrites(raw,down=0){
+ const out=[],now=[new Int16Array(256).fill(-1),new Int16Array(256).fill(-1)],tl=Array.from({length:8},()=>[127,127,127,127]),alg=new Uint8Array(8),low=Math.round(down*.7526/2)
+ const list=[...raw.ym.map((w,i)=>[w[0],0,i,w]),...raw.sn.map((w,i)=>[w[0],1,i,w]),...raw.streams.map((w,i)=>[w[0],1,i-.5,w,true])].sort((a,b)=>a[0]-b[0]||a[1]-b[1]||a[2]-b[2]);let quiet=0
+ const put=(t,q,r,v)=>{if(now[q][r]===v&&(r<0xa0||r>=0xb0)&&r!==0x28)return;now[q][r]=v;out.push([t,q?2:0,r,v])}
+ for(const [t,k,,w,stream] of list){
+  if(stream){if(!(quiet>>w[1]&1)){quiet|=1<<w[1];out.push([t,1,0,0x9f|w[1]<<5])}continue} // its samples come from the mixer
+  if(k){const v=w[1];if((v&0x90)===0x90){const c=v>>5&3;quiet&=~(1<<c);out.push([t,1,0,v&0xf0|((v&15)===15?15:Math.min(15,(v&15)+low))])}else out.push([t,1,0,v]);continue}
+  const [,q,r,v]=w,c=q*4+(r&3)
+  if(r<0x30){if(!q&&(r===0x22||r===0x28&&(v&7)!==6))put(t,0,r,v);continue} // the timers and the DAC belong to the player
+  if(r>=0xb8||(r&3)===3||c===6&&(r<0xa8||r>=0xb0))continue
+  if(r>=0x40&&r<0x50){const o=r>>2&3;tl[c][o]=v&127;put(t,q,r,FM_CARRIERS[alg[c]]>>o&1?Math.min(127,(v&127)+down):v&127);continue}
+  put(t,q,r,v)
+  if(r>=0xb0&&r<0xb3&&(v&7)!==alg[c]){alg[c]=v&7;for(let o=0;o<4;o++)put(t,q,0x40+o*4+(r&3),FM_CARRIERS[alg[c]]>>o&1?Math.min(127,tl[c][o]+down):tl[c][o])}
+ }
+ return out
 }

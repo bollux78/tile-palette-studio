@@ -87,6 +87,8 @@ const ENGLISH={
 "XG2 · driver XGM2":"XG2 · XGM2 driver",
 "Samples em WAV":"Samples as WAV",
 "Baixar músicas .zip":"Download songs .zip",
+"Músicas desta ROM:":"Songs of this ROM:",
+"as amostras da música não cabem nos 2 MiB do driver":"the samples of the song do not fit in the 2 MiB of the driver",
 "Preparando músicas…":"Preparing songs…",
 "Músicas prontas.":"Songs ready.",
 "Escolha pelo menos um formato para o pacote.":"Choose at least one format.",

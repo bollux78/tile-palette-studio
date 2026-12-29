@@ -203,7 +203,7 @@ function songXGC(s){
    else{const q=w[0]-0x52,[,r,d]=w;if(!q&&r===0x28)o.push([64,d]);else if(!q&&(r===0x2a||r>=0x24&&r<0x27))continue;else if(r>=0xa0&&r<0xb0||seen[q][r]!==d){seen[q][r]=d;o.push([q?48:32,r,d])}}
   }
  })
- const out=buildXGC(frames,s.end-1,s.loop,{samples,plays:s.plays.map(([f,c,id,half])=>[f,c,id?ids.get(id+(half?.5:0)):0])});if(s.hz===50)out[255]|=1
+ const out=buildXGC(frames,s.end-1,s.loop,{limit:0xff0000,samples,plays:s.plays.map(([f,c,id,half])=>[f,c,id?ids.get(id+(half?.5:0)):0])});if(s.hz===50)out[255]|=1
  return out
 }
 // XG2 for the XGM2 driver, by the converter of SGDK: 13.3 kHz, or 6.65 kHz for samples marked as half rate.
@@ -480,6 +480,14 @@ async function buildPackage(list,options){
     if(want.xgc)try{if(t.kind===2)put('xgc',x.bytes);else if(s)put('xgc',songXGC(s))}catch(e){fail('XGC',e)}
     if(want.xg2)try{put('xg2',t.kind===3?x.bytes:await xgcToXG2(x.bytes))}catch(e){fail('XG2',e)}
     if(s)samples(s)
+   }else if(t.kind===7){
+    // Songs of samples: already mixed into one PCM channel, for games (song-files.js).
+    let s;try{s=songOfSamples(t);time(s);info.mixed=s.info}catch(e){fail('VGM/XGC/XG2',e);continue}
+    if(want.vgm)try{put('vgm',songVGM(s,tagsFor()))}catch(e){fail('VGM',e)}
+    await inner(.5)
+    if(want.xgc)try{put('xgc',songXGC(s))}catch(e){fail('XGC',e)}
+    if(want.xg2)try{put('xg2',await songXG2(s))}catch(e){fail('XG2',e)}
+    samples(s)
    }else if(t.kind===1){
     let m;try{m=await midiPackage(t,{...options,tags:tagsFor},want,p=>inner(p*.8))}catch(e){fail('MIDI',e);continue}
     time(m,m.marked);await inner(.8)
@@ -526,6 +534,7 @@ function packageReadme(songs,options,res){
   const z=x.sizes,l=[];if(z.vgm)l.push('VGM '+kb(z.vgm));if(z.xgc)l.push('XGC '+kb(z.xgc));if(z.xg2)l.push('XG2 '+kb(z.xg2));if(z.wav)l.push('WAV: '+z.wav);if(z.mid)l.push('MIDI '+kb(z.mid));if(z.mod)l.push('MOD '+kb(z.mod))
   if(l.length)o.push('  '+l.join(' · '))
   if(x.recorded)o.push('  '+(en?'a recording: play it as a sample, not as a song':'é uma gravação: toque como sample, não como música'))
+  if(x.mixed?.pieces)o.push('  '+(en?'all its samples are mixed into PCM channel 1; the others are free for the effects of the game':'todas as amostras já vão somadas no canal PCM 1; os outros ficam livres para os efeitos do jogo'))
   if(x.mod)o.push('  '+(en?'the drivers of SGDK do not play modules: the original file is in mod/':'os drivers do SGDK não tocam módulos: o arquivo original está em mod/'))
   for(const m of x.notes)o.push('  ! '+(en?packageEnglish(m):m))
   return [...o,'']

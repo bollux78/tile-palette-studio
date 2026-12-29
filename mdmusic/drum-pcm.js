@@ -63,7 +63,7 @@ function drumBank(hits,kit,{max=63,channels=[0,1,2,3],rate=14000}={}){
  return {samples,plays}
 }
 // frames[t]: list of [type, data...] as in psg.js; plays from drumBank.
-function buildXGC(frames,last,loop,{samples=[],plays=[]}={}){
+function buildXGC(frames,last,loop,{samples=[],plays=[],limit=0x1fff00}={}){
  const head=new Uint8Array(256),h=new DataView(head.buffer);let size=0
  for(let j=0;j<63;j++){
   const s=samples[j];if(!s){h.setUint16(j*4,65535,true);head[j*4+2]=1;continue}
@@ -86,7 +86,7 @@ function buildXGC(frames,last,loop,{samples=[],plays=[]}={}){
   for(const op of ops){if(packet.length+op.length>250){data.push(packet.length+2,...packet,250);packet=[]}packet.push(...op)}
   data.push(packet.length+1,...packet)
  }
- if(size+260+data.length>0x1fff00)throw Error('XGC acima do limite')
+ if(size+260+data.length>limit)throw Error('XGC acima do limite')
  const out=new Uint8Array(260+size+data.length);out.set(head);let off=256
  for(const s of samples){out.set(new Uint8Array(s.buffer,s.byteOffset,s.length),off);off+=s.length}
  new DataView(out.buffer).setUint32(off,data.length,true);out.set(data,off+4);return out

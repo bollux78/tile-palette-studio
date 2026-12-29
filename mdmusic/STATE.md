@@ -249,3 +249,11 @@
 - Teste: abortar a primeira busca de 128.pcm (rota do playwright) tem de dar a mesma ROM.
 - Studio MIDI clássico fora do site (29/12): mdmidi/index.html só leva para mdmusic/. A pasta fluid continua em uso (loadAsset); a página antiga está no histórico do Git.
 - Estalada removida (29/12): no Alex Kidd soava como o ruído do SN7. Ficam a do chip (padrão) e a cheia.
+
+## 29/12 - VGM com YM2612 + amostras no SN7, e arquivos para jogos (recado do Luc Niemann)
+- `stream-psg.js`: quando o VGM com streams no SN76489 tem YM2612, `score.raw` leva as escritas do FM e do PSG como estao (`moduleRaw`, `rawWrites` em module-fm.js) e o DAC (0x2A, 0x8n) vira UMA voz do mixer (`dacNotes`: taxa medida, trechos repetidos guardados uma vez; notas com `join`/`goes` emendam sem fade em module-md.js). Timer (0x27) e DAC enable (0x2B) pertencem ao player: CSM e modo especial do FM3 ficam de fora. FM6 junto com DAC: vai para uma voz FM livre, se houver.
+- Lacos acima de 2048 pontos cujo timbre muda (cordas, flauta) ficam inteiros, e cada comando novo recomeca o laco. Casamento de amostra com volume acima de 2 nao vale (cauda muda).
+- Peso do SN7 com amostra ao lado do DAC: 0,5 (medido no tocador de VGM do site; o Genesis Plus GX da 0,61).
+- `song-files.js`: faixas de amostras (kind 7) saem em VGM/XGC/XG2 com tudo somado num canal PCM so (13,3 kHz, ou 6,65 quando passa de 2 MiB), em pedacos de quadros inteiros, sem gastar 68000: para jogos. Botoes VGM/XGC/XG2 ao lado da ROM (`songButtons` em ui.js).
+- Medido (test-notes): Fritando 0,967; com ruido (8 PCM) 0,966 no Mega, 0,85/0,77 no Master (FM/SN7); arquivos VGM 0,983, XG2 0,966, XGC 0,944. Loop conferido.
+- XGC acima de 2 MiB sai no pacote, mas o player do MDMusic nao o le de volta. O tocador do SGDK nao foi testado com ele.

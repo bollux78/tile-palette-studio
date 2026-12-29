@@ -78,7 +78,7 @@ async function masterVersions(t,kit,sn7,fm){
  }
  // Samples of a tracker or of a sample chip: the SN76489 plays them, beside the FM part when the song has one (master-samples.js).
  if(hasSamples(t)){
-  const s=t.kind<4?notesOfSong(masterSource(t),kit):null,own=s?.opll?.notes.filter(n=>n.c<9)||[] // the rest are samples
+  const s=t.kind<4?notesOfSong(masterSource(t),kit):t.smp?.raw?notesOfSong(songOfWrites(t.smp),kit):null,own=s?.opll?.notes.filter(n=>n.c<9)||[] // the rest are samples
   let x=null;try{x=await versionsJob(t,own.length?{...s.opll,notes:own}:null,fm)}catch(e){console.info(t.name,e)}
   if(x)return own.length?{psg:sn7||!x.fm?arrangeSN7(s.sn7):null,fm:x.fm}:{psg:sn7||!x.fm?x.psg:null,fm:x.fm}
   if(t.kind>3)throw Error('sem notas: é uma gravação')

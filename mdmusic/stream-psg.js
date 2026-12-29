@@ -6,13 +6,16 @@ const CYCLE=64,STREAM_TO={0x90:0,0xb0:1,0xd0:2,0xf0:3}
 function streamScore(b){
  if(b.length<64||b[0]!==86||b[1]!==103||b[2]!==109)return null
  const v=new DataView(b.buffer,b.byteOffset,b.length),u=p=>v.getUint32(p,true),clock=u(12)&0x3fffffff||3579545,total=u(24)
- let p=u(8)>=0x150&&u(52)?52+u(52):64;const banks=new Map(),list=[],st=new Map();let t=0,found=0
+ let p=u(8)>=0x150&&u(52)?52+u(52):64;const banks=new Map(),list=[],st=new Map(),ym=[],DT=[],DV=[];let t=0,found=0,seek=0
  while(p<b.length){
   const o=b[p]
   if(o===0x66)break
   if(o===0x67){const k=b[p+2],n=u(p+3)&0x7fffffff,was=banks.get(k)||new Uint8Array(0),x=new Uint8Array(was.length+n);x.set(was);x.set(b.subarray(p+7,p+7+n),was.length);banks.set(k,x);p+=7+n;continue}
   if(o===0x90){st.set(b[p+1],{chip:b[p+2],to:STREAM_TO[b[p+4]],hz:0});p+=5;continue}
   if(o===0x91){const s=st.get(b[p+1]);if(s){s.bank=b[p+2];s.step=b[p+3]||1;s.base=b[p+4]}p+=5;continue}
+  if(o===0x52||o===0x53){if(o===0x52&&b[p+1]===0x2a){DT.push(t);DV.push(b[p+2])}else ym.push([t,o-0x52,b[p+1],b[p+2]]);p+=3;continue}
+  if(o===0xe0){seek=u(p+1);p+=5;continue}
+  if(o>=0x80&&o<0x90){const x=banks.get(0);if(x&&seek<x.length){DT.push(t);DV.push(x[seek++])}t+=o&15;p++;continue}
   const s=st.get(b[p+1]),ours=s&&s.chip===0&&s.to!==undefined
   if(o===0x92){if(ours)list.push([t,'hz',s,u(p+2)]);p+=6;continue}
   if(o===0x93){if(ours){list.push([t,'on',s,u(p+2),b[p+6],u(p+7)]);found++}p+=11;continue}
@@ -32,9 +35,10 @@ function streamScore(b){
  const cycle=D=>{
   const n=D.length
   for(let k=n>>3;k>1;k--){
-   const P=n/k,at=i=>D[Math.min(n-1,Math.round(i))],w=Math.round(P),one=c=>Float32Array.from({length:w},(_,i)=>at(c*P+i)),all=Array.from({length:k},(_,c)=>one(c)),r=[]
-   for(let c=1;c<k;c++)r.push(like(all[c-1],0,all[c],0,w)[0]);r.sort((a,b)=>a-b);if(r[r.length>>1]<.97)continue
+   const P=n/k,at=i=>D[Math.min(n-1,Math.round(i))],w=Math.round(P),one=c=>{const o=new Float32Array(w);for(let i=0;i<w;i++)o[i]=at(c*P+i);return o},all=[one(0)];let far=0
+   for(let c=1;c<k&&far<=k-1>>1;c++){all.push(one(c));if(like(all[c-1],0,all[c],0,w)[0]<.97)far++}if(far>k-1>>1)continue // most of them unlike: not a cycle
    const out=[];all.forEach((x,c)=>{const y=out.at(-1);if(y&&like(x,0,y.x,0,w)[0]>.97&&Math.abs(like(x,0,y.x,0,w)[1]-1)<.08){y.n++;return}out.push({from:c,n:1,x})})
+   if(n>2048&&out.length>4)return null // a long sound that never stops changing (strings, a flute): it stays whole
    for(const y of out){const m=mean(y.x,0,w);y.data=Float32Array.from({length:CYCLE},(_,i)=>{const f=i/CYCLE*w,a=Math.floor(f);return y.x[a]*(1-f+a)+y.x[(a+1)%w]*(f-a)-m})}
    return {list:out,scale:CYCLE/P,k}
   }
@@ -85,10 +89,10 @@ function streamScore(b){
    if(!D||D.length<16)continue
    const hz=s.hz*scale;s.scale=scale;const was=cur[c]?.x?cur[c]:null,m=Math.min(D.length,1024);let hit=null
    busy[c]=true
-   if(was&&was.x.loop===loop){
+   if(was&&was.x.loop===loop&&!(loop&&D.length>2048)){
     const x=was.x
     if(loop&&x.data.length===D.length){if(wave)D=turned(D,x.data);const [r,g]=like(D,0,x.data,0,D.length);if(r>.9&&!(g>was.vol.at(-1)[1]*1.35))hit=[0,g]}
-    else if(!loop){const q=Math.round(place(was,T));let top=.8;for(let d=-Math.min(90,q);d<=90;d++){const w=Math.min(m,x.data.length-q-d);if(w<100)break;const [r,g]=like(D,0,x.data,q+d,w);if(r>top){top=r;hit=[q+d,g]}}}
+    else if(!loop){const q=Math.round(place(was,T));let top=.8;for(let d=-Math.min(90,q);d<=90;d++){const w=Math.min(m,x.data.length-q-d);if(w<100)break;const [r,g]=like(D,0,x.data,q+d,w);if(r>top&&g<2){top=r;hit=[q+d,g]}}}
    }
    if(hit){
     const [q,g]=hit,x=was.x;if(!loop){for(let i=x.data.length-q;i<D.length;i++)x.data.push(D[i]/g);was.pos=q;was.at=T}
@@ -109,5 +113,61 @@ function streamScore(b){
  }
  const use=notes.filter(n=>n.off>n.t+.0005);for(const n of use){delete n.x;delete n.at;delete n.pos}
  const L=u(28)&&u(32)?end-u(32)/44100:-1
- return use.length?{end,loop:L,notes:use,other:[],pcm,module:true,sn7:true}:null
+ if(!use.length)return null
+ // With the YM2612 in the song (Fritando o Mega, by Luc Niemann): its writes go as they are, and its DAC is one more voice of samples.
+ if(!ym.some(w=>w[2]===0x28&&w[3]>15)&&DT.length<200)return {end,loop:L,notes:use,other:[],pcm,module:true,sn7:true}
+ for(const n of use){if(CHIP_KEYS.has(n.key))n.chip=true;for(const q of n.vol)q[1]*=.5} // a voice of the PSG beside the full scale of the DAC, as the players of VGM mix them
+ const dac=dacNotes(DT,DV,end);if(dac){pcm.set('dac',dac.pcm);use.push(...dac.notes)}
+ return {end,loop:L,notes:use.sort((a,b)=>a.t-b.t),other:[],pcm,module:true,sn7:false,raw:{ym:freeSix(ym),sn:list.filter(e=>e[1]==='sn').map(e=>[e[0],e[2]]),streams:list.filter(e=>e[1]==='on').map(e=>[e[0],e[2].to])}}
+}
+const CHIP_KEYS=new Set(['tom','ruido','zumbido'])
+// The sixth voice of the FM is the one of the DAC: when the song uses it too, it takes the place of a voice that is never heard.
+function freeSix(ym){
+ const on=new Set(ym.filter(w=>w[2]===0x28&&w[3]>15).map(w=>w[3]&7));if(!on.has(6))return ym
+ const to=[0,1,2,4,5].find(c=>!on.has(c));if(to===undefined){console.info('FM6 e DAC na mesma música: a voz FM6 fica de fora');return ym}
+ const own=(q,r)=>r>=0x30&&r<0xb8&&(r<0xa8||r>=0xb0)&&(r&3)<3?q*4+(r&3):-1
+ return ym.filter(w=>own(w[1],w[2])!==to&&!(w[2]===0x28&&(w[3]&7)===to)).map(w=>w[2]===0x28&&(w[3]&7)===6?[w[0],0,0x28,w[3]&0xf0|to]:own(w[1],w[2])===6?[w[0],to>>2,w[2]&0xfc|to&3,w[3]]:w)
+}
+// What was written to the DAC, as notes of one sample: stretches that the song repeats are in it once (T: times in 1/44100 s).
+function dacNotes(T,V,end){
+ const N=T.length,W=1024,LEAST=4000;if(N<200)return null
+ // Runs of a steady rate.
+ const runs=[];let a=0
+ for(let i=256;i<=N;i=Math.min(N,i+256)){
+  const r=(T[i-1]-T[a])/(i-1-a)
+  let ok=true;for(let k=Math.max(a,i-256);k<i;k+=16)if(Math.abs(T[a]+(k-a)*r-T[k])>90)ok=false
+  if(!ok&&i-a>256){const cut=i-256;let k=cut;while(k<i-1&&T[k]-T[k-1]<60)k++;const z=k<i-1?k:cut;runs.push([a,z]);a=z;if(i-a<256&&i<N)i=a}
+  if(i===N)break
+ }
+ runs.push([a,N])
+ const data=[],index=new Map(),notes=[],P=0x01000193;let top=1;for(let k=0;k<W-1;k++)top=Math.imul(top,P)
+ let filed=0;const file=()=>{for(;filed+W<=data.length;filed+=64){let h=0,flat=true;for(let k=0;k<W;k++){h=Math.imul(h,P)+data[filed+k]|0;if(data[filed+k]!==data[filed])flat=false}if(!flat&&!index.has(h))index.set(h,filed)}}
+ const hzs=[]
+ for(const [x,y] of runs){
+  if(y-x<32)continue
+  let hz=(y-1-x)/(T[y-1]-T[x])*44100;const known=hzs.find(q=>Math.abs(q/hz-1)<.003);if(known)hz=known;else hzs.push(hz)
+  const when=i=>(T[x]+(i-x)/hz*44100)/44100,stop=Math.min(end,when(y)),pieces=[];let i=x,lit=x,h=0,at=-1
+  const literal=z=>{if(z>lit){pieces.push([lit,data.length,z-lit]);for(let k=lit;k<z;k++)data.push(V[k]);file()}}
+  while(i+W<=y){
+   if(at!==i){h=0;for(let k=0;k<W;k++)h=Math.imul(h,P)+V[i+k]|0;at=i}
+   const j=index.get(h);let n=0
+   if(j!==undefined){while(i+n<y&&j+n<data.length&&V[i+n]===data[j+n])n++}
+   if(n>=LEAST){literal(i);pieces.push([i,j,n]);i+=n;lit=i;continue}
+   if(i-lit>=LEAST*4){literal(i);lit=i} // what has just been played can come back
+   if(i+W<y){h=Math.imul(h-Math.imul(V[i],top)|0,P)+V[i+W]|0;at=i+1}
+   i++
+  }
+  literal(y)
+  // Pieces that follow each other in the sample are one note. The others join without a gap.
+  const l=[];for(const q of pieces){const b=l.at(-1);if(b&&b[1]+b[2]===q[1])b[2]+=q[2];else l.push([...q])}
+  l.forEach((q,k)=>{const t=when(q[0]),off=k+1<l.length?when(l[k+1][0]):stop;if(off>t)notes.push({t,off,j:4,key:'dac',from:q[1],drum:false,rate:[[t,hz]],vol:[[t,1]],join:k>0,goes:k+1<l.length})})
+ }
+ const d=Float32Array.from(data,v=>(v-128)/128);return notes.length&&d.some(v=>Math.abs(v)>.02)?{pcm:{data:d,loop:-1,end:d.length},notes}:null
+}
+
+// The writes of such a song by frame, without its samples, for the arrangements of the Master System.
+function songOfWrites(s){
+ const end=Math.max(2,Math.round(s.end*60)),frames=[],put=(t,...w)=>(frames[Math.min(end-1,Math.floor(t/735+1e-6))]??=[]).push(w)
+ for(const [t,q,r,v] of s.raw.ym)if(r!==0x2b&&r!==0x27)put(t,0x52+q,r,v)
+ return {hz:60,end,loop:s.loop>=0?Math.min(end-1,Math.round(s.loop*60)):-1,frames,samples:[],plays:[],rate:13317}
 }

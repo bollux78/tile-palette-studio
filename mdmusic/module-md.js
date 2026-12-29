@@ -64,7 +64,7 @@ function moduleGroup(scores,fm=false,more=1){
  scores=scores.map(moduleHeard)
  // The reader gives new names to the samples each time: the same sound gets one name.
  const ids=new Map(),keys=new Map(),name=(s,k)=>{const x=s.pcm.get(k);if(!keys.has(x)){let h=x.end*31+x.loop;for(let i=0;i<x.end;i+=7)h=(h*33+Math.round(x.data[i]*32767))|0;const id=x.end+'/'+x.loop+'/'+h;if(!ids.has(id))ids.set(id,x);keys.set(x,id)}return keys.get(x)}
- const list=scores.map(s=>{const chips=fm?moduleChips(s):null;return {s,chips,notes:(chips?chips.keep:s.notes).map(n=>({...n,key:name(s,n.key),end:s.end,pcm:null}))}})
+ const list=scores.map(s=>{const chips=s.raw?moduleRaw(s):fm?moduleChips(s):null;return {s,chips,notes:(chips?chips.keep:s.notes).map(n=>({...n,key:name(s,n.key),end:s.end,pcm:null}))}})
  for(const x of list)for(const n of x.notes)n.pcm=ids.get(n.key)
  const waves=moduleWaves(list.flatMap(x=>x.notes),more)
  return {waves,scores,songs:list.map(x=>moduleSong(x.s,x.notes,waves,x.chips))}
@@ -89,12 +89,13 @@ function moduleSong(score,notes,waves,chips){
  for(const n of notes){
   const w=waveOf.get(n),a=at(n.t);if(!w||a>=end||at(Math.min(n.off,score.end))<=a&&n.off<score.end)continue;count++
   const x={n,w,pos:Math.round(n.from/w.f)*65536,v:vol(w,n.vol[0][1]),s:step(w,n.rate[0][1]),voice:-1,heard:false,go:0};if(w.turn)while(x.pos>=(w.ls+w.turn)*65536)x.pos-=w.turn*65536
+  if(n.join)x.pos=Math.max(0,Math.round((n.from+(a*RUN/RATE-n.t)*n.rate[0][1])/w.f))*65536 // it goes on from where the last one was
   marks.push([a,1,x]);if(n.off<score.end)marks.push([at(n.off),0,x])
   for(const q of n.vol.slice(1))marks.push([Math.max(a,at(q[0])),2,x,vol(w,q[1])]);for(const q of n.rate.slice(1))marks.push([Math.max(a,at(q[0])),3,x,step(w,q[1])])
  }
  marks.forEach((m,i)=>m.push(i));marks.sort((a,b)=>a[0]-b[0]||(a[1]?1:0)-(b[1]?1:0)||a.at(-1)-b.at(-1))
  const live=new Set(),voices=Array(MD8.voices).fill(null),ops=[],stops=[[0,[]]] // ops: [run, words...]; addresses are written last
- let mi=0,loopAt=-1,maxLive=0,cutTime=0,busy=0,rough=1e-9,soft=0,breaks=0,room=MD8.room;const broke=[],chipAt=chips?chips.writes(60,loop).slots:null // the writes of the FM and of the PSG break the work too
+ let hold=-1,mi=0,loopAt=-1,maxLive=0,cutTime=0,busy=0,rough=1e-9,soft=0,breaks=0,room=MD8.room;const broke=[],chipAt=chips?chips.writes(60,loop).slots:null // the writes of the FM and of the PSG break the work too
  const loud=x=>x.v*(x.w.env[Math.min(x.w.env.length-1,x.pos/65536>>10)]||0)
  for(let t=0;t<end;t++){
   const out=[],fresh=[]
@@ -105,7 +106,9 @@ function moduleSong(score,notes,waves,chips){
   if(!(t&1))for(let i=0;i<voices.length;i++){const x=voices[i];if(x&&x.go){x.go--;x.now=Math.floor(x.now*.5);if(x.go&&x.now)out.push([3,i,x.now]);else{const y=x.next;voices[i]=null;if(y&&live.has(y)){voices[i]=y;y.voice=i;y.held=false;out.push([4,i,y])}else out.push([5,i])}}else if(x&&x.rise){x.rise=false;out.push([3,i,x.v])}}
   while(mi<marks.length&&marks[mi][0]<=t){
    const [,k,x,v]=marks[mi++]
-   if(k===1){live.add(x);fresh.push(x)}
+   if(k===1&&x.n.join&&hold>=0){live.add(x);voices[hold]=x;x.voice=hold;x.heard=true;out.push([4,hold,x]);hold=-1}
+   else if(k===1){live.add(x);fresh.push(x)}
+   else if(k===0&&x.n.goes&&x.voice>=0){live.delete(x);hold=x.voice;voices[hold]=null;x.voice=-1}
    else if(k===0){live.delete(x);if(x.voice>=0){const i=x.voice;voices[i]={...x,go:4,now:x.v,next:null};x.voice=-1}} // a short fade: no click
    else if(k===2&&x.v!==v){x.v=v;if(x.voice>=0)out.push([3,x.voice,v])}
    else if(k===3&&x.s!==v){x.s=v;if(x.voice>=0)out.push([2,x.voice,v])}
@@ -173,7 +176,7 @@ function moduleSong(score,notes,waves,chips){
  let scale=Math.min(1024,127*256/peak),made=null
  if(chips){
   // One gain for the three: the loudest carrier of the FM at full level, or the samples at the full scale of the DAC, whichever comes first.
-  const gain=Math.min(used.size?127/top*scale/256:Infinity,chips.need>1e-6?118/chips.need:Infinity);scale=Math.min(1024,gain*top*256/127)
+  let gain=Math.min(used.size?127/top*scale/256:Infinity,chips.need>1e-6?118/chips.need:Infinity);if(chips.snap)gain=chips.snap(gain);scale=Math.min(1024,gain*top*256/127)
   made=chips.writes(gain,loopAt);pack(made.slots)
  }
  song.scale=Math.max(1,Math.round(scale))
