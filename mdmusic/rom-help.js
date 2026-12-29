@@ -17,11 +17,11 @@ en:[`1PLAYLIST
 0B              SCREEN OFF / ON
 0C              PAUSE
 0C + UP/DOWN    FM VOLUME
-0C + LEFT/RIGHT LOOP OFF / ON
+0C + LEFT/RIGHT SKIP 10 SECONDS
+0C + START      LOOP OFF / ON
 0C + B          PLAYLIST / PLAYER
 0START          THIS HELP
 2X Z VOLUME   Y PLAYER   MODE LOOP
-
 2LOOP OFF: A SONG THAT LOOPS PLAYS
 2TWICE, THEN COMES THE NEXT ONE.`,
 `1SOUND VERSIONS  -  PRESS A
@@ -82,11 +82,11 @@ pt:[`1LISTA DE MUSICAS
 0B              APAGA / ACENDE A TELA
 0C              PAUSA
 0C + CIMA/BAIXO VOLUME DO FM
-0C + ESQ/DIR    REPETICAO SIM / NAO
+0C + ESQ/DIR    PULA 10 SEGUNDOS
+0C + START      REPETICAO SIM / NAO
 0C + B          LISTA / PLAYER
 0START          ESTA AJUDA
 2X Z VOLUME  Y PLAYER  MODE REPETE
-
 2SEM REPETICAO: A MUSICA QUE TEM
 2VOLTA TOCA DUAS VEZES E PASSA.`,
 `1VERSOES DO SOM  -  APERTE A
@@ -134,15 +134,12 @@ pt:[`1LISTA DE MUSICAS
 2TILE-PALETTE-STUDIO`]}
 const ROM_HELP_AT=0x6000,ROM_HELP_END=0x8000
 // Last step of the ROM. The player had three pages in fixed places; now it follows a table.
-// Only in a ROM with modules (XM, S3M, IT, UMX): what the buttons do there.
-const ROM_HELP_MODULE={en:'\n1WHILE A MODULE PLAYS\n0C + LEFT/RIGHT  SKIP 10 SECONDS\n0C + START       LOOP OFF / ON',pt:'\n1ENQUANTO UM MODULO TOCA\n0C + ESQ/DIR     PULA 10 SEGUNDOS\n0C + START       REPETICAO SIM / NAO'}
-function installRomHelp(rom,first,modules=false){
+function installRomHelp(rom,first){
  const b=s=>s.match(/../g).map(x=>parseInt(x,16)),same=(p,h)=>b(h).every((x,i)=>rom[p+i]===x),find=h=>{const x=b(h);for(let p=0x1bc00;p<0x1d000;p++)if(x.every((y,i)=>y===rom[p+i]))return p;return -1}
  const draw=find('0c39000100fffa55'),last=find('13fc000300fffa55'),wrap=find('0c39000400fffa55')
  if(draw<0||last<0||wrap<0||rom[draw-4]!==0x41||rom[draw-3]!==0xfa||!same(draw+14,'0c39000200fffa55')||rom.subarray(ROM_HELP_AT,ROM_HELP_END).some(x=>x))return false // another player: its own help stays
  const v=new DataView(rom.buffer,rom.byteOffset),order=first==='en'?['en','pt']:['pt','en'],pages=order.flatMap(l=>ROM_HELP[l].map((t,i)=>[l,t,i]));let q=ROM_HELP_AT+4*pages.length
  pages.forEach(([l,t,i],n)=>{
-  if(modules&&i===1)t=t.replace(/\n\n/g,'\n')+ROM_HELP_MODULE[l]
   const lines=['',...t.split('\n')],other=l===order[0]?4:1;while(lines.length<23)lines.push('')
   lines.push(l==='en'?'2PORTUGUES: PAGINA '+other:'2ENGLISH: PAGE '+other,l==='en'?'1LEFT/RIGHT PAGE '+(n+1)+'/6    START CLOSE':'1ESQ/DIR PAGINA '+(n+1)+'/6    START FECHA')
   if(lines.length>25||lines.some(x=>x.length>37||/[^ -~]/.test(x)))throw Error('Texto longo')

@@ -84,7 +84,8 @@ function durationXG2(b){
  }catch(e){if(tagged)return tagged;throw e}
 }
 // ProTracker playback flow matches modhq.c: Bxx/Dxx, E6x, EEx and Fxx.
-function durationMOD(b){
+// marks, if given, gets a place of the song every six seconds: ms, order, row, speed and tempo.
+function durationMOD(b,marks){
  let order=0,row=0,speed=6,bpm=125,ms=0
  const loops=Array.from({length:4},()=>({row:0,left:0})),seen=new Set()
  for(let i=0;order<b[950];i++){
@@ -92,6 +93,7 @@ function durationMOD(b){
   const k=order*64+row
   if(seen.has(k)&&!loops.some(l=>l.left))return {ms,loop:true}
   seen.add(k)
+  if(marks&&ms>=6000*(marks.length+1)&&!loops.some(l=>l.left||l.row))marks.push([ms,order,row,speed,bpm])
   let jump=-1,brk=-1,loop=-1,delay=0,stop=false
   const p=1084+b[952+order]*1024+row*16
   if(p+16>b.length)throw Error('MOD padrão')

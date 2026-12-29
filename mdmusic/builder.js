@@ -5,7 +5,7 @@ const sourceFormat=t=>(t.name.match(/\.(mid|midi|smf|rmi|vgm|vgz|xgc|xg2|mod|xm|
 const assets=new Map()
 async function loadAsset(name){
  const fluid=name.startsWith('fluid/')
- const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+(name==='sms.gz'?'?v=6':name==='module.bin'?'?v=6':'?v=05e')
+ const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+(name==='sms.gz'?'?v=6':name==='module.bin'?'?v=7':'?v=05e')
  if(!assets.has(path)){
   assets.set(path,(async()=>{
    const r=await fetch(path)
@@ -318,11 +318,19 @@ async function build(list,options){
  const wallAt=new Map();
  // Free there: up to the titles at $6e000, except for the code of the 04G engine and the tables of long playlists.
  let [ssfWall,ssfEnd]=mids.length&&engine===4?alternate?[0,0]:[0x60000,0x6e000]:[0x40000,alternate?0x60000:0x6e000]
- // Modules: their mixer, in the part that never changes bank.
- if(list.some(t=>t.kind===7)){
-  const engine=await loadAsset('module.bin'),n=align(engine.length,256);let at
+ // The mixer of the modules, which also takes every song to another place (C with the sides), in the part that never changes bank.
+ const placesAt=new Map()
+ const engineMD8=await loadAsset('module.bin'),sizeMD8=align(engineMD8.length,256)
+ if(ssf&&ssfEnd-sizeMD8<ssfWall&&!list.some(t=>t.kind===7))console.info('Sem espaço para o tempo e o avanço no console')
+ else{
+  const n=sizeMD8;let at
   if(ssf){ssfEnd-=n;at=ssfEnd;if(at<ssfWall)throw Error('Módulos e MIDI com playlist longa não cabem juntos neste cartucho')}else{at=align(pos,256);pos=at+n}
-  installModules(rom,engine,at);parts.push({name:'leitor de módulos',a:at,n,bytes:engine})
+  installModules(rom,engineMD8,at);parts.push({name:'leitor de módulos',a:at,n,bytes:engineMD8})
+  for(const t of list){
+   const b=songPlaces(t);if(!b)continue;const m=align(b.length,64);let q
+   if(ssf){if(ssfEnd-m<ssfWall)continue;q=ssfEnd-=m}else{q=align(pos,64);if(q+m>limitROM)throw Error('ROM cheia');pos=q+m}
+   rom.set(b,q);placesAt.set(t,q>>6);parts.push({name:'lugares da música',a:q,n:m,bytes:b})
+  }
  }
  const putWall=w=>{
   const b=wallBlock(w),same=[...wallAt.keys()].find(x=>x.length===b.length&&x.every((y,i)=>y===b[i]));if(same)return wallAt.get(same)
@@ -368,6 +376,7 @@ async function build(list,options){
    t.placed=(t.alts||[]).map(put)
   }
   v.setUint32(p,a);v.setUint32(p+4,n);v.setUint32(p+8,rate);v.setUint16(p+12,t.kind===7?4:t.kind)
+  if(t.kind===4||t.kind===5)v.setUint16(p+14,placesAt.get(t)||0)
   const d=trackDuration(t)
   rom.set(enc.encode(timedLabel(String(i+1).padStart(list.length>=100?3:2,'0')+' '+sourceFormat(t)+' '+clean(t.name),d)),p+16)
   rom[p+52]=0;v.setUint32(p+56,d.ms===null?0xffffffff:d.ms);rom[p+60]=+d.loop
@@ -389,7 +398,7 @@ async function build(list,options){
  rom.fill(32,256,512);rom.set(enc.encode(ssf?'SEGA SSF':'SEGA MEGA DRIVE'),256)
  for(let p of [288,336])rom.set(enc.encode(clean(options.name||'MDMUSIC STUDIO 05').slice(0,48)),p)
  rom.set(enc.encode('J6'),400);rom.set(enc.encode('JUE'),496)
- installRomHelp(rom,typeof language==='string'?language:'pt',list.some(t=>t.kind===7))
+ installRomHelp(rom,typeof language==='string'?language:'pt')
  const size=ssf?limit*MiB:align(pos,256)
  checkROM(rom,parts)
  v.setUint32(416,0);v.setUint32(420,size-1);v.setUint32(424,0xff0000);v.setUint32(428,0xffffff)

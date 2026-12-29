@@ -207,6 +207,28 @@ function moduleSum(bytes,sound){
 }
 // Puts the mixer in the ROM and sends the four calls of the MOD player to it. The mixer gives way for a common MOD.
 const MD8_CALLS=[[0x3a1e4,0x3e554,0],[0x3a20e,0x3b768,4],[0x3a23a,0x3e250,8],[0x3a7e4,0x3e250,8],[0x3a266,0x38efc,12],[0x3a514,0x3f5dc,16],[0x3a51e,0x3f910,20],[0x3a84e,0x330ea,24]]
+// Where a recording can start again: a byte every two seconds. In the compressed ones the wave is at the middle there, as the decoder
+// begins, and the place counts from the header of nine bytes.
+function wavPlaces(t){
+ const hq=t.hq,b=t.bytes,o=[0],step=t.rate*2*(hq?.5:1)
+ const D=[[0,1,2,4,8,16,32,64,-128,-1,-2,-4,-8,-16,-32,-64],[-34,-21,-13,-8,-5,-3,-2,-1,0,1,2,3,5,8,13,21],[-20,-12,-8,-6,-4,-3,-2,-1,0,1,2,3,4,6,8,12]][hq?b[8]>>4:0]
+ if(!hq){for(let i=step;i<b.length-t.rate;i+=step)o.push(i&~1);return o}
+ let y=128,want=step,best=-1,far=1e9
+ for(let i=9;i<b.length-t.rate/2;i++){
+  const p=i-9
+  if(p>=want-step/4&&!(p&1)){const d=Math.abs(y-128)*1e4+Math.abs(p-want);if(d<far){far=d;best=p}}
+  if(p>=want+step/4){o.push(best);want+=step;far=1e9}
+  y+=D[b[i]>>4]+D[b[i]&15]
+ }
+ return o
+}
+// The places of a song for tool/module/other.c, or null: of a recording, and of a common MOD, whose player starts there and is gone through.
+function songPlaces(t){
+ if(t.kind===5){const o=wavPlaces(t),b=new Uint8Array(4+o.length*4),w=new DataView(b.buffer);w.setUint32(0,o.length);if(t.hq)b[0]=t.bytes[8];o.forEach((x,i)=>w.setUint32(4+i*4,x));return b}
+ if(t.kind!==4)return null
+ const m=[];try{durationMOD(t.bytes,m)}catch(e){return null}
+ const b=new Uint8Array(4+m.length*8),w=new DataView(b.buffer);w.setUint32(0,m.length);m.forEach(([ms,...x],i)=>{w.setUint32(4+i*8,Math.round(ms*13.317));b.set(x,8+i*8)});return b
+}
 function installModules(rom,engine,at){
  const v=new DataView(rom.buffer,rom.byteOffset);if(rom.subarray(at,at+engine.length).some(x=>x))throw Error('Espaço do leitor de módulos ocupado')
  for(const [p,was,to] of MD8_CALLS){if(v.getUint16(p)!==0x4eb9||v.getUint32(p+2)!==was)throw Error('Núcleo incompatível com módulos');v.setUint32(p+2,at+to)}
@@ -214,4 +236,11 @@ function installModules(rom,engine,at){
  // C with left and right goes through a module, as it does in a MIDI: the buttons pass through the mixer first (tool/module/mix.s).
  const p=0x1bd7c;if(v.getUint32(p)!==0x61000284||v.getUint16(p+4)!==0x3802||v.getUint32(0x1c19c)!==0xb23900ff||v.getUint32(0x1c1be)!==0x23c800ff)throw Error('Núcleo incompatível com módulos')
  v.setUint16(p,0x4ef9);v.setUint32(p+2,at+28)
+ // Every song starts through fresh, and every turn of the main loop through tick: C with the sides in the other players (tool/module/other.c).
+ if(v.getUint16(0x3fc68)!==0x4ef9||v.getUint32(0x3fc6a)!==0x3a2ee||v.getUint16(0x3a3d4)!==0x4eb9||v.getUint32(0x3a3d6)!==0x39cc0)throw Error('Núcleo incompatível com módulos')
+ v.setUint32(0x3fc6a,at+32);v.setUint32(0x3a3d6,at+36)
+ if(v.getUint16(0x39f5c)!==0x4eb9||v.getUint32(0x39f5e)!==0x39378)throw Error('Núcleo incompatível com módulos')
+ v.setUint32(0x39f5e,at+44)
+ const q=0x1bcbe;if(v.getUint16(q)!==0x2039||v.getUint32(q+2)!==0x1100c)throw Error('Núcleo incompatível com módulos')
+ v.setUint16(q,0x4eb9);v.setUint32(q+2,at+40)
 }

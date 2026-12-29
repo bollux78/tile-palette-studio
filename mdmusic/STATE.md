@@ -223,3 +223,10 @@
 - `stream-psg.js` lê os fluxos 0x90–0x95 dos VGMs do Chiptune Studio (Furnace). O leitor do Luc só monta notas de fluxo do DAC do YM2612, por isso viravam gravação.
 - Cada laço do arquivo é um passo do tracker já pronto: vira um ciclo de 64 pontos mais curva de volume, e o mesmo instrumento serve para todas as notas. Trocas com menos de 4 ms (resto do passo anterior) são ignoradas.
 - O resultado segue o caminho dos módulos (kind 7 no Mega). No Master sem YM2413 tocam os samples nos quatro canais, sem arranjo (`score.sn7`).
+
+## Tempo e C + lados em todos os formatos (28/12, 23:30)
+- module.bin vai em toda ROM de Mega (só falta quando MIDI 04G + playlist longa em SSF não deixam espaço). tool/module/other.c: XG2, XGC, MOD de 4 canais e gravações; o 68000 percorre a música sem som e escreve o estado no Z80 e nos chips.
+- MOD: tabela de lugares a cada 6 s (duration.js, marks), senão 45 s levavam 3 s. Gravação: tabela a cada 2 s, em pontos onde a onda DPCM está em 128 (wavPlaces); tabela de passos do DPCM escrita no programa do Z80 (0x3cf, 0x1c5a).
+- MIDI: a engine já pulava; agora mostra o tempo (segundos em 0xff0816 na 04G, 0xff081a na 06E).
+- Rodapé: o tempo é uma mensagem que nunca sai (every_c, uma vez por segundo). Formato e canais foram para a linha 7 do player grande. C + START liga a repetição em todos.
+- Testar ROM: Genesis Plus GX do EmulatorJS só aceita 10 MiB (abria o menu do RetroArch); acima disso usa PicoDrive. Conferido: semelhança .85 a .97 entre os dois.

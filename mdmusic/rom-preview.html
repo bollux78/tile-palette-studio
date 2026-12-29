@@ -15,7 +15,7 @@ window.addEventListener('message',event=>{
  if(!(file instanceof File)||!file.size||!/\.(bin|sms)$/i.test(file.name))return
  started=true
  const sms=/\.sms$/i.test(file.name)
- statusEl.textContent=english?'Loading Genesis Plus GX…':'Carregando Genesis Plus GX…'
+ statusEl.textContent=english?'Loading the emulator…':'Carregando o emulador…'
  // File is structured-cloned from the generator, never hosted or uploaded.
  // EmulatorJS v4.2.3 accepts File directly and preserves its extension.
  const base='https://cdn.emulatorjs.org/4.2.3/data/'
@@ -45,6 +45,8 @@ window.addEventListener('message',event=>{
   EJS_disableDatabases:true,EJS_disableLocalStorage:true,
   EJS_ready:()=>{statusEl.hidden=true;clearTimeout(timeout)}
  })
+ // Genesis Plus GX takes cartridges of up to 10 MiB in the browser, and opens a menu instead of a larger one: PicoDrive plays those.
+ if(!sms&&file.size>10485760)window.EJS_core='picodrive'
  // Master System: the same core, told by the file extension, with the YM2413 on.
  if(sms)Object.assign(window,{EJS_core:'genesis_plus_gx',EJS_controlScheme:'segaMS',EJS_defaultOptions:{genesis_plus_gx_ym2413:'enabled'},
   EJS_defaultControls:{0:{0:{value:'a',value2:'BUTTON_2'},8:{value:'s',value2:'BUTTON_1'},3:{value:'enter',value2:'START'},4:{value:'up arrow',value2:'DPAD_UP'},5:{value:'down arrow',value2:'DPAD_DOWN'},6:{value:'left arrow',value2:'DPAD_LEFT'},7:{value:'right arrow',value2:'DPAD_RIGHT'}},1:{},2:{},3:{}}})
