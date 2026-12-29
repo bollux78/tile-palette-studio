@@ -191,7 +191,7 @@ const opllOwn=n=>n.pick?null:n.patch?n.patch.own:OPLL_BANK[n.p],opllFixed=n=>n.p
 // Found by VGM Studio, of Denjhang Liu (MIT); these pitches and levels were searched here against a real snare, in two emulations of the
 // chip. p: instruments. k: notes of the first steps. v: level of each step. sd: level of the rhythm one. reg: its pitch.
 const OPLL_SNARES=[null,{p:[14,4],k:[48,43,47],v:[0,1,2,3,3,4,5,5,6,7,9,14],sd:0,reg:[30,5]},{p:[1,4],k:[69,56,45],v:[0,3,3,4,4,4,5,5,6,7,9,12],sd:1,reg:[39,5]}]
-let opllSnare=1 // 0: the one of the chip, as Sega used it (choice of the page)
+let opllSnare=0 // 0: the one of the chip, as Sega used it: the best by ear (user, 29/12). The others are a choice of the page
 // psg: register writes of the SN76489 by step, played beside the FM as they are.
 // voices: {lead, bass, rest}: instruments 1 to 15 chosen by the user; 0 or nothing leaves the choice to the program.
 function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=false},voices=null){
