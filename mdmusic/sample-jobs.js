@@ -8,7 +8,7 @@ function nextSample(){
   let w=sampleWorkers.find(w=>!w.job)
   if(!w){
    if(sampleWorkers.length>=CONVERTERS)return
-   w={worker:new Worker('sample-worker.js?v=1'),job:null};sampleWorkers.push(w)
+   w={worker:new Worker('sample-worker.js?v=2'),job:null};sampleWorkers.push(w)
    w.worker.onmessage=({data})=>{const j=w.job;w.job=null;if(data.error)j.reject(Object.assign(Error(data.error),{inside:true,where:data.stack}));else j.resolve(data.out);nextSample()}
    w.worker.onerror=e=>{const j=w.job;w.worker.terminate();sampleWorkers.splice(sampleWorkers.indexOf(w),1);sampleOff=true;j?.reject(Error(e.message||'worker'));for(const q of sampleQueue.splice(0))q.reject(Error('worker'))}
   }
@@ -24,9 +24,9 @@ async function inWorker(message,here){
 const moduleJob=(name,bytes)=>inWorker({task:'module',args:[name,bytes]},()=>moduleTrack(name,bytes))
 // The versions for the Master System are kept with the song, for the next ROM of the same choices.
 async function versionsJob(t,own,fm){
- const key=JSON.stringify([!!fm,smpLean,smsBoth,t.voices||0,!!own]);if(t.smsMade?.key===key)return t.smsMade.out
+ const key=JSON.stringify([!!fm,smpLean,smsBoth,opllSnare,t.voices||0,!!own]);if(t.smsMade?.key===key)return t.smsMade.out
  const lean={name:t.name,raw:t.raw,voices:t.voices,hadSmp:!!t.smp,smp:t.smp&&{...t.smp,made:undefined}}
- const out=await inWorker({task:'versions',args:[lean,own,fm],settings:[smpLean,smsBoth]},()=>sampleVersions(t,own,fm))
+ const out=await inWorker({task:'versions',args:[lean,own,fm],settings:[smpLean,smsBoth,opllSnare]},()=>sampleVersions(t,own,fm))
  if(out?.smp)t.smp??=out.smp
  Object.defineProperty(t,'smsMade',{value:{key,out},writable:true,configurable:true,enumerable:false});return out
 }

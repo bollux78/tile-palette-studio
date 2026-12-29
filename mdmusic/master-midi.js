@@ -186,6 +186,12 @@ const OPLL_LEVEL=[0,0,0,2,0,1,2,1,0,0,0,1,0,0,2,2]
 const OPLL_GM=[3,3,3,3,3,3,11,11, 12,12,12,12,12,12,12,12, 8,8,8,8,8,8,8,8, 2,2,15,15,15,15,15,15, 14,14,14,14,13,13,13,13, 1,1,1,1,1,2,11,14, 1,1,10,10,9,9,10,7, 7,9,9,7,9,7,7,7, 6,6,6,6,6,6,6,5, 4,4,4,4,4,4,4,4, 10,7,4,10,15,9,10,13, 10,9,10,9,1,10,9,9, 12,10,12,10,10,9,10,10, 11,2,11,11,12,6,1,6, 12,12,12,14,14,14,13,1, 10,10,10,10,10,10,10,10]
 const OPLL_HIT={35:16,36:16,38:8,40:8,37:8,39:8,41:4,43:4,45:4,47:4,48:4,50:4,42:1,44:1,46:1,54:1,69:1,70:1,82:1,49:2,51:2,52:2,53:2,55:2,57:2,59:2,56:4,60:4,61:4,62:4,63:4,64:4,65:4,66:4,67:1,68:1,75:8,76:4,77:4}
 const opllOwn=n=>n.pick?null:n.patch?n.patch.own:OPLL_BANK[n.p],opllFixed=n=>n.pick||(n.patch?n.patch.fixed:OPLL_GM[n.p]),opllGain=n=>n.patch?n.patch.gain:OPLL_GAIN[n.p]||1
+// Snares made of the snare of the rhythm mode at a better pitch and a short noise in a free voice. The voice starts on one instrument and
+// goes to the flute (4) with the key still down: the strong feedback of the flute, met with the envelope of another sound, becomes noise.
+// Found by VGM Studio, of Denjhang Liu (MIT); these pitches and levels were searched here against a real snare, in two emulations of the
+// chip. p: instruments. k: notes of the first steps. v: level of each step. sd: level of the rhythm one. reg: its pitch.
+const OPLL_SNARES=[null,{p:[14,4],k:[48,43,47],v:[0,1,2,3,3,4,5,5,6,7,9,14],sd:0,reg:[30,5]},{p:[1,4],k:[69,56,45],v:[0,3,3,4,4,4,5,5,6,7,9,12],sd:1,reg:[39,5]}]
+let opllSnare=1 // 0: the one of the chip, as Sega used it (choice of the page)
 // psg: register writes of the SN76489 by step, played beside the FM as they are.
 // voices: {lead, bass, rest}: instruments 1 to 15 chosen by the user; 0 or nothing leaves the choice to the program.
 function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=false},voices=null){
@@ -214,10 +220,20 @@ function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=
  for(const x of phrases.sort((x,y)=>y.w-x.w)){if(!opllOwn(x.n)||opllGain(x.n)<=.3||slot.some(s=>s.p!==x.p&&s.a<x.z+tail&&x.a<s.z))continue;slot.push({p:x.p,a:x.a,z:x.z+tail});custom.add(x.c);for(const n of x.l)n.own=true}
  // Free channels repeat the lead with the same instrument, ten steps later and a little sharp: echo and width at once,
  // as in the MSX and Master System music written by hand for this chip. Taken by phrase, so it does not come and go.
+ const held=Array.from({length:CH},()=>new Uint8Array(end+16)),snare=OPLL_SNARES[opllSnare],cracks=new Map() // time of the voices that the snares take
+ if(rhythm&&snare){
+  const times=[...new Set(drums.filter(n=>OPLL_HIT[n.k]===8&&n.k!==37&&n.k!==39).map(n=>n.a))].sort((a,b)=>a-b)
+  times.forEach((f,i)=>{
+   const room=Math.min(12,(times[i+1]??1e9)-f-1,end-f-2);if(room<4||f<1)return;let best=null
+   for(let c=CH-1;c>=0;c--){let n=0;while(n<room&&!T[c].some(x=>x.a<=f+n+1&&x.e>=f+n-(n?0:1)))n++;if(n>=4&&(!best||n>best[1]))best=[c,n]}
+   if(best){held[best[0]].fill(1,f-1,f+best[1]+1);cracks.set(f,best)}
+  })
+ }
+ const isHeld=(c,a,z)=>{for(let f=Math.max(0,a);f<Math.min(end,z);f++)if(held[c][f])return true;return false}
  let echo=0;const lines=[];if(!raw)for(const n of placed.filter(n=>n.c===lead).sort((x,y)=>x.a-y.a)){const l=lines.at(-1);if(l&&n.a-l.at(-1).e<30&&n.a-l[0].a<480)l.push(n);else lines.push([n])}
  for(const l of lines){
   const copy=l.map(n=>({...n,a:n.a+10,z:n.z+10,e:Math.min(n.e+10,end),s:n.s-10,echo:true})).filter(n=>n.a<end-3&&!(n.own&&slot.some(s=>s.p!==n.p&&s.a<n.e+tail&&n.a<s.z)))
-  let best=null;for(let c=0;c<CH;c++){const fit=copy.filter(n=>!T[c].some(x=>x.a<n.e+1&&n.a<x.e+1));if(!best||fit.length>best[1].length)best=[c,fit]}
+  let best=null;for(let c=0;c<CH;c++){const fit=copy.filter(n=>!T[c].some(x=>x.a<n.e+1&&n.a<x.e+1)&&!isHeld(c,n.a-1,n.e+1));if(!best||fit.length>best[1].length)best=[c,fit]}
   if(!best||best[1].length<l.length*.6)continue
   for(const n of best[1]){n.ch=best[0];T[best[0]].push(n);echo++;if(n.own)slot.push({p:n.p,a:n.a,z:n.e+tail})}T[best[0]].sort((x,y)=>x.a-y.a)
  }
@@ -246,7 +262,7 @@ function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=
  // A song of the SN76489 leaves half of the chip empty: its chords go there (harmony.js), under the melody.
  if(harmony&&mel.length){
   const at=new Array(end).fill(99);for(const l of T)for(const n of l)if(!n.echo)for(let f=n.a;f<n.e;f++)at[f]=Math.min(at[f],near(level(n,f)))
-  const bass=mel.filter(n=>S.get(n.c).bass>.6||n.low).map(n=>n.a),taken=Array.from({length:CH},(_,c)=>{const u=new Uint8Array(end+1);for(const n of T[c])u.fill(1,Math.max(0,n.a-1),Math.min(end,n.e+2));return u})
+  const bass=mel.filter(n=>S.get(n.c).bass>.6||n.low).map(n=>n.a),taken=Array.from({length:CH},(_,c)=>{const u=new Uint8Array(end+1);for(const n of T[c])u.fill(1,Math.max(0,n.a-1),Math.min(end,n.e+2));for(let f=0;f<end;f++)if(held[c][f])u[f]=1;return u})
   // The notes as they sound: many songs play a chord as one long note whose pitch jumps at every step (AY-3-8910, NES).
   const heard=[];for(const n of mel){let k=n.k,a=n.a;for(const [f] of strict&&n.B||[]){const t=f-n.s,x=Math.round(n.k+smsAt(n.B,f));if(t<=a||t>=n.z||x===k)continue;heard.push({k,a,z:t,w:1});k=x;a=t}heard.push({k,a,z:n.z,w:1})}
   const add=fillChords({notes:heard,end,loop,level:at,hits:[...new Set(bass)].sort((a,b)=>a-b),busy:(c,f)=>taken[c][f],channels:CH,style:harmony,strict})
@@ -259,11 +275,20 @@ function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=
  if(rhythm){
   // Pitches of the drums as Yamaha recommends. A piece is released one step before it is struck again.
   F[0].set.push([0x16,0x20],[0x17,0x50],[0x18,0xc0],[0x26,5],[0x27,5],[0x28,1],[0x0e,0x20])
-  const at=new Map();for(const n of drums){const x=at.get(n.a)||at.set(n.a,{m:0,v:[15,15,15,15,15],tom:0}).get(n.a),m=OPLL_HIT[n.k],i=[16,8,4,2,1].indexOf(m),soft=(n.k===44||n.k===42?2:n.k===51||n.k===53||n.k===59?1:0);x.m|=m;x.v[i]=Math.min(x.v[i],Math.round((smsLoud(n,n.a)-drumTop)/3)+soft);if(m===4)x.tom=n.k}
-  const vol=[2,2,3,4,4],now=[15,15,15,15,15];let keep=0,until=0
+  const at=new Map();for(const n of drums){const x=at.get(n.a)||at.set(n.a,{m:0,v:[15,15,15,15,15],tom:0}).get(n.a),m=OPLL_HIT[n.k],i=[16,8,4,2,1].indexOf(m),soft=(n.k===44||n.k===42?2:n.k===51||n.k===53||n.k===59?1:0);x.m|=m;x.v[i]=Math.min(x.v[i],Math.round((smsLoud(n,n.a)-drumTop)/3)+soft);if(m===4)x.tom=n.k;if(m===8)x.sn=n.k}
+  const vol=[2,2,3,4,4],now=[15,15,15,15,15];let keep=0,low=false
   for(const f of [...at.keys()].sort((x,y)=>x-y)){
    const x=at.get(f);if(f>0&&keep){keep&=~x.m;F[f-1].set.push([0x0e,0x20|keep])}
    x.v.forEach((v,i)=>{if(x.m&[16,8,4,2,1][i])now[i]=Math.min(15,v+vol[i])})
+   const crack=x.m&8&&snare&&[38,40].includes(x.sn)?snare:null
+   if(crack){
+    const base=now[1],[c,n]=cracks.get(f)||[-1];now[1]=Math.min(15,base+crack.sd-(c<0?1:0));low=true;F[f].set.push([0x17,crack.reg[0]],[0x27,crack.reg[1]])
+    let lv=-1,lp=-1;if(c>=0)for(let t=0;t<n;t++){
+     const at=f+t,v=crack.p[Math.min(1,t)]<<4|Math.min(15,base-1+crack.v[t]),p=pitch(crack.k[Math.min(2,t)],0)
+     if(v!==lv)F[at].set.push([0x30+c,lv=v]);if(p!==lp)(t?F[at].set:F[at].on).push([0x10+c,p&255],[0x20+c,0x10|p>>8]);lp=p
+    }
+    if(c>=0)F[f+n].off.push(c)
+   }else if(low&&x.m&9){low=false;F[f].set.push([0x17,0x50],[0x27,5])}
    F[f].set.push([0x36,now[0]],[0x37,now[4]<<4|now[1]],[0x38,now[2]<<4|now[3]])
    if(x.m&4){const p=pitch({41:41,43:43,45:45,47:48,48:50,50:53}[x.tom]||Math.max(45,Math.min(64,x.tom)),0);F[f].set.push([0x18,p&255],[0x28,p>>8])}
    keep|=x.m;F[f].on.push([0x0e,0x20|keep])
@@ -277,6 +302,6 @@ function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=
   const sn=psg?.[f];if(o.length||sn?.length){const order=[];if(sn?.length)for(let i=0;i<sn.length;i+=64)order.push({kind:'psg',bytes:sn.slice(i,i+64)});for(let i=0;i<o.length;i+=128)order.push({kind:'fm',bytes:o.slice(i,i+128)});frames[f]={order}}
  }
  // Nothing rings over the jump.
- return {fm:true,psg:!!psg,end,loop,frames,info:{notes:mel.length,lost,echo,custom:[...custom],channels:S.size,own:Math.round(100*placed.filter(n=>n.own).length/placed.length),drums:drums.length,patches:new Set(slot.map(s=>s.p)).size,lead,marked}}
+ return {fm:true,psg:!!psg,end,loop,frames,info:{notes:mel.length,lost,echo,custom:[...custom],channels:S.size,own:Math.round(100*placed.filter(n=>n.own).length/placed.length),drums:drums.length,snares:[cracks.size,drums.filter(n=>n.k===38||n.k===40).length],patches:new Set(slot.map(s=>s.p)).size,lead,marked}}
 }
 if(typeof module!=='undefined')module.exports={smsNotes,midiToSN7,midiToOPLL,arrangeSN7,arrangeOPLL}

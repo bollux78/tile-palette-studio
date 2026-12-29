@@ -235,3 +235,9 @@
 - sample-jobs.js + sample-worker.js: moduleTrack e sampleVersions em workers (núcleos menos 1, até 6), com os mesmos scripts da página. Sem worker, a página faz. O resultado de cada música fica guardado (t.smsMade): gerar de novo com as mesmas opções leva menos de 1 s.
 - samplesSN7: os picos só são refeitos nos trechos que mudaram; sampleRead tira seno e cosseno da soma dos ângulos. ROM idêntica byte a byte à de antes, 40% menos tempo em um núcleo.
 - `place` virou samplesPlace(x), fora do closure: uma música pronta é só dados.
+
+## Caixa do YM2413 (29/12)
+- OPLL_SNARES em master-midi.js: a caixa do modo ritmo em outra altura (0x17/0x27) mais um ruído curto numa voz livre (até 12 quadros): instrumento 14 ou 1 por um quadro, depois 4 com a tecla presa. A troca com realimentação 7 vira ruído. Ideia do VGM Studio (MIT); alturas e níveis buscados contra a caixa do FluidR3 em emu2413 e Nuked-OPLL ao mesmo tempo (distância 4,6 -> 3,0). Falta conferir no chip de verdade.
+- Sem voz livre fica só a caixa do ritmo afinada. Quase todos os golpes acham voz (127 de 131, 108 de 108).
+- Não usa o instrumento programável, que segue trocando de frase em frase para as melodias (slot, em arrangeOPLL). VGM que já é de YM2413 toca como é.
+- Próximo: a mesma troca com a tecla presa serve para ataques de melodia (biblioteca do VGM Studio, instruments/YM2413).

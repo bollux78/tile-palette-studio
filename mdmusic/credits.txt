@@ -79,3 +79,5 @@ they read the notes and the samples of VGM files and modules. Copyright (C) 2026
 additional terms in rg-ADDITIONAL-TERMS.md. Used with his permission. The MDMusic is not an official version of his programs.
 Playing samples with the volume registers of the SN76489 is a technique of SnoozeTracker, by Erik Thomasson Forsberg, seen in
 Luc Niemann's fork of Furnace. The mixer for the Z80, the converter and master-samples.js are original MDMusic code.
+
+Snare drums of the YM2413: the change of instrument with the key down comes from VGM Studio, by Denjhang Liu (MIT), github.com/denjhang/VGM_Studio.
