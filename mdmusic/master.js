@@ -42,7 +42,7 @@ const smsTokens=s=>{ // {bytes, mark: loop starts here}
  const flush=()=>{while(wait>0){const n=Math.min(64,wait);o.push({bytes:[n-1]});wait-=n}}
  for(let f=0;f<s.end;f++){
   if(f===s.loop){flush();o.push({mark:true})}
-  if(s.frames[f]){flush();for(const x of s.frames[f].order)o.push({bytes:[(x.kind==='psg'?0x3f:0x7f)+x.bytes.length/(x.kind==='fm'?2:1),...x.bytes]})}
+  if(s.frames[f]){flush();for(const x of s.frames[f].order)o.push({bytes:x.kind==='noise'||x.kind==='few'?[x.kind==='noise'?0xc1:0xc2,x.bytes.length,...x.bytes]:[(x.kind==='psg'?0x3f:0x7f)+x.bytes.length/(x.kind==='fm'?2:1),...x.bytes]})}
   wait++
  }
  flush();o.push({bytes:[255],stop:true});return o
@@ -94,7 +94,7 @@ function buildMaster(core,songs,{name='MDMUSIC',intro=null,limit=4}={}){
    w.setUint16(p+sec,Math.min(5999,Math.round(pass)),true);table[p+q]=start[0];w.setUint16(p+q+1,start[1],true)
    if(x.loop>=0){table[p+q+3]=loop[0];w.setUint16(p+q+4,loop[1],true)}
    if(key==='fm'){table[p+45]=x.down||0;table[p+46]=x.samples?x.drums:0} // attenuation of the YM2413 to begin with, 3 dB a step
-   if(key==='fm')table[p+44]|=x.samples?67|(x.voices===3?16:0):x.both?131:x.psg?3:1 // bit 7: button 2 can turn the tones of the SN76489 off. Bit 6: samples
+   if(key==='fm')table[p+44]|=x.samples?67|(x.voices===3?16:0):x.both?131|(x.noise?4:0):x.psg?3:1 // bit 7: button 2 can turn the tones of the SN76489 off. Bit 6: samples
    else if(x.samples)table[p+44]|=32|(x.voices===3?8:0)
   }
  })

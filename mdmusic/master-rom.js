@@ -67,13 +67,31 @@ function withArrangement(fm,x){
  const used=new Set(x.notes.filter(n=>x.raw&&n.c>9&&n.c<13).map(n=>n.c-10));if(used.size>2)return fm
  return withTones(fm,arrangeSN7({...x,notes:x.notes.filter(n=>n.c!==9&&!(x.raw&&n.c>9&&n.c<13)),noise:null}),{soft:6,shift:0,used})
 }
+// The noise of the SN76489 beside the YM2413, as a choice of the listener (button 2). song: where the noise is, as the console plays it alone.
+// The stream has both: the noise of the song, and the few long ones that the FM version keeps for itself, heard when that is off.
+const SMS_NOISE=-2 // steps of 2 dB: over the level of the SN76489 alone, or the YM2413 covers it (at 0 it adds .2 dB over 4 kHz; here about 1)
+function withNoise(fm,song,shift=0){
+ if(!fm?.both||!song)return fm
+ let hits=0;const lists=[]
+ for(let f=0;f<fm.end;f++){
+  const o=[];for(const x of song.frames[f-shift]?.order||[])if(x.kind==='psg')for(const d of x.bytes)if(d>=0xf0){const v=d&15;if(v<15)hits++;o.push(0xf0|(v<15?Math.max(0,Math.min(14,v+SMS_NOISE)):15))}else if(d>=0xe0)o.push(d)
+  if(o.length)lists[f]=o
+ }
+ if(hits<4)return fm
+ const frames=[];for(let f=0;f<fm.end;f++){
+  const own=fm.frames[f]?.order,order=[],few=[];let last=-1
+  for(const x of own||[]){if(x.kind!=='psg'){order.push(x);continue}const b=[];for(const d of x.bytes){if(d&128)last=d;if(last>=0xe0){if(d&128)few.push(d)}else b.push(d)}if(b.length)order.push({kind:'psg',bytes:b})}
+  if(few.length)order.push({kind:'few',bytes:few});if(lists[f])order.push({kind:'noise',bytes:lists[f]});if(order.length)frames[f]={order}
+ }
+ return {...fm,frames,noise:true}
+}
 async function masterVersions(t,kit,sn7,fm){
  if(t.master){
   const s=smsSong(t.master);if(!s)throw Error('sem notas')
   // A song for the YM2413 would be silent on a console without it: the SN76489 gets its own version.
   let psg=s.fm?null:s;if(s.fm&&sn7)try{const x=notesOfSong(masterSource(t),kit).sn7,d=rhythmHits(s);if(d.length)x.notes=x.notes.filter(n=>n.c!==9).concat(d);psg=arrangeSN7(x)}catch(e){console.info(t.name,e)}
   // And a song for the SN76489 alone gets a YM2413 version from the enhanced one of the page: FM instruments, echo and drums.
-  let own=s.fm?s:null;if(!s.fm&&fm&&t.alts?.length)try{const {opll:x,sn7}=notesOfSong(songOfXG2(t.alts.at(-1)),kit);if(x)own=arrangeOPLL({...thirdVoice(x,sn7),harmony:2},t.voices);if(own&&smsBoth)own=withTones(own,s)}catch(e){console.info(t.name,e)}
+  let own=s.fm?s:null;if(!s.fm&&fm&&t.alts?.length)try{const {opll:x,sn7}=notesOfSong(songOfXG2(t.alts.at(-1)),kit);if(x)own=arrangeOPLL({...thirdVoice(x,sn7),harmony:2},t.voices);if(own&&smsBoth)own=withNoise(withTones(own,s),s,own.loop>=0&&s.loop>=0?own.loop-s.loop:3)}catch(e){console.info(t.name,e)}
   return {psg,fm:own}
  }
  // Samples of a tracker or of a sample chip: the SN76489 plays them, beside the FM part when the song has one (master-samples.js).
@@ -85,11 +103,11 @@ async function masterVersions(t,kit,sn7,fm){
  }
  if(t.kind>1){const s=notesOfSong(masterSource(t),kit)
   // Chips with few voices: the YM2413 comes from the enhanced version, as for the SN76489, whose tones are already in it.
-  if(t.few&&fm&&t.alts?.length)try{const {opll:x,sn7:y}=notesOfSong((t.kind===3?songOfXG2:songOfXGC)(t.alts.at(-1)),kit);if(x)return {psg:sn7?arrangeSN7(s.sn7):null,fm:{...arrangeOPLL((q=>({...q,notes:joinFast(q.notes),harmony:2,strict:true}))(thirdVoice(x,y,smsBoth)),t.voices),both:smsBoth}}}catch(e){console.info(t.name,e)}
+  if(t.few&&fm&&t.alts?.length)try{const {opll:x,sn7:y}=notesOfSong((t.kind===3?songOfXG2:songOfXGC)(t.alts.at(-1)),kit);if(x)return {psg:sn7?arrangeSN7(s.sn7):null,fm:withNoise({...arrangeOPLL((q=>({...q,notes:joinFast(q.notes),harmony:2,strict:true}))(thirdVoice(x,y,smsBoth)),t.voices),both:smsBoth},smsBoth&&arrangeSN7(s.sn7))}}catch(e){console.info(t.name,e)}
   let f=fm&&s.opll?arrangeOPLL(s.opll,t.voices):null
-  if(f&&smsBoth)f=withArrangement(f,s.sn7)
+  if(f&&smsBoth)f=withNoise(withArrangement(f,s.sn7),arrangeSN7(s.sn7))
   return {psg:sn7||!f?arrangeSN7(s.sn7):null,fm:f}}
- return {psg:sn7?midiToSN7(t.bytes):null,fm:fm?(f=>smsBoth?withArrangement(f,smsNotes(t.bytes)):f)(midiToOPLL(t.bytes,t.voices)):null}
+ return {psg:sn7?midiToSN7(t.bytes):null,fm:fm?(f=>smsBoth?withNoise(withArrangement(f,smsNotes(t.bytes)),arrangeSN7(smsNotes(t.bytes))):f)(midiToOPLL(t.bytes,t.voices)):null}
 }
 let masterCore=null
 // The console shows 28 letters: when every file begins with the name of the game, and then its number, the title is what comes after.
@@ -130,8 +148,8 @@ async function buildMasterROM(list,{name='',sn7=true,fm=true,limit=4,progress=()
  const own=songs.slice(from,to).map((s,i)=>({...s,name:String(i+1).padStart(2,'0')+' '+s.name}))
  // Everything in the two languages: the console has no setting to choose one.
  const intro=['  MDMUSIC STUDIO','',...(name.toUpperCase()||'MDMUSIC').match(/.{1,28}/g).slice(0,2).map(s=>'  '+s),'  '+own.length+' MUSICAS / SONGS'+(cuts.length>1?'   ROM '+(part+1)+'/'+cuts.length:''),'',
-  '  CIMA/BAIXO  ESCOLHE A MUSICA','  LADOS       PULA UMA PAGINA','  BOTAO 1     TOCA','  BOTAO 2     TROCA FM / SN7','  2+CIMA/BAIXO  VOLUME DO FM','  PAUSE       PAUSA','',
-  '  UP/DOWN     CHOOSE A SONG','  LEFT/RIGHT  SKIP A PAGE','  BUTTON 1    PLAY','  BUTTON 2    SWITCH FM / SN7','  2+UP/DOWN   FM VOLUME']
+  '  CIMA/BAIXO  ESCOLHE A MUSICA','  LADOS       PULA UMA PAGINA','  BOTAO 1     TOCA','  BOTAO 2     FM, SN7 E RUIDO','  2+CIMA/BAIXO  VOLUME DO FM','  PAUSE       PAUSA','',
+  '  UP/DOWN     CHOOSE A SONG','  LEFT/RIGHT  SKIP A PAGE','  BUTTON 1    PLAY','  BUTTON 2    FM, SN7 AND NOISE','  2+UP/DOWN   FM VOLUME']
  while(intro.length<20)intro.push('');intro.length=20;intro.push('  APERTE 1 OU AGUARDE 15 SEG.','  PRESS 1 OR WAIT 15 SECONDS')
  return buildMaster(core,own,{name:name||'MDMUSIC',intro,limit})
  })

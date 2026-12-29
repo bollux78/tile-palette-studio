@@ -5,7 +5,7 @@ const sourceFormat=t=>(t.name.match(/\.(mid|midi|smf|rmi|vgm|vgz|xgc|xg2|mod|xm|
 const assets=new Map()
 async function loadAsset(name){
  const fluid=name.startsWith('fluid/')
- const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+(name==='sms.gz'?'?v=8':name==='module.bin'?'?v=7':'?v=05e')
+ const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+(name==='sms.gz'?'?v=9':name==='module.bin'?'?v=7':'?v=05e')
  if(!assets.has(path)){
   assets.set(path,(async()=>{
    // The network can fail for a moment. A song must not lose its drums or its FM version for that, and without a word (29/12): it is
