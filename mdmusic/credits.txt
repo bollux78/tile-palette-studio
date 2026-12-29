@@ -64,6 +64,11 @@ emu2413 and emu2149 (MIT, Mitsutaka Okazaki), NSFPlay (FDS), Mednafen (VSU, GPL-
 Aaron Giles (BSD-3-Clause). Source and build script:
 https://github.com/bollux78/tile-palette-studio/tree/main/mdmusic/tool/rec The YRW801 sample ROM is not included.
 
+gpgx/ (the emulator that tests ROMs in the page): Genesis Plus GX, Copyright (c) 1998-2003 Charles MacDonald, 2007-2026 Eke-Eke, changed on
+29 December 2026: cartridge pages that can be written (extended SSF mapper of the Everdrive) and ROMs of up to 32 MiB. It is a program apart from
+MDMusic, under its own licence: it may not be sold nor used in a commercial product. Licence, source, change and build script in that folder.
+Runs in EmulatorJS (GPL-3.0, https://emulatorjs.org), with the RetroArch of that project (GPL-3.0, https://github.com/EmulatorJS/RetroArch).
+
 cpu.gz (WebAssembly, used only to turn MIDI into VGM, XGC and XG2): Musashi 68000 emulator by Karl Stenerud (MIT,
 https://github.com/kstenerud/Musashi) and z80 by Nicolas Allemand (MIT, https://github.com/superzazu/z80).
 Source and build script: https://github.com/bollux78/tile-palette-studio/tree/main/mdmusic/tool/cpu

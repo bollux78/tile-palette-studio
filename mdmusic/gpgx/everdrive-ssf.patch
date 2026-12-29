@@ -1,0 +1,182 @@
+From 7191ab777ce72465746f1f256fc03924a45a16f7 Mon Sep 17 00:00:00 2001
+From: Daniel Santiago <bollux78@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 14:51:18 -0300
+Subject: [PATCH] [Core/MD] added Everdrive extended SSF mapper ROM write
+ access
+
+The Everdrive extended SSF mapper ("SEGA SSF" in ROM header) lets a game
+write to cartridge memory when bit 13 of $A130F0 is set together with the
+register protection bit (bit 15). Only page switching was emulated, so
+games using cartridge memory as extra RAM could not run.
+
+- $A130F0 is only updated by word writes with bit 15 set
+- $A130F0 bit 13 enables / disables write access to $000000-$3FFFFF
+- the 32 x 512KB pages are not mirrored (when ROM buffer is large enough)
+- pages located outside ROM buffer are not mapped
+- write access is disabled on reset and restored with savestates
+---
+ core/cart_hw/md_cart.c | 110 +++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 107 insertions(+), 3 deletions(-)
+
+diff --git a/core/cart_hw/md_cart.c b/core/cart_hw/md_cart.c
+index c2210ce..9085f98 100644
+--- a/core/cart_hw/md_cart.c
++++ b/core/cart_hw/md_cart.c
+@@ -61,6 +61,8 @@ typedef struct
+ /* Function prototypes */
+ static void mapper_sega_w(uint32 data);
+ static void mapper_512k_w(uint32 address, uint32 data);
++static void mapper_ssf_ext_protect(void);
++static void mapper_ssf_ext_w(uint32 address, uint32 data);
+ static void mapper_ssf2_w(uint32 address, uint32 data);
+ static void mapper_sf001_w(uint32 address, uint32 data);
+ static void mapper_sf002_w(uint32 address, uint32 data);
+@@ -546,10 +548,27 @@ void md_cart_init(void)
+   else if (strstr(rominfo.consoletype,"SEGA SSF"))
+   {
+     /* Everdrive extended SSF mapper */
+-    cart.hw.time_w = mapper_512k_w;
++    cart.hw.time_w = mapper_ssf_ext_w;
+ 
+     /* cartridge ROM mapping is reinitialized on /VRES */
+     cart.hw.bankshift = 1;
++
++#if MAXROMSIZE >= 0x1000000
++    /* cartridge memory is writable so the 32 x 512KB pages should not be mirrored */
++    if (cart.mask < 0xffffff)
++    {
++      memset(cart.rom + cart.mask + 1, 0xff, 0xffffff - cart.mask);
++      cart.mask = 0xffffff;
++
++      for (i=0; i<0x40; i++)
++      {
++        if (m68k.memory_map[i].base != sram.sram)
++        {
++          m68k.memory_map[i].base = cart.rom + (i<<16);
++        }
++      }
++    }
++#endif
+   }
+   else if ((strstr(rominfo.consoletype,"SEGA SSF2") != NULL) && (cart.romsize <= 0x800000))
+   {
+@@ -1023,6 +1042,13 @@ void md_cart_reset(int hard_reset)
+     {
+       m68k.memory_map[i].base = cart.rom + ((i<<16) & cart.mask);
+     }
++
++    /* Everdrive extended SSF mapper: cartridge memory is write-protected by default */
++    if (cart.hw.time_w == mapper_ssf_ext_w)
++    {
++      cart.hw.regs[1] = 0;
++      mapper_ssf_ext_protect();
++    }
+   }
+ 
+   /* MegaSD hardware */
+@@ -1184,6 +1210,12 @@ int md_cart_context_load(uint8 *state)
+   /* hardware registers */
+   load_param(cart.hw.regs, sizeof(cart.hw.regs));
+ 
++  /* Everdrive extended SSF mapper: restore cartridge memory write protection */
++  if (cart.hw.time_w == mapper_ssf_ext_w)
++  {
++    mapper_ssf_ext_protect();
++  }
++
+   /* SVP */
+   if (svp)
+   {
+@@ -1295,8 +1327,7 @@ static void mapper_sega_w(uint32 data)
+ }
+ 
+ /*
+-   Everdrive extended SSF ROM bankswitch
+-   documented by Krikzz (http://krikzz.com/pub/support/mega-ed/dev/extended_ssf.txt) 
++   512K ROM bankswitch
+ */
+ static void mapper_512k_w(uint32 address, uint32 data)
+ {
+@@ -1315,6 +1346,79 @@ static void mapper_512k_w(uint32 address, uint32 data)
+   }
+ }
+ 
++/*
++   Everdrive extended SSF mapper
++   documented by Krikzz (http://krikzz.com/pub/support/mega-everdrive/x3x5x7/dev/extended_ssf-v2.txt)
++
++   $A130F0 (word)  : PXWL.... ...RRRRR
++      P: register protection (write is ignored when this bit is not set)
++      X: 32X mode (not emulated)
++      W: cartridge memory write protection (0= write-protected, 1= writable)
++      L: LED (not emulated)
++      R: 512KB page mapped to $000000-$07FFFF
++   $A130F2-$A130FE : 512KB pages mapped to $080000-$3FFFFF
++*/
++static void mapper_ssf_ext_protect(void)
++{
++  int i;
++
++  for (i=0; i<0x40; i++)
++  {
++    /* Backup RAM area keeps its own write handlers */
++    if (m68k.memory_map[i].write8 == sram_write_byte)
++    {
++      continue;
++    }
++
++    if (cart.hw.regs[1])
++    {
++      m68k.memory_map[i].write8   = NULL;
++      m68k.memory_map[i].write16  = NULL;
++      zbank_memory_map[i].write   = NULL;
++    }
++    else
++    {
++      m68k.memory_map[i].write8   = m68k_unused_8_w;
++      m68k.memory_map[i].write16  = m68k_unused_16_w;
++      zbank_memory_map[i].write   = zbank_unused_w;
++    }
++  }
++}
++
++static void mapper_ssf_ext_w(uint32 address, uint32 data)
++{
++  /* only $A130F0-$A130FF registers are emulated */
++  if ((address & 0xf0) != 0xf0)
++  {
++    m68k_unused_8_w(address, data);
++    return;
++  }
++
++  /* control register */
++  if (!(address & 0x0e))
++  {
++    /* protection bit can only be set with a word access */
++    if ((address & 1) || !(data & 0x8000))
++    {
++      return;
++    }
++
++    cart.hw.regs[1] = (data >> 13) & 1;
++    mapper_ssf_ext_protect();
++  }
++
++  /* 32 x 512KB pages */
++  data &= 0x1f;
++
++  /* do not map pages located outside cartridge ROM buffer */
++  if (((data << 19) & cart.mask) + 0x80000 > MAXROMSIZE)
++  {
++    return;
++  }
++
++  mapper_512k_w(address, data);
++}
++
+ /*
+    Super Street Fighter 2 ROM bankswitch
+    documented by Bart Trzynadlowski (http://emu-docs.org/Genesis/ssf2.txt) 
+-- 
+2.43.0
+
