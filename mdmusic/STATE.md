@@ -269,3 +269,4 @@
 - O conversor ignora o deslocamento dentro do sample. O DAC em fluxo é remontado e cortado nos quadros (furStream).
 - Conferido no motor rg-furnace.wasm dele, contra o original: Fritando 0,98, Kaminari 0,95, Hub2 0,99, E1M2 0,96, MIDI 0,97. Falta abrir no programa Furnace, o oficial e o dele.
 - shortTitles (master-rom.js): quando todos os arquivos começam com o mesmo "Jogo - ", ele e o número saem do título; sem nome de ROM, o jogo vai para a tela de abertura.
+- Volume do YM2413 na ROM de Master (2 + cima/baixo): mexe só nas vozes; a bateria fica no nível da música (E_DOWN - E_DRUM em setvol). Pedido do usuário, 29/12. O nível da bateria nas conversões (vol em arrangeOPLL, [2,2,3,4,4]) espera o ouvido dele: ROM SMS-BATERIA-2413, A/B/C.
