@@ -8,7 +8,7 @@ const SMP_MIX={4:{slot:480,n:5,fm:2},3:{slot:416,n:4,fm:1}}
 // The reader is large: only when a song needs it.
 let sampleReader=null
 const RG_SCRIPTS=['rg-formats.js?v=1','rg-timbres.js?v=1']
-const loadSampleReader=()=>sampleReader??=typeof RGVGM!=='undefined'?Promise.resolve():(async()=>{for(const f of RG_SCRIPTS)await new Promise((ok,no)=>{const s=document.createElement('script');s.src=f;s.onload=ok;s.onerror=()=>no(Error('sem leitor de amostras'));document.head.append(s)})})().catch(e=>{sampleReader=null;throw e})
+const loadSampleReader=()=>sampleReader??=typeof RGVGM!=='undefined'?Promise.resolve():(async()=>{for(const f of RG_SCRIPTS)for(let k=0;;k++)try{await new Promise((ok,no)=>{const s=document.createElement('script');s.src=f+(k?'&t='+k:'');s.onload=ok;s.onerror=()=>no(Object.assign(Error('sem leitor de amostras'),{final:true}));document.head.append(s)});break}catch(e){if(k>4)throw e;await new Promise(r=>setTimeout(r,400*2**k))}})().catch(e=>{sampleReader=null;throw e})
 // Unreal keeps its music in a package (.umx): the module is inside, whole.
 function moduleInside(b){
  const at=(p,s)=>{for(let i=0;i<s.length;i++)if(b[p+i]!==s.charCodeAt(i))return false;return true}

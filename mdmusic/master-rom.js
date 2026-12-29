@@ -102,7 +102,7 @@ async function buildMasterROM(list,{name='',sn7=true,fm=true,limit=4,progress=()
   while(next<list.length){
    const i=next++,t=list[i];progress(ready/list.length*.95,'Convertendo · '+(ready+1)+' de '+list.length+' · '+t.name);await new Promise(r=>setTimeout(r,0))
    const title=t.name.replace(/\.[^.]+$/,'').replace(/_+/g,' ').replace(/^\d+\s*[-.\s]\s*/,'')
-   try{made[i]={name:title,...await masterVersions(t,kit,sn7,fm)}}catch(e){console.info(t.name,e);bad[i]=t.name+' — '+e.message}
+   try{made[i]={name:title,...await masterVersions(t,kit,sn7,fm)};if(fm&&!made[i].fm)bad[i]=t.name+' — só SN7: sem versão para o YM2413'}catch(e){console.info(t.name,e);bad[i]=t.name+' — '+e.message}
    ready++
   }
  }

@@ -8,9 +8,10 @@ async function loadAsset(name){
  const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+(name==='sms.gz'?'?v=7':name==='module.bin'?'?v=7':'?v=05e')
  if(!assets.has(path)){
   assets.set(path,(async()=>{
-   const r=await fetch(path)
-   if(!r.ok)throw Error('Falha ao buscar '+name)
-   let b=new Uint8Array(await r.arrayBuffer())
+   // The network can fail for a moment. A song must not lose its drums or its FM version for that, and without a word (29/12): it is
+   // asked for again, and if it never comes the song is refused instead of made from less.
+   let b;for(let k=0;;k++)try{const r=await fetch(path);if(!r.ok)throw Error(r.status);b=new Uint8Array(await r.arrayBuffer());break}
+   catch(e){if(k>4)throw Object.assign(Error('Não consegui baixar '+name+'. Confira a internet e adicione a música de novo.'),{final:true});await new Promise(r=>setTimeout(r,400*2**k))}
    if(!fluid&&b[0]===31&&b[1]===139)b=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
    return b
   })())
@@ -126,13 +127,13 @@ async function parseFile(name,bytes,rate=14700,hq=false){
    };
    [bytes,ext]=await make(yam.vgm,yam.hits)
    // Chips with few voices: a version that uses all of the FM and the PSG.
-   if(!track)try{const x=fewEnhanced(source,yam.kit,songGroove);if(x){alts=[ext==='xg2'?await xgcToXG2(x):x];few=true}}catch(e){console.info('ENHANCED indisponível · '+name+' · '+e.message)}
+   if(!track)try{const x=fewEnhanced(source,yam.kit,songGroove);if(x){alts=[ext==='xg2'?await xgcToXG2(x):x];few=true}}catch(e){if(e.final)throw e;console.info('ENHANCED indisponível · '+name+' · '+e.message)}
    const plan=few||track||yam.hits.length?null:fmdPlan(yam.vgm,yam.kit)
-   if(plan)try{const [x,e]=await make(plan.vgm,plan.hits);if(e===ext)alts=[x]}catch(e){console.info('FM ENHANCED indisponível · '+name+' · '+e.message)}
+   if(plan)try{const [x,e]=await make(plan.vgm,plan.hits);if(e===ext)alts=[x]}catch(e){if(e.final)throw e;console.info('FM ENHANCED indisponível · '+name+' · '+e.message)}
    // No drums at all in the song: the enhanced version adds some that follow its beat.
    if(!track&&!yam.hits.length&&!plan&&!alts.length)try{
     const beat=songGroove(yam.vgm);if(beat){const low=ymTranslate(source,yam.kit,{drums:true}),[x,e]=await make(low.vgm,beat);if(e===ext)alts=[x]}
-   }catch(e){console.info('Bateria nova indisponível · '+name+' · '+e.message)}
+   }catch(e){if(e.final)throw e;console.info('Bateria nova indisponível · '+name+' · '+e.message)}
   }else if(cd||dual||fm||psg){
    chip=fm?'YM2413':dual?'SN76489 x2':psg?'SN76489':'';ext='xgc'
    if(fm)alts=[segaFM(source,await fluidKit())]
@@ -149,7 +150,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
    }
    if(plan)try{
     alts=[direct?mdXGC(plan.vgm,drumBank(plan.hits.map(h=>({...h,t:3+Math.round(h.time/735),stop:h.stop&&3+Math.round(h.stop/735)})),plan.kit)):xg2AddDrums(await convertVGM(plan.vgm).catch(()=>convertVGM(vgmTonePairs(plan.vgm))),plan)]
-   }catch(e){console.info('FM ENHANCED indisponível · '+name+' · '+e.message)}
+   }catch(e){if(e.final)throw e;console.info('FM ENHANCED indisponível · '+name+' · '+e.message)}
    // 32X: the PWM takes the DAC when the YM2612 does not use it.
    if(vgmScan(whole)[0xb2]>200&&!direct&&!fmdNotes(source)?.dac)try{
     const t=sampleTrack(await recordVGM(whole,44100,1),44100,2,n,v.getUint32(28,true)?n-v.getUint32(32,true):-1)

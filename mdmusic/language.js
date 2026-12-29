@@ -209,7 +209,7 @@ const ENGLISH={
 "Preparando faixa {} de {}…":"Preparing song {} of {}…",
 "Bancos MIDI prontos.":"MIDI banks ready.",
 // Errors
-"Falha ao buscar {}":"Could not download {}",
+"Não consegui baixar {}. Confira a internet e adicione a música de novo.":"Could not download {}. Check the internet and add the song again.","{} — só SN7: sem versão para o YM2413":"{} — SN7 only: no version for the YM2413",
 "Stub incompatível: use MIDI 04G (384 KiB) ou 06E (256 KiB), sem músicas.":"Incompatible stub: use MIDI 04G (384 KiB) or 06E (256 KiB), without songs.",
 "Configuração de bancos do stub incompatível.":"Incompatible bank setup in the stub.",
 "Banco FM {} inválido.":"Invalid FM bank {}.",

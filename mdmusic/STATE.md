@@ -242,3 +242,8 @@
 - Não usa o instrumento programável, que segue trocando de frase em frase para as melodias (slot, em arrangeOPLL). VGM que já é de YM2413 toca como é.
 - Ouvido pelo usuário (29/12): a original da Sega soa melhor que as duas novas, embora a medida dissesse o contrário. Voltou a ser o padrão; as novas ficam só como opção.
 - Próximo: a mesma troca com a tecla presa serve para ataques de melodia (biblioteca do VGM Studio, instruments/YM2413).
+
+## Falha de rede escondida (29/12)
+- Miracle Warriors saiu sem FM nas 7 primeiras músicas: fluid/128.pcm falhou uma vez, as 7 importações que esperavam por ele perderam a enhanced e viraram gravação em silêncio. loadAsset agora tenta 6 vezes; se não vier, a música é recusada com aviso (e.final), nunca feita pela metade.
+- buildMasterROM avisa cada música que ficou só com SN7.
+- Teste: abortar a primeira busca de 128.pcm (rota do playwright) tem de dar a mesma ROM.
