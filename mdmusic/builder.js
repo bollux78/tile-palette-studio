@@ -102,6 +102,8 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   if(n)vgmDuration={ms:Math.round(n*1000/44100),loop:!!v.getUint32(28,true)}
   let cd=null,yam=null,track=null
   const vgmSource=bytes;rawVGM=bytes
+  // Samples and wavetables in the volumes of the SN76489 (stream-psg.js): notes of samples, not a recording.
+  const stream=streamScore(bytes);if(stream)return scoreTrack(name,bytes,stream,'SN76489 + SAMPLES',{tags})
   try{
   cd=segaCD(bytes);cdScore=cd?.score||null
   if(!cd&&ymChips(bytes)){

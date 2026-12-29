@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id),tracks=[],types=['','MIDI','XGC','XG2','MOD','WAV'],urls=[],mb=n=>(n/MiB).toFixed(2).replace('.',',')+' MiB'
+const $=id=>document.getElementById(id),tracks=[],types=['','MIDI','XGC','XG2','MOD','WAV','','FM + SN7 + SAMPLES'],urls=[],mb=n=>(n/MiB).toFixed(2).replace('.',',')+' MiB'
 const programs={0:'Piano',1:'Piano brilhante',2:'Piano elétrico de cauda',14:'Sinos',24:'Violão nylon',25:'Violão aço',29:'Overdrive',30:'Distortion',45:'Pizzicato',47:'Tímpanos',55:'Orchestra hit',106:'Shamisen',107:'Koto',116:'Taiko'}
 function rates(){
  const h=$('codec').value==='hq'

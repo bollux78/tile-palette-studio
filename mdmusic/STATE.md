@@ -218,3 +218,8 @@
 - 28/12 22:48, usuário sobre UNREAL-MEGA-COMPLETO: "o audio esta maravilhoso". Aprovado e publicado para o Mega (moduleTrack usa moduleMega(s,true)).
 - C + lados pula 10 s só em faixa de módulo (kind 4 com MDS8): ctl em mix.s, keys_c, seek e through em module.c; a repetição ali é C + START. O salto só acontece 8 quadros depois de soltar. REGS guarda sempre o que cada registrador tem. Voltar percorre a música do começo: até 3 s no fim da utend.
 - Falta: a leitura sem ruído no Master; o ouvido dele nas regras novas do Master.
+
+## VGM com samples nos volumes do SN76489 (28/12, noite)
+- `stream-psg.js` lê os fluxos 0x90–0x95 dos VGMs do Chiptune Studio (Furnace). O leitor do Luc só monta notas de fluxo do DAC do YM2612, por isso viravam gravação.
+- Cada laço do arquivo é um passo do tracker já pronto: vira um ciclo de 64 pontos mais curva de volume, e o mesmo instrumento serve para todas as notas. Trocas com menos de 4 ms (resto do passo anterior) são ignoradas.
+- O resultado segue o caminho dos módulos (kind 7 no Mega). No Master sem YM2413 tocam os samples nos quatro canais, sem arranjo (`score.sn7`).

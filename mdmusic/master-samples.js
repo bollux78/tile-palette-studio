@@ -21,8 +21,12 @@ async function moduleTrack(name,file){
  let r;try{r=RGVGM.parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),{events:true,pcm:true,name})}catch(e){throw Error('módulo ilegível: '+e.message)}
  const s=sampleScore(r);if(!s)throw Error('módulo sem notas');s.module=true
  const id=String.fromCharCode(...bytes.slice(0,4)),kind=id==='IMPM'?'IT':id==='Exte'?'XM':String.fromCharCode(...bytes.slice(44,48))==='SCRM'?'S3M':'MOD'
- const mega=moduleMega(s,true) // on the Mega Drive: the FM, then the PSG, and samples for the rest
- return {name,bytes:mega.bytes,mega:mega.info,kind:7,rate:0,chip:(/umx$/i.test(name)?kind+' · ':'')+r.midi.chans.length+' CH',alts:[],raw:bytes,smp:s,duration:{ms:Math.round(s.end*1000),loop:s.loop>=0}}
+ return scoreTrack(name,bytes,s,(/umx$/i.test(name)?kind+' · ':'')+r.midi.chans.length+' CH')
+}
+// A song of samples as a track of the playlist: on the Mega Drive the FM, then the PSG, and samples for the rest.
+function scoreTrack(name,raw,s,chip,more={}){
+ const mega=moduleMega(s,true)
+ return {...more,name,bytes:mega.bytes,mega:mega.info,kind:7,rate:0,chip,alts:[],raw,smp:s,duration:{ms:Math.round(s.end*1000),loop:s.loop>=0}}
 }
 // Songs of samples, and the ones with samples beside FM.
 const hasSamples=t=>!!t.raw&&typeof RGVGM!=='undefined'
@@ -38,6 +42,7 @@ async function sampleVersions(t,own,wantFM){
  // Without the YM2413: the same notes in the three tones and the noise of the SN76489. A version all of samples would be little
  // more than a recording, and the largest thing in the ROM (choice of the user, 28/12).
  const plain=(split,end,loop,hits)=>{
+  if(score.sn7)return full() // made for the four channels of this chip: there is nothing to arrange
   const part={...split.full,notes:split.full.notes.filter(n=>split.kinds.get(n.i)?.root!==undefined&&!split.drum(n.src))},notes=part.notes.length?sharedNotes(part,split.kinds,end,split.full):[]
   const made=notes.length?arrangeSN7({notes:[...notes,...hits],end,loop,raw:true,marked:true,noise:null}):null
   // Long sounds, too low for the SN76489 or with no note of their own, would leave silence: then the samples play them, on a console
