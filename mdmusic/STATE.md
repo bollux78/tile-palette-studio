@@ -247,3 +247,4 @@
 - Miracle Warriors saiu sem FM nas 7 primeiras músicas: fluid/128.pcm falhou uma vez, as 7 importações que esperavam por ele perderam a enhanced e viraram gravação em silêncio. loadAsset agora tenta 6 vezes; se não vier, a música é recusada com aviso (e.final), nunca feita pela metade.
 - buildMasterROM avisa cada música que ficou só com SN7.
 - Teste: abortar a primeira busca de 128.pcm (rota do playwright) tem de dar a mesma ROM.
+- Estalada removida (29/12): no Alex Kidd soava como o ruído do SN7. Ficam a do chip (padrão) e a cheia.

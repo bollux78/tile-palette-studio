@@ -24,7 +24,7 @@ const ENGLISH={
 "Nos samples · mais perto do original":"On samples · closer to the original",
 "No YM2413 · melodia, baixo e acordes em FM":"On the YM2413 · melody, bass and chords in FM",
 "UMX sem música dentro":"UMX with no music inside",
-"leitor de módulos":"module player","Caixa da bateria no YM2413":"Snare drum on the YM2413","Nova · cheia":"New · full","Nova · estalada":"New · snappy","A do chip, como a Sega usava":"The one of the chip, as Sega used it","lugares da música":"places in the song",
+"leitor de módulos":"module player","Caixa da bateria no YM2413":"Snare drum on the YM2413","Nova · cheia":"New · full","A do chip, como a Sega usava":"The one of the chip, as Sega used it","lugares da música":"places in the song",
 "Espaço do leitor de módulos ocupado":"The space of the module player is taken",
 "Núcleo incompatível com módulos":"Player core does not match the module player",
 "Módulos e MIDI com playlist longa não cabem juntos neste cartucho":"Modules and MIDI with a long playlist do not fit together on this cartridge",
