@@ -257,3 +257,8 @@
 - `song-files.js`: faixas de amostras (kind 7) saem em VGM/XGC/XG2 com tudo somado num canal PCM so (13,3 kHz, ou 6,65 quando passa de 2 MiB), em pedacos de quadros inteiros, sem gastar 68000: para jogos. Botoes VGM/XGC/XG2 ao lado da ROM (`songButtons` em ui.js).
 - Medido (test-notes): Fritando 0,967; com ruido (8 PCM) 0,966 no Mega, 0,85/0,77 no Master (FM/SN7); arquivos VGM 0,983, XG2 0,966, XGC 0,944. Loop conferido.
 - XGC acima de 2 MiB sai no pacote, mas o player do MDMusic nao o le de volta. O tocador do SGDK nao foi testado com ele.
+
+## Bateria do SN7 (29/12)
+- Decisão do usuário, com a ROM SN7-MIX-BC: as duas ficam na página ("tem jogo que merece a diferença"); a discreta (smsMix 1) é o padrão e a firme (.5) é opção. Só muda música convertida em que a bateria fica a menos de 10 dB da melodia; VGM de SN7 não muda. A escolha não chegava ao worker e os módulos saíam sempre com a firme: agora vai em settings (sample-jobs.js) e na chave do resultado guardado.
+- test-notes.json e test-notes-md.json têm agora as 32 do Unreal (antes apareciam como "nova" e nada reprovava). No emulador do teste, o botão 2 só é apertado depois de a música começar: com uma sem versão FM antes, a marca "só SN7" era a do FM.
+- Reprovam desde antes, por o FM ficar abaixo dos samples: UTemple e Newmca7.

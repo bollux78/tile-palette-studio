@@ -94,7 +94,7 @@ const snPeriod=hz=>{let n=3579545/32/hz;while(n>1023.5)n/=2;return Math.max(5,Ma
 const midiToSN7=b=>arrangeSN7(smsNotes(b)),midiToOPLL=(b,voices)=>arrangeOPLL(smsNotes(b),voices)
 // raw: notes read from another chip (master-any.js), with their own envelopes and bends; noise: [{r, v, h}] of its noise channel.
 const OPLL_FRONT=.5 // how far the voices of the YM2413 go from the level of the loudest note (0) to the level of the song as it is heard (1); chosen by ear
-let smsMix=.5 // the choice of the page
+let smsMix=1 // the choice of the page; 1 by ear, 2026-12-29
 // mix 1: the melody in front; .5: the same with stronger drums. Levels follow the song as it is heard, not its one loudest note, and the drums stay under them.
 function arrangeSN7({notes,end,loop,marked,raw=false,noise=null},mix=smsMix){
  const {S,lead}=smsRank(notes),mel=notes.filter(n=>n.c!==9)
