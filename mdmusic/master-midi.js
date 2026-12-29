@@ -276,7 +276,8 @@ function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=
   // Pitches of the drums as Yamaha recommends. A piece is released one step before it is struck again.
   F[0].set.push([0x16,0x20],[0x17,0x50],[0x18,0xc0],[0x26,5],[0x27,5],[0x28,1],[0x0e,0x20])
   const at=new Map();for(const n of drums){const x=at.get(n.a)||at.set(n.a,{m:0,v:[15,15,15,15,15],tom:0}).get(n.a),m=OPLL_HIT[n.k],i=[16,8,4,2,1].indexOf(m),soft=(n.k===44||n.k===42?2:n.k===51||n.k===53||n.k===59?1:0);x.m|=m;x.v[i]=Math.min(x.v[i],Math.round((smsLoud(n,n.a)-drumTop)/3)+soft);if(m===4)x.tom=n.k;if(m===8)x.sn=n.k}
-  const vol=[2,2,3,4,4],now=[15,15,15,15,15];let keep=0,low=false
+  const vol=[0,1,1,3,2] // by ear (29/12): between 3 and 6 dB over the first ones, [2,2,3,4,4]
+  const now=[15,15,15,15,15];let keep=0,low=false
   for(const f of [...at.keys()].sort((x,y)=>x-y)){
    const x=at.get(f);if(f>0&&keep){keep&=~x.m;F[f-1].set.push([0x0e,0x20|keep])}
    x.v.forEach((v,i)=>{if(x.m&[16,8,4,2,1][i])now[i]=Math.min(15,v+vol[i])})
