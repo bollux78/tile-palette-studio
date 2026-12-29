@@ -74,7 +74,7 @@ function moduleImage(group,which){
  const songs=which.map(i=>group.songs[i]),head=songs.length>1?256*songs.length:16,use=new Set(songs.flatMap(x=>[...x.used]));let p=head
  const at=songs.map(x=>{const q=p;p+=x.bytes+(x.bytes&1);return q}),off=new Map();for(const w of use){off.set(w,p);p+=w.data.length+(w.data.length&1)}
  const bytes=new Uint8Array(p),v=new DataView(bytes.buffer);for(const w of use)bytes.set(new Uint8Array(w.data.buffer),off.get(w))
- songs.forEach((x,i)=>{const h=i*256,loop=x.write(v,at[i],w=>off.get(w)-h);v.setUint32(h,MD8.magic);v.setUint32(h+4,at[i]-h);v.setUint32(h+8,loop?loop-h:0);v.setUint32(h+12,x.scale)})
+ songs.forEach((x,i)=>{const h=i*256,loop=x.write(v,at[i],w=>off.get(w)-h);v.setUint32(h,MD8.magic);v.setUint32(h+4,at[i]-h);v.setUint32(h+8,loop?loop-h:0);v.setUint16(h+12,x.fm?1:0);v.setUint16(h+14,x.scale)}) // fm: C with up and down has something to change
  return bytes
 }
 const moduleMega=(score,fm)=>{const g=moduleGroup([score],fm),bytes=moduleImage(g,[0]);return {bytes,info:g.songs[0].info,wave:()=>moduleSum(bytes,true).out}}
@@ -179,7 +179,7 @@ function moduleSong(score,notes,waves,chips){
   let gain=Math.min(used.size?127/top*scale/256:Infinity,chips.need>1e-6?118/chips.need:Infinity);if(chips.snap)gain=chips.snap(gain);scale=Math.min(1024,gain*top*256/127)
   made=chips.writes(gain,loopAt);pack(made.slots)
  }
- song.scale=Math.max(1,Math.round(scale))
+ song.scale=Math.max(1,Math.round(scale));song.fm=!!made
  song.info={notes:count,cut:+(cutTime*RUN/RATE).toFixed(1),smooth:Math.round(100*soft/rough),busy:+(busy/end).toFixed(1),most:maxLive,seconds:+(end*RUN/RATE).toFixed(1),events:song.bytes,peak,scale:Math.round(scale),...(made?{chips:{...chips.info,lost:made.lost,late:made.late,writes:made.count}}:{})}
  return song
 }
@@ -205,7 +205,7 @@ function moduleSum(bytes,sound){
   else break
  }
  const all=new Int16Array(sums.reduce((n,s)=>n+s.length,0));let q=0;for(const s of sums){all.set(s,q);q+=s.length}
- const k=v.getUint32(12);let over=0
+ const k=v.getUint16(14);let over=0
  return {sums:all,out:sound?Uint8Array.from(all,s=>{const i=s+over;let y=i*k+128>>8;if(y<-128||y>127){over=0;y=Math.max(-128,Math.min(127,y))}else{const a=(y<<8)-i*k,q=Math.round(Math.abs(a)/k);over=Math.min(126,q)*(a<0?1:-1)}return y+128}):null}
 }
 // Puts the mixer in the ROM and sends the four calls of the MOD player to it. The mixer gives way for a common MOD.
@@ -246,4 +246,11 @@ function installModules(rom,engine,at){
  v.setUint32(0x39f5e,at+44)
  const q=0x1bcbe;if(v.getUint16(q)!==0x2039||v.getUint32(q+2)!==0x1100c)throw Error('Núcleo incompatível com módulos')
  v.setUint16(q,0x4eb9);v.setUint32(q+2,at+40)
+ // C with up and down: the FM of a module too, and a word when a song has none. In a MIDI it is the level of the FM, as in the other songs (B is the one of the PCM).
+ const put=(p,was,...now)=>{if(was.some((x,i)=>v.getUint16(p+2*i)!==x))throw Error('Núcleo incompatível com módulos');now.forEach((x,i)=>v.setUint16(p+2*i,x))},to=n=>[at+n>>>16,at+n&65535],kind=[0x0c79,3,0xff,0xfa58]
+ for(const p of [0x1c00a,0x1c24a])put(p,kind,0x4eb9,...to(48),0x4e71)
+ put(0x1c292,[0x48e7,0xe000,0x343c,400],0x4ef9,...to(52),0x4e71)
+ put(0x1c276,[0x41fa,0x0571,0x6000],0x4ef9,...to(56));put(0x1c48e,kind,0x4eb9,...to(60),0x600c)
+ put(0x1c3bc,[0x4eb9,1,0x6742],0x4ef9,...to(64)) // the footer: version, time and track together
+ put(0x1c380,[0x0041,0x0010],0x0041,0x0040)
 }
