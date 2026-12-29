@@ -5,7 +5,7 @@ const sourceFormat=t=>(t.name.match(/\.(mid|midi|smf|rmi|vgm|vgz|xgc|xg2|mod|xm|
 const assets=new Map()
 async function loadAsset(name){
  const fluid=name.startsWith('fluid/')
- const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+(name==='sms.gz'?'?v=6':name==='module.bin'?'?v=1':'?v=05e')
+ const path=fluid?'../mdmidi/'+name:name.replace('.bin','.gz')+(name==='sms.gz'?'?v=6':name==='module.bin'?'?v=6':'?v=05e')
  if(!assets.has(path)){
   assets.set(path,(async()=>{
    const r=await fetch(path)
@@ -387,7 +387,7 @@ async function build(list,options){
  rom.fill(32,256,512);rom.set(enc.encode(ssf?'SEGA SSF':'SEGA MEGA DRIVE'),256)
  for(let p of [288,336])rom.set(enc.encode(clean(options.name||'MDMUSIC STUDIO 05').slice(0,48)),p)
  rom.set(enc.encode('J6'),400);rom.set(enc.encode('JUE'),496)
- installRomHelp(rom,typeof language==='string'?language:'pt')
+ installRomHelp(rom,typeof language==='string'?language:'pt',list.some(t=>t.kind===7))
  const size=ssf?limit*MiB:align(pos,256)
  checkROM(rom,parts)
  v.setUint32(416,0);v.setUint32(420,size-1);v.setUint32(424,0xff0000);v.setUint32(428,0xffffff)

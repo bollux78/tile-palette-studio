@@ -22,8 +22,8 @@ with sync_playwright() as pw:
     for f in a[1:]:
         name=pathlib.Path(f).name;subprocess.run(['ffmpeg','-y','-v','error','-i',f,'-t',str(S),'-ac','1','-ar','44100',tmp+'/r.wav'],check=True)
         with wave.open(tmp+'/r.wav') as w:R=np.frombuffer(w.readframes(1<<30),'<i2').astype(float)
-        i,b=p.evaluate("async([n,s])=>{const t=await moduleTrack(n,Uint8Array.from(atob(s),c=>c.charCodeAt(0))),w=moduleSum(t.bytes,true).out.subarray(0,13317*60);let o='';for(let i=0;i<w.length;i+=32768)o+=String.fromCharCode(...w.subarray(i,i+32768));return [t.mega,btoa(o)]}",[name,base64.b64encode(open(f,'rb').read()).decode()])
-        d=np.frombuffer(base64.b64decode(b),'u1').astype(float)-128;x=np.interp(np.arange(int(len(d)*44100/(53267/4)))*(53267/4)/44100,np.arange(len(d)),d);m=round(mark(parts(x),parts(R)),3)
+        i,b,rate=p.evaluate("async([n,s])=>{const t=await moduleTrack(n,Uint8Array.from(atob(s),c=>c.charCodeAt(0))),w=moduleSum(moduleMega(t.smp,false).bytes,true).out.subarray(0,Math.round(MD8.rate)*60);let o='';for(let i=0;i<w.length;i+=32768)o+=String.fromCharCode(...w.subarray(i,i+32768));return [t.mega,btoa(o),MD8.rate]}",[name,base64.b64encode(open(f,'rb').read()).decode()])
+        d=np.frombuffer(base64.b64decode(b),'u1').astype(float)-128;x=np.interp(np.arange(int(len(d)*44100/rate))*rate/44100,np.arange(len(d)),d);m=round(mark(parts(x),parts(R)),3)
         was=old.get(name);fail=was is not None and m<was-.02;bad+=fail;new[name]=m;print(f'{name[:44]:44} {m:.3f} {"antes %.3f"%was if was else "nova"} fora {i["cut"]} s de {i["seconds"]} {"REPROVADA" if fail else "ok"}',flush=True)
 if write:ref.write_text(json.dumps(new,indent=1,ensure_ascii=False)+'\n')
 print('REPROVADAS %d'%bad if bad else 'PASS %d'%len(a[1:]));sys.exit(bool(bad))

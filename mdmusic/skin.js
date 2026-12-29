@@ -115,8 +115,8 @@ function skinTitles(list,rom,table,start,end){
   v.setUint32(table+i*64+52,p)
   v.setUint16(p,txt.length);v.setUint16(p+2,Math.ceil((i+1)*28/list.length))
   const count='TRACK '+(i+1)+'/'+list.length
-  const label=versionNames(t),footer=x=>enc.encode((sourceFormat(t)+'  '+x).slice(0,37-count.length-1).padEnd(37-count.length)+count)
-  rom.set(footer(label.length>1?label[0]:t.kind<4&&t.chip&&!/^(YM2612|SN76489)/.test(t.chip)?(t.chip.includes('+')?t.chip:t.chip+' / YM2612'):t.kind===7?t.chip:t.kind===4?'4 CH':t.kind===5?'PCM MONO':'FM / PSG / PCM'),p+4)
+  const label=versionNames(t),footer=x=>enc.encode((sourceFormat(t).padEnd(t.alts?.length?3:0)+'  '+x).slice(0,37-count.length-1).padEnd(37-count.length)+count)
+  rom.set(footer(label.length>1?label[0]:t.kind<4&&t.chip&&!/^(YM2612|SN76489)/.test(t.chip)?(t.chip.includes('+')?t.chip:t.chip+' / YM2612'):t.kind===7?t.chip.replace(' · ',' '):t.kind===4?'4 CH':t.kind===5?'PCM MONO':'FM / PSG / PCM'),p+4)
   if(label.length>1){ // song+8 -> name 0, then address, size and name of each enhanced version
    const q=alloc(4+12*(label.length-1));v.setUint32(table+i*64+8,q);rom[table+i*64+61]=label.length-1
    label.forEach((x,j)=>{
