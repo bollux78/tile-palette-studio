@@ -230,3 +230,8 @@
 - MIDI: a engine já pulava; agora mostra o tempo (segundos em 0xff0816 na 04G, 0xff081a na 06E).
 - Rodapé: o tempo é uma mensagem que nunca sai (every_c, uma vez por segundo). Formato e canais foram para a linha 7 do player grande. C + START liga a repetição em todos.
 - Testar ROM: Genesis Plus GX do EmulatorJS só aceita 10 MiB (abria o menu do RetroArch); acima disso usa PicoDrive. Conferido: semelhança .85 a .97 entre os dois.
+
+## Conversão de músicas de samples mais rápida (28/12, 23:50)
+- sample-jobs.js + sample-worker.js: moduleTrack e sampleVersions em workers (núcleos menos 1, até 6), com os mesmos scripts da página. Sem worker, a página faz. O resultado de cada música fica guardado (t.smsMade): gerar de novo com as mesmas opções leva menos de 1 s.
+- samplesSN7: os picos só são refeitos nos trechos que mudaram; sampleRead tira seno e cosseno da soma dos ângulos. ROM idêntica byte a byte à de antes, 40% menos tempo em um núcleo.
+- `place` virou samplesPlace(x), fora do closure: uma música pronta é só dados.

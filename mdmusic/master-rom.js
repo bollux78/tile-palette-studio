@@ -79,7 +79,7 @@ async function masterVersions(t,kit,sn7,fm){
  // Samples of a tracker or of a sample chip: the SN76489 plays them, beside the FM part when the song has one (master-samples.js).
  if(hasSamples(t)){
   const s=t.kind<4?notesOfSong(masterSource(t),kit):null,own=s?.opll?.notes.filter(n=>n.c<9)||[] // the rest are samples
-  let x=null;try{x=await sampleVersions(t,own.length?{...s.opll,notes:own}:null,fm)}catch(e){console.info(t.name,e)}
+  let x=null;try{x=await versionsJob(t,own.length?{...s.opll,notes:own}:null,fm)}catch(e){console.info(t.name,e)}
   if(x)return own.length?{psg:sn7||!x.fm?arrangeSN7(s.sn7):null,fm:x.fm}:{psg:sn7||!x.fm?x.psg:null,fm:x.fm}
   if(t.kind>3)throw Error('sem notas: é uma gravação')
  }
@@ -96,12 +96,17 @@ async function buildMasterROM(list,{name='',sn7=true,fm=true,limit=4,progress=()
  masterCore??=loadAsset('sms.gz').then(b=>new Uint8Array(b)).catch(e=>{masterCore=null;throw e})
  const core=(await masterCore).slice(),songs=[],problems=[],kit=await fluidKit();if(!sn7&&!fm)sn7=true
  if(list.some(t=>t.raw))await loadSampleReader()
- for(let i=0;i<list.length;i++){
-  const t=list[i];progress(i/list.length*.95,'Convertendo · '+(i+1)+' de '+list.length+' · '+t.name);await new Promise(r=>setTimeout(r,0))
-  const title=t.name.replace(/\.[^.]+$/,'').replace(/_+/g,' ').replace(/^\d+\s*[-.\s]\s*/,'')
-  try{songs.push({name:title,...await masterVersions(t,kit,sn7,fm)})
-  }catch(e){console.info(t.name,e);problems.push(t.name+' — '+e.message)}
+ // Several at once: the songs of samples go to the workers (sample-jobs.js). The ROM keeps the order of the list.
+ const made=new Array(list.length),bad=[];let next=0,ready=0
+ async function one(){
+  while(next<list.length){
+   const i=next++,t=list[i];progress(ready/list.length*.95,'Convertendo · '+(ready+1)+' de '+list.length+' · '+t.name);await new Promise(r=>setTimeout(r,0))
+   const title=t.name.replace(/\.[^.]+$/,'').replace(/_+/g,' ').replace(/^\d+\s*[-.\s]\s*/,'')
+   try{made[i]={name:title,...await masterVersions(t,kit,sn7,fm)}}catch(e){console.info(t.name,e);bad[i]=t.name+' — '+e.message}
+   ready++
+  }
  }
+ await Promise.all(Array.from({length:CONVERTERS+1},one));songs.push(...made.filter(Boolean));problems.push(...bad.filter(Boolean))
  if(!songs.length)throw Error(problems.join('\n')||'sem notas')
  progress(.96,'Montando a ROM…');await new Promise(r=>setTimeout(r,0))
  // As many ROMs as the songs need: each one takes what fits, in the order of the playlist.

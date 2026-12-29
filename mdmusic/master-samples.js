@@ -7,7 +7,8 @@ const SMP_CPU=3579545,SMP_BANK=16384
 const SMP_MIX={4:{slot:480,n:5,fm:2},3:{slot:416,n:4,fm:1}}
 // The reader is large: only when a song needs it.
 let sampleReader=null
-const loadSampleReader=()=>sampleReader??=(async()=>{for(const f of ['rg-formats.js?v=1','rg-timbres.js?v=1'])await new Promise((ok,no)=>{const s=document.createElement('script');s.src=f;s.onload=ok;s.onerror=()=>no(Error('sem leitor de amostras'));document.head.append(s)})})().catch(e=>{sampleReader=null;throw e})
+const RG_SCRIPTS=['rg-formats.js?v=1','rg-timbres.js?v=1']
+const loadSampleReader=()=>sampleReader??=typeof RGVGM!=='undefined'?Promise.resolve():(async()=>{for(const f of RG_SCRIPTS)await new Promise((ok,no)=>{const s=document.createElement('script');s.src=f;s.onload=ok;s.onerror=()=>no(Error('sem leitor de amostras'));document.head.append(s)})})().catch(e=>{sampleReader=null;throw e})
 // Unreal keeps its music in a package (.umx): the module is inside, whole.
 function moduleInside(b){
  const at=(p,s)=>{for(let i=0;i<s.length;i++)if(b[p+i]!==s.charCodeAt(i))return false;return true}
@@ -218,14 +219,24 @@ function sampleScore(r){
   else if(e.k==='pitch')was.rate.push([t,was.of(was.isDrum?(e.dn??0):e.n)])
  }
  if(!notes.length)return null
+ for(const n of notes){delete n.of;delete n.isDrum} // only data stays: a score goes from worker to page
  const end=r.totalSamples?r.totalSamples/44100:r.seconds,loop=r.loopSamples>0?end-r.loopSamples/44100:-1
  return {end,loop,notes,other,pcm}
 }
 // Band-limited reading of a sample at any step, with its loop.
 function sampleRead(x,step,n,from=0,heard=step){ // heard: the step at which it will be played, for the filter
  const d=x.data,L=x.loop,E=x.end,w=8,c=Math.min(1,1/heard)*.88,o=new Float32Array(n),W=Math.ceil(w/c)
- const at=i=>i<0?0:i<E?d[i]:L<0?0:d[L+(i-L)%(E-L)]
- for(let i=0;i<n;i++){const p=from+i*step,a=Math.floor(p);let s=0,k=0;for(let j=a-W+1;j<=a+W;j++){const u=(p-j)*c,h=Math.abs(u)<w?(u?Math.sin(Math.PI*u)/(Math.PI*u):1)*(.5+.5*Math.cos(Math.PI*u/w)):0;s+=at(j)*h;k+=h}o[i]=k?s/k:0}
+ // The window of a sinc: the sine and the cosine of each point come from those of the first one, by the sum of the angles.
+ const at=i=>i<0?0:i<E?d[i]:L<0?0:d[L+(i-L)%(E-L)],K=2*W,A=Math.PI*c,B=A/w,sa=new Float64Array(K),ca=new Float64Array(K),sb=new Float64Array(K),cb=new Float64Array(K)
+ for(let j=0;j<K;j++){sa[j]=Math.sin(A*j);ca[j]=Math.cos(A*j);sb[j]=Math.sin(B*j);cb[j]=Math.cos(B*j)}
+ for(let i=0;i<n;i++){
+  const p=from+i*step,a=Math.floor(p)-W+1,u0=(p-a)*c,s1=Math.sin(Math.PI*u0),c1=Math.cos(Math.PI*u0),s2=Math.sin(Math.PI*u0/w),c2=Math.cos(Math.PI*u0/w),inside=a>=0&&a+K<=E;let s=0,k=0
+  for(let j=0;j<K;j++){
+   const u=u0-j*c;if(u>=w||u<=-w)continue
+   const h=(u>1e-9||u<-1e-9?(s1*ca[j]-c1*sa[j])/(Math.PI*u):1)*(.5+.5*(c2*cb[j]+s2*sb[j]));s+=(inside?d[a+j]:at(a+j))*h;k+=h
+  }
+  o[i]=k?s/k:0
+ }
  return o
 }
 // Score, and the frames of a YM2413 arrangement to play beside it -> song for buildMaster: {samples, end, loop, place(first bank)}.
@@ -329,19 +340,40 @@ function samplesSN7(score,{fm=null,voices=4,level=1}={}){
  // The sum as the mixer makes it: each voice comes one output after the one before.
  const mix=sums=>{const o=new Int16Array(turns*OUT+voices);for(const [f,n,vs] of sums)vs.forEach((v,k)=>{if(!v||!(v[4]>0))return;const [,p,pos,st,vol]=v,d=p.data,g=tables[vol];let x=pos-p.at*256;for(let i=f*OUT+k,e=i+n*OUT;i<e;i++,x+=st)o[i]+=g[d[x>>8]??128]});return o}
  const tables=G.map(g=>Int16Array.from({length:256},(_,a)=>Math.round((a-128)*g)))
- const peaks=sums=>{const m=mix(sums);return sums.map(([f,n])=>{let t=0;for(let i=f*OUT,e=i+n*OUT;i<e;i++)t=Math.max(t,m[i]<0?-m[i]-1:m[i]);return t})}
- let gain=1,r=pass(gain),p=peaks(r.sums);{const s=p.filter(x=>x>2).sort((a,b)=>a-b);gain=Math.min(1,122/(s[Math.floor(s.length*.93)]||1))*level}
+ // The same peaks, looking again only at the stretches that are not as they were in the last pass: their voices, or those of the one before.
+ const seen=new Map(),as=(a,b)=>{if(a===b)return true;for(let k=0;k<voices;k++){const x=a[k],y=b[k];if(x===y)continue;if(!x||!y||x[1]!==y[1]||x[2]!==y[2]||x[3]!==y[3]||x[4]!==y[4])return false}return true},room=new Int16Array(turns*OUT+voices)
+ const again=sums=>{
+  const out=new Array(sums.length);let was=null
+  for(let i=0;i<sums.length;i++){
+   const [f,n,vs]=sums[i],e=seen.get(f)
+   if(e&&e.n===n&&as(e.vs,vs)&&(was?e.was&&e.was[1]===was[1]&&as(e.was[2],was[2]):!e.was)){out[i]=e.peak;e.vs=vs;e.was=was}
+   else{
+    const m=n*OUT;room.fill(0,0,m)
+    if(was)for(let k=1;k<voices;k++){const v=was[2][k];if(!v||!(v[4]>0))continue;const d=v[1].data,g=tables[v[4]],st=v[3];let x=v[2]-v[1].at*256+(was[1]*OUT-k)*st;for(let j=0;j<k&&j<m;j++,x+=st)room[j]+=g[d[x>>8]??128]}
+    for(let k=0;k<voices;k++){const v=vs[k];if(!v||!(v[4]>0))continue;const d=v[1].data,g=tables[v[4]],st=v[3];let x=v[2]-v[1].at*256;for(let j=k;j<m;j++,x+=st)room[j]+=g[d[x>>8]??128]}
+    let t=0;for(let j=0;j<m;j++){const y=room[j];if(y>t)t=y;else if(-y-1>t)t=-y-1}
+    out[i]=t;seen.set(f,{n,vs,was,peak:t})
+   }
+   was=sums[i]
+  }
+  return out
+ }
+ let gain=1,r=pass(gain),p=again(r.sums);{const s=p.filter(x=>x>2).sort((a,b)=>a-b);gain=Math.min(1,122/(s[Math.floor(s.length*.93)]||1))*level}
  let cuts=0;for(let k=0;k<60;k++){
-  r=pass(gain);p=peaks(r.sums);let bad=0
+  r=pass(gain);p=again(r.sums);let bad=0
   p.forEach((m,i)=>{if(m<=127)return;bad++;const vs=[...r.sums[i][2],...(i?r.sums[i-1][2]:[])].filter(Boolean).sort((a,b)=>b[4]-a[4]);for(const v of vs.slice(0,k>12?5:2)){if(!cut.has(v[0])||cut.get(v[0])<=k*.5+1)cut.set(v[0],(cut.get(v[0])||0)+(m>170?1:.5))}})
   cuts=cut.size;if(!bad)break;if(k>30)gain*=.93
  }
  const seq=[];r=pass(gain,seq)
- const info={notes:sorted.length,lost:r.lost,gain:+(20*Math.log10(gain)).toFixed(1),cut:cuts,over:peaks(r.sums).filter(m=>m>127).length,peak:Math.max(...p),bytes:[...waves.values()].reduce((a,w)=>a+w.pieces.reduce((x,p)=>x+p.data.length,0),0)}
+ const info={notes:sorted.length,lost:r.lost,gain:+(20*Math.log10(gain)).toFixed(1),cut:cuts,over:again(r.sums).filter(m=>m>127).length,peak:Math.max(...p),bytes:[...waves.values()].reduce((a,w)=>a+w.pieces.reduce((x,p)=>x+p.data.length,0),0)}
  // What the console should sound like: signed 8 bits at .rate.
  const wave=()=>Int8Array.from(mix(pass(gain).sums))
- const place=(bank,pool=new Map())=>{ // pool: samples that are in the ROM already, by content
-  const banks=[],where=new Map(),all=[...waves.values()].flatMap(w=>w.pieces).sort((a,b)=>b.data.length-a.data.length)
+ return {samples:true,fm:!!fm,down:fm?SMP_FM.down:0,drums:SMP_FM.drums,psg:true,end:Math.round(score.end*60),loop:score.loop>=0?1:-1,frames:[],wave,rate:RATE,voices,info,parts:{pieces:[...waves.values()].flatMap(w=>w.pieces),seq,turns}}
+}
+// The song in the banks of the ROM, from the first free one. pool: the samples that are there already.
+function samplesPlace({parts:{pieces,seq,turns},voices,info}){
+ return (bank,pool=new Map())=>{ // pool: samples that are in the ROM already, by content
+  const banks=[],where=new Map(),all=[...pieces].sort((a,b)=>b.data.length-a.data.length)
   for(const p of all){
    let h=p.data.length;for(let i=0;i<p.data.length;i++)h=Math.imul(h^p.data[i],16777619)>>>0
    const id=h+'/'+p.data.length,old=pool.get(id);if(old&&old.data.every((v,i)=>v===p.data[i])){where.set(p,old.at);continue}
@@ -367,6 +399,5 @@ function samplesSN7(score,{fm=null,voices=4,level=1}={}){
   song.at(-1).push(END);info.score=song.reduce((a,s)=>a+s.length,0)
   return {banks:[...banks.map(b=>b.data),...song],start:[bank+first,0x8000],loop:lp}
  }
- return {samples:true,fm:!!fm,down:fm?SMP_FM.down:0,drums:SMP_FM.drums,psg:true,end:Math.round(score.end*60),loop:score.loop>=0?1:-1,frames:[],place,wave,rate:RATE,voices,info}
 }
 if(typeof module!=='undefined')module.exports={sampleScore,samplesSN7}

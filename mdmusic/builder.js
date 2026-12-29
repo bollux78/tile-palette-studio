@@ -190,7 +190,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
  }else if(ext==='xg2'){
   kind=3;if(bytes.length>0x1fff00||bytes[0]!==16||(bytes[1]&242)||!le(4)||!le(6)||256*(1+le(2)+le(4)+le(6))>bytes.length)throw Error('XG2 incompatível')
  }else if(['xm','s3m','it','mptm','umx'].includes(ext)||ext==='mod'&&!['M.K.','M!K!','4CHN','FLT4'].includes(String.fromCharCode(...bytes.slice(1080,1084)))){
-  return moduleTrack(name,bytes)
+  return moduleJob(name,bytes)
  }else if(ext==='mod'){
   kind=4
   if(!['M.K.','M!K!','4CHN','FLT4'].includes(String.fromCharCode(...bytes.slice(1080,1084)))||!bytes[950]||bytes[950]>128)throw Error('Use MOD ProTracker de 4 canais')
