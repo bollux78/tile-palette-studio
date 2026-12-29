@@ -62,6 +62,7 @@ function render(){
   function btn(text,title,fn){let b=document.createElement('button');b.textContent=text;showTitle(b,title);b.onclick=()=>{if(!busy)fn(b)};row.append(b)}
   if(t.kind===2||t.kind===3)btn('↓','Salvar para SD',()=>download(t.bytes,t.name.replace(/\.[^.]+$/,t.kind===3?'.xg2':'.xgc')))
   if(canMIDI(full)&&full.kind!==1)btn('MID','Baixar em MIDI (.mid)',async()=>{try{download(trackMIDI(full,await fluidKit()),full.name.replace(/\.[^.]+$/,'')+'.mid')}catch(e){tell(full.name+' — '+e.message,true)}})
+  if(canMIDI2(full))btn('MID+','MIDI da versão enhanced: todos os canais do YM2413 + SN7',async()=>{try{download(await trackMIDI2(full,await fluidKit()),full.name.replace(/\.[^.]+$/,'')+' (YM2413 + SN7).mid')}catch(e){tell(full.name+' — '+e.message,true)}})
   if(full.kind!==5)btn('FUR','Baixar para o Furnace (.fur)',b=>packSongs({fur:true},b,b,'FUR',[{...full,alts:[]}]))
   for(let [sym,j] of [['▲',i-1],['▼',i+1]])if(tracks[j])btn(sym,'Mover',()=>{tracks.splice(i,1);tracks.splice(j,0,full);render()})
   if(onMaster()&&canPickVoices(full))btn('♪','Escolher os timbres do YM2413',()=>openTimbre(full))
