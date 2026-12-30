@@ -63,7 +63,7 @@ async function sampleVersions(t,own,wantFM){
  if(!rest.length)return own?null:{psg:full(),fm:null}
  let part=null,shift=0
  if(own){
-  part=arrangeOPLL(own,t.voices)
+  part=arrangeOPLL({...own,fmToms:true},t.voices) // the SN76489 is busy with the samples
   // The arrangement counts its time from its own first step: the notes that both have say how far apart they are.
   const on=new Float64Array(Math.ceil(score.end*60)+200);for(const e of score.other)if(e*60<on.length-1)on[Math.round(e*60)]++
   const hit=[],was=new Uint8Array(16);part.frames.forEach((f,i)=>{for(const x of f?.order||[])if(x.kind==='fm')for(let k=0;k<x.bytes.length;k+=2)if((x.bytes[k]&0xf0)===0x20){const c=x.bytes[k]&15,d=x.bytes[k+1]&16;if(d&&!was[c])hit.push(i);was[c]=d}})
@@ -77,7 +77,7 @@ async function sampleVersions(t,own,wantFM){
  else if(shared&&!shared.info.moved&&!drums.length)shared=shareVoices(score,{...split,rest},.35) // or nothing would be left for the YM2413
  const extra=shared?.info.moved?sharedNotes(shared.fm,split.kinds,end,split.full):[]
  if(extra.length)rest=shared.keep
- if(drums.length||extra.length)part=arrangeOPLL({...(own||{raw:true,marked:true}),notes:[...(own?.notes||extra),...drums],end,loop},t.voices)
+ if(drums.length||extra.length)part=arrangeOPLL({...(own||{raw:true,marked:true}),fmToms:true,notes:[...(own?.notes||extra),...drums],end,loop},t.voices)
  if(extra.length&&shared.soft){let rhythm=false;for(const f of part.frames)for(const o of f?.order||[])if(o.kind==='fm')for(let i=0;i<o.bytes.length;i+=2){const r=o.bytes[i],v=o.bytes[i+1];if(r===14)rhythm=!!(v&32);if(r>=0x30&&r<(rhythm?0x36:0x39))o.bytes[i+1]=v&0xf0|Math.min(15,(v&15)+shared.soft)}}
  if(!part)return {psg:full(),fm:null}
  if(!rest.length)return {psg:plain(split,end,loop,drums),fm:part} // everything went to the YM2413

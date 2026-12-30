@@ -91,7 +91,38 @@ function stretch50(s){
  const g=f=>Math.round(f*1.2),frames=[];s.frames.forEach((x,f)=>{if(x)frames[g(f)]=x})
  return {...s,frames,end:g(s.end),loop:s.loop>=0?g(s.loop):s.loop}
 }
-async function masterVersions(t,kit,sn7,fm){
+// The tom of the MSX games of Micro Cabin (Xak, Path to the Fort): a square wave whose period grows 40 units at each of its six steps, while
+// it gets a little softer. It takes the tone of the SN76489 that is heard the least at that moment, which comes back afterwards. The tokens of
+// its own ('tom') sound also when the listener turns off the tones of the chip.
+const MSX_TOM={grow:40,vol:[0,0,1,1,2,2]}
+function withToms(s){
+ const {square}=s,at=[...square.keys()].filter(f=>f<s.end).sort((a,b)=>a-b),per=[0,0,0],vol=[15,15,15],frames=s.frames.slice();let latch=0,chip=-1,ch=-1,from=0,tom=null,next=0
+ // The volumes ahead, to choose the tone.
+ const V=[0,1,2].map(()=>new Uint8Array(s.end).fill(15));{const v=[15,15,15];for(let f=0;f<s.end;f++){for(const x of s.frames[f]?.order||[])if(x.kind==='psg')for(const d of x.bytes)if((d&0x90)===0x90&&d<0xe0)v[d>>5&3]=d&15;for(let c=0;c<3;c++)V[c][f]=v[c]}}
+ for(let f=0;f<s.end;f++){
+  const own=s.frames[f]?.order||[],order=[],raw=[],back=[];let end=false
+  if(ch>=0&&(f-from>=MSX_TOM.vol.length||f===at[next]||f===s.loop))end=true
+  const old=ch;if(end)ch=-1
+  if(f===at[next]){tom=square.get(f);next++;from=f;let best=-1,most=-1;for(let c=2;c>=0;c--){let q=0;for(let t=0;t<6&&f+t<s.end;t++)q+=V[c][f+t];if(q>most){most=q;best=c}}ch=best}
+  if(end&&old!==ch){raw.push(0x9f|old<<5)}
+  const mine=ch
+  if(end&&old!==ch)back.push(old)
+  for(const x of own){
+   if(x.kind!=='psg'){order.push(x);if(x.kind!=='fm')chip=-1;continue}
+   const b=[];for(const d of x.bytes){
+    if(d&128)latch=d>>4&7;const c=latch>>1;if(c<3){if(latch&1)vol[c]=d&15;else per[c]=d&128?per[c]&0x3f0|d&15:per[c]&15|(d&63)<<4}
+    if(c<3&&(c===mine||back.includes(c)))continue
+    if(!(d&128)&&chip!==latch)b.push(128|latch<<4|(latch&1?vol[c]:per[c]&15));b.push(d);chip=latch}
+   if(b.length)order.push({kind:'psg',bytes:b})}
+  if(ch>=0){const t=f-from,N=Math.min(1023,Math.round(111861/tom.hz)+MSX_TOM.grow*t);raw.push(0x80|ch<<5|N&15,N>>4,0x90|ch<<5|Math.min(14,MSX_TOM.vol[t]+Math.round(1.5*tom.v)));chip=-1}
+  if(raw.length)order.push({kind:'tom',bytes:raw})
+  for(const c of back){order.push({kind:'psg',bytes:[0x80|c<<5|per[c]&15,per[c]>>4,0x90|c<<5|vol[c]]});chip=c*2+1}
+  if(order.length)frames[f]={order};else delete frames[f]
+ }
+ return {...s,frames,square:null}
+}
+async function masterVersions(...a){const x=await versionsOf(...a);return x.fm?.square?{...x,fm:withToms(x.fm)}:x}
+async function versionsOf(t,kit,sn7,fm){
  if(t.slow){const x=await masterVersions({...t.slow,voices:t.voices},kit,sn7,fm);return {...x,psg:stretch50(x.psg),fm:stretch50(x.fm)}}
  await loadChips()
  if(t.master){

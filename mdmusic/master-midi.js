@@ -189,15 +189,15 @@ const OPLL_HIT={35:16,36:16,38:8,40:8,37:8,39:8,41:4,43:4,45:4,47:4,48:4,50:4,42
 const opllOwn=n=>n.pick?null:n.patch?n.patch.own:OPLL_BANK[n.p],opllFixed=n=>n.pick||(n.patch?n.patch.fixed:OPLL_GM[n.p]),opllGain=n=>n.patch?n.patch.gain:OPLL_GAIN[n.p]||1
 // How much louder than the original each instrument is, in steps of 3 dB: measured (sound-match.js), or by ear. And its octave.
 const opllLevel=n=>n.own?opllOwn(n).v:!n.pick&&n.patch?.fixedLevel!==undefined?n.patch.fixedLevel:OPLL_LEVEL[opllFixed(n)],opllOct=n=>n.own?opllOwn(n).o:!n.pick&&n.patch?.fixedOct||0
-// Snares made of the snare of the rhythm mode at a better pitch and a short noise in a free voice. The voice starts on one instrument and
-// goes to the flute (4) with the key still down: the strong feedback of the flute, met with the envelope of another sound, becomes noise.
-// Found by VGM Studio, of Denjhang Liu (MIT); these pitches and levels were searched here against a real snare, in two emulations of the
-// chip. p: instruments. k: notes of the first steps. v: level of each step. sd: level of the rhythm one. reg: its pitch.
-const OPLL_SNARES=[null,{p:[14,4],k:[48,43,47],v:[0,1,2,3,3,4,5,5,6,7,9,14],sd:0,reg:[30,5]}]
-let opllSnare=0 // 0: the one of the chip, as Sega used it: the best by ear (user, 29/12). The others are a choice of the page
+// The snare as the MSX games of Micro Cabin made it (The Tower of Gazzel, Xak): the snare of the rhythm mode so low that only its noise is
+// left, together with the bass drum, both with a pitch that falls 10 units at every step. It takes no voice.
+const MSX_SNARE={from:172,step:10,last:2,block:6}
+let opllSnare=0 // 0: the one of the chip, as Sega used it (user, 29/12). 1: the one of the MSX (user, 30/12). A choice of the page
+let opllTom=0 // 0: tom of the FM (approved by the user, 30/12). 1: the one of the MSX, a square wave of the SN76489 (withToms, master-rom.js)
 // psg: register writes of the SN76489 by step, played beside the FM as they are.
 // voices: {lead, bass, rest}: instruments 1 to 15 chosen by the user; 0 or nothing leaves the choice to the program.
-function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=false},voices=null){
+function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=false,fmToms=false},voices=null){
+ const squareToms=opllTom&&!fmToms
  const {S,lead}=smsRank(notes),mel=notes.filter(n=>n.c!==9).sort((x,y)=>y.r-x.r||x.a-y.a),drums=notes.filter(n=>n.c===9&&OPLL_HIT[n.k]).sort((x,y)=>x.a-y.a),rhythm=drums.length>0,CH=rhythm?6:9
  if(voices)for(const n of mel)n.pick=voices[n.c===lead?'lead':S.get(n.c).bass>.6?'bass':'rest']||0
  const T=Array.from({length:CH},()=>[]);let lost=0
@@ -230,19 +230,11 @@ function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=
   slot.push({p:x.p,patch:x.n.patch,a:x.a,z:x.z+tail});custom.add(x.c);for(const n of x.l)n.own=true}
  // Free channels repeat the lead with the same instrument, ten steps later and a little sharp: echo and width at once,
  // as in the MSX and Master System music written by hand for this chip. Taken by phrase, so it does not come and go.
- const held=Array.from({length:CH},()=>new Uint8Array(end+16)),snare=OPLL_SNARES[opllSnare],cracks=new Map() // time of the voices that the snares take
- if(rhythm&&snare){
-  const times=[...new Set(drums.filter(n=>OPLL_HIT[n.k]===8&&n.k!==37&&n.k!==39).map(n=>n.a))].sort((a,b)=>a-b)
-  times.forEach((f,i)=>{
-   const room=Math.min(12,(times[i+1]??1e9)-f-1,end-f-2);if(room<4||f<1)return;let best=null
-   for(let c=CH-1;c>=0;c--){let n=0;while(n<room&&!T[c].some(x=>x.a<=f+n+1&&x.e>=f+n-(n?0:1)))n++;if(n>=4&&(!best||n>best[1]))best=[c,n]}
-   if(best){held[best[0]].fill(1,f-1,f+best[1]+1);cracks.set(f,best)}
-  })
- }
+ const held=Array.from({length:CH},()=>new Uint8Array(end+16)) // time of the voices that the toms take
  // A tom falls in pitch for a tenth of a second. The one of the rhythm mode is a short whistle at five times its frequency, so a free channel
  // plays it (instrument 5, the closest one to the toms of the YM2612); without one, the rhythm mode does it, at the right pitch.
  const TOM_HZ={41:135,43:157,45:185,47:210,48:227,50:260},tomHz=k=>TOM_HZ[k]||185*2**((Math.max(40,Math.min(64,k))-45)/12),tomAt=(x,t)=>{const [a,b]=x.tomHz||[tomHz(x.k),tomHz(x.k)*.68];return 69+12*Math.log2((b+(a-b)*Math.exp(-t/3.5))/440)},toms=new Map()
- if(rhythm){
+ if(rhythm&&!squareToms){
   const times=[...new Map(drums.filter(n=>OPLL_HIT[n.k]===4).map(n=>[n.a,n]))].sort((x,y)=>x[0]-y[0])
   times.forEach(([f,x],i)=>{
    const room=Math.min(x.tomLong||10,10,(times[i+1]?.[0]??1e9)-f-1,end-f-2);if(room<3||f<1)return;let best=null
@@ -250,6 +242,7 @@ function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=
    if(best){held[best[0]].fill(1,f-1,f+best[1]+1);toms.set(f,best)}
   })
  }
+ const square=new Map() // toms for the SN76489: step -> {v: 3 dB under the loudest, hz}
  const isHeld=(c,a,z)=>{for(let f=Math.max(0,a);f<Math.min(end,z);f++)if(held[c][f])return true;return false}
  let echo=0;const lines=[];if(!raw)for(const n of placed.filter(n=>n.c===lead).sort((x,y)=>x.a-y.a)){const l=lines.at(-1);if(l&&n.a-l.at(-1).e<30&&n.a-l[0].a<480)l.push(n);else lines.push([n])}
  for(const l of lines){
@@ -298,21 +291,21 @@ function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=
  if(rhythm){
   // Pitches of the drums as Yamaha recommends. A piece is released one step before it is struck again.
   F[0].set.push([0x16,0x20],[0x17,0x50],[0x18,0xc0],[0x26,5],[0x27,5],[0x28,1],[0x0e,0x20])
-  const at=new Map();for(const n of drums){const x=at.get(n.a)||at.set(n.a,{m:0,v:[15,15,15,15,15],tom:0}).get(n.a),m=OPLL_HIT[n.k],i=[16,8,4,2,1].indexOf(m),soft=(n.k===44||n.k===42?2:n.k===51||n.k===53||n.k===59?1:0);x.m|=m;x.v[i]=Math.min(x.v[i],Math.round((smsLoud(n,n.a)-drumTop)/3)+soft);if(m===4)x.tom=n;if(m===8)x.sn=n.k}
+  const at=new Map();for(const n of drums){if(squareToms&&OPLL_HIT[n.k]===4){const v=Math.round((smsLoud(n,n.a)-drumTop)/3),y=square.get(n.a);if(!y||v<y.v)square.set(n.a,{v,hz:n.tomHz?.[0]||tomHz(n.k)});continue}const x=at.get(n.a)||at.set(n.a,{m:0,v:[15,15,15,15,15],tom:0}).get(n.a),m=OPLL_HIT[n.k],i=[16,8,4,2,1].indexOf(m),soft=(n.k===44||n.k===42?2:n.k===51||n.k===53||n.k===59?1:0);x.m|=m;x.v[i]=Math.min(x.v[i],Math.round((smsLoud(n,n.a)-drumTop)/3)+soft);if(m===4)x.tom=n;if(m===8)x.sn=n.k}
+  if(opllSnare)for(const x of at.values())if(x.m&8&&[38,40].includes(x.sn)){x.fall=true;x.kick=!!(x.m&16);x.m|=16}
+  const order=[...at.keys()].sort((x,y)=>x-y),later=(f,m)=>{for(const g of order)if(g>f&&at.get(g).m&m)return g;return end}
   const vol=[0,1,1,3,2] // by ear (29/12): between 3 and 6 dB over the first ones, [2,2,3,4,4]
-  const now=[15,15,15,15,15];let keep=0,low=false
-  for(const f of [...at.keys()].sort((x,y)=>x-y)){
+  const now=[15,15,15,15,15];let keep=0,low=false,hatBack=0
+  for(const f of order){
    const x=at.get(f);if(f>0&&keep){keep&=~x.m;F[f-1].set.push([0x0e,0x20|keep])}
-   x.v.forEach((v,i)=>{if(x.m&[16,8,4,2,1][i])now[i]=Math.min(15,v+vol[i])})
-   const crack=x.m&8&&snare&&[38,40].includes(x.sn)?snare:null
-   if(crack){
-    const base=now[1],[c,n]=cracks.get(f)||[-1];now[1]=Math.min(15,base+crack.sd-(c<0?1:0));low=true;F[f].set.push([0x17,crack.reg[0]],[0x27,crack.reg[1]])
-    let lv=-1,lp=-1;if(c>=0)for(let t=0;t<n;t++){
-     const at=f+t,v=crack.p[Math.min(1,t)]<<4|Math.min(15,base-1+crack.v[t]),p=pitch(crack.k[Math.min(2,t)],0)
-     if(v!==lv)F[at].set.push([0x30+c,lv=v]);if(p!==lp)(t?F[at].set:F[at].on).push([0x10+c,p&255],[0x20+c,0x10|p>>8]);lp=p
-    }
-    if(c>=0)F[f+n].off.push(c)
-   }else if(low&&x.m&9){low=false;F[f].set.push([0x17,0x50],[0x27,5])}
+   x.v.forEach((v,i)=>{if(x.m&[16,8,4,2,1][i]&&v<15)now[i]=Math.min(15,v+vol[i])})
+   if(x.fall){
+    const under=Math.max(0,now[1]-2);now[0]=x.kick?Math.min(now[0],under):under;low=true
+    const hat=Math.max(f+4,later(f,1)) // the hi-hat has the pitch of the snare: it gets its own back
+    for(let t=0,z=later(f,24);f+t<z;t++){const n=Math.max(MSX_SNARE.last,MSX_SNARE.from-MSX_SNARE.step*t);F[f+t].set.push([0x16,n],[0x26,MSX_SNARE.block]);if(f+t<hat)F[f+t].set.push([0x17,n],[0x27,0]);if(n===MSX_SNARE.last)break}
+    hatBack=hat
+   }else if(low&&x.m&24){low=false;F[f].set.push([0x16,0x20],[0x26,5],[0x17,0x50],[0x27,5])}
+   else if(low&&x.m&1&&f>=hatBack)F[f].set.push([0x17,0x50],[0x27,5])
    F[f].set.push([0x36,now[0]],[0x37,now[4]<<4|now[1]],[0x38,now[2]<<4|now[3]])
    const own=x.m&4&&toms.get(f);if(own){
     const [c,n]=own;x.m&=~4;F[f].set.push([0x30+c,5<<4|Math.max(0,now[2]-1)]);let lp=-1
@@ -330,6 +323,6 @@ function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=
   const sn=psg?.[f];if(o.length||sn?.length){const order=[];if(sn?.length)for(let i=0;i<sn.length;i+=64)order.push({kind:'psg',bytes:sn.slice(i,i+64)});for(let i=0;i<o.length;i+=128)order.push({kind:'fm',bytes:o.slice(i,i+128)});frames[f]={order}}
  }
  // Nothing rings over the jump.
- return {fm:true,psg:!!psg,end,loop,frames,info:{notes:mel.length,lost,echo,custom:[...custom],channels:S.size,own:Math.round(100*placed.filter(n=>n.own).length/placed.length),drums:drums.length,snares:[cracks.size,drums.filter(n=>n.k===38||n.k===40).length],patches:new Set(slot.map(s=>s.p)).size,lead,marked}}
+ return {fm:true,psg:!!psg,end,loop,frames,...(square.size&&{square}),info:{notes:mel.length,lost,echo,custom:[...custom],channels:S.size,own:Math.round(100*placed.filter(n=>n.own).length/placed.length),drums:drums.length,patches:new Set(slot.map(s=>s.p)).size,lead,marked}}
 }
 if(typeof module!=='undefined')module.exports={smsNotes,midiToSN7,midiToOPLL,arrangeSN7,arrangeOPLL}

@@ -194,7 +194,7 @@ function songButtons(){
 }
 
 async function makeMaster(list){
- smsMix=+$('smsMix').value;smsBoth=$('smsBoth').checked;smpLean=$('smsLead').value==='1'?.35:0;opllSnare=+$('smsSnare').value
+ smsMix=+$('smsMix').value;smsBoth=$('smsBoth').checked;smpLean=$('smsLead').value==='1'?.35:0;opllSnare=+$('smsSnare').value;opllTom=+$('smsTom').value
  render();lock(true);const button=$('go');button.classList.add('active');button.setAttribute('aria-busy','true')
  try{
   const name=$('romName').value.trim(),r=await buildMasterROM(as50()?list.map(at50):list,{name,sn7:$('smsSN7').checked,fm:$('smsFM').checked,limit:+$('smsLimit').value,progress:(p,label)=>{const n=Math.floor(p*100);$('goFill').style.width=n+'%';show($('goLabel'),'Gerando ROM · '+n+'%');tell(label)}})

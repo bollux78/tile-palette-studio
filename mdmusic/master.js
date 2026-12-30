@@ -2,6 +2,7 @@
 // MDMusic, GPL-3.0-or-later. Nothing is translated here: the chips are the ones the songs were written for.
 const SMS_TICK=735,SMS_BANK=16384 // one step of the player: a 60th of a second in VGM samples
 // VGM -> {fm, psg, end, loop, frames: [[bytes of one token], ...] by step}. Null when the song has other chips.
+const SMS_EXTRA={noise:0xc1,few:0xc2,tom:0xc3} // commands of the player for bytes of the SN76489 that button 2 treats apart
 function smsSong(b){
  const v=new DataView(b.buffer,b.byteOffset,b.length),u=p=>p+4<=b.length?v.getUint32(p,true):0,version=u(8)
  let p=version>=0x150&&u(52)?52+u(52):64
@@ -42,7 +43,7 @@ const smsTokens=s=>{ // {bytes, mark: loop starts here}
  const flush=()=>{while(wait>0){const n=Math.min(64,wait);o.push({bytes:[n-1]});wait-=n}}
  for(let f=0;f<s.end;f++){
   if(f===s.loop){flush();o.push({mark:true})}
-  if(s.frames[f]){flush();for(const x of s.frames[f].order)o.push({bytes:x.kind==='noise'||x.kind==='few'?[x.kind==='noise'?0xc1:0xc2,x.bytes.length,...x.bytes]:[(x.kind==='psg'?0x3f:0x7f)+x.bytes.length/(x.kind==='fm'?2:1),...x.bytes]})}
+  if(s.frames[f]){flush();for(const x of s.frames[f].order)o.push({bytes:x.kind in SMS_EXTRA?[SMS_EXTRA[x.kind],x.bytes.length,...x.bytes]:[(x.kind==='psg'?0x3f:0x7f)+x.bytes.length/(x.kind==='fm'?2:1),...x.bytes]})}
   wait++
  }
  flush();o.push({bytes:[255],stop:true});return o

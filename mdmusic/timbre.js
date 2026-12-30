@@ -4,7 +4,7 @@ const OPLL_NAMES=['Automático','Violino','Violão','Piano','Flauta','Clarinete'
 // First seconds of a converted song as a VGM, for the emulator of the page (recorder.js).
 function masterVGMFile(s,seconds=25){
  const n=Math.min(s.end,seconds*60),d=[];let wait=0;const flush=()=>{while(wait>0){const k=Math.min(65535,wait);d.push(0x61,k&255,k>>8);wait-=k}}
- for(let f=0;f<n;f++){if(s.frames[f]){flush();for(const o of s.frames[f].order)if(o.kind==='psg')for(const x of o.bytes)d.push(0x50,x);else for(let i=0;i<o.bytes.length;i+=2)d.push(0x51,o.bytes[i],o.bytes[i+1])}wait+=735}
+ for(let f=0;f<n;f++){if(s.frames[f]){flush();for(const o of s.frames[f].order)if(o.kind!=='fm')for(const x of o.bytes)d.push(0x50,x);else for(let i=0;i<o.bytes.length;i+=2)d.push(0x51,o.bytes[i],o.bytes[i+1])}wait+=735}
  flush();d.push(0x66);const b=new Uint8Array(64+d.length),v=new DataView(b.buffer);b.set([86,103,109,32]);v.setUint32(4,b.length-4,true);v.setUint32(8,0x150,true);v.setUint32(12,3579545,true);v.setUint32(16,3579545,true);v.setUint32(24,n*735,true);v.setUint16(40,9,true);b[42]=16;v.setUint32(52,12,true);b.set(d,64);return b
 }
 const say_=s=>typeof language==='string'&&language==='en'?toEnglish(s):s
