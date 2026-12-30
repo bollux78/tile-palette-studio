@@ -87,7 +87,8 @@ function drumWave(h){
  return r
 }
 // kit: Fluid drums for the FM ENHANCED version; levels follow the original rhythm.
-function segaFM(b,kit=null){
+// more: hits that the song plays on another chip (msxDrums, msx.js).
+function segaFM(b,kit=null,more=null){
  if(b.length<64||b[0]!==86||b[1]!==103||b[2]!==109||b[3]!==32)return null
  const v=new DataView(b.buffer,b.byteOffset,b.length),u=p=>v.getUint32(p,true),version=u(8)
  const clock=u(16)&0x3fffffff
@@ -143,9 +144,9 @@ function segaFM(b,kit=null){
    const inst=state[48+c]>>4,k=inst||'0:'+state.slice(0,8).join();usedCh[c].set(k,(usedCh[c].get(k)||0)+1)
   }
  }
- const used=usedCh.flatMap((m,c)=>m.size?[c]:[]),normal=rhythmUsed?5:6,dual=used.length>normal
+ const used=usedCh.flatMap((m,c)=>m.size?[c]:[]),dac=rhythmUsed||!!more?.length,normal=dac?5:6,dual=used.length>normal
  // 4. YM2612 slots. pair -1: whole channel, 0: S1>S2, 1: S3>S4 (FM3 special mode).
- const slots=[{ch:0},{ch:1},{ch:3},{ch:4}];if(!rhythmUsed)slots.push({ch:5})
+ const slots=[{ch:0},{ch:1},{ch:3},{ch:4}];if(!dac)slots.push({ch:5})
  for(const s of slots)s.pair=-1
  if(dual)slots.push({ch:2,pair:0},{ch:2,pair:1});else slots.push({ch:2,pair:-1})
  for(const s of slots)Object.assign(s,{owner:-1,on:false,since:-1})
@@ -184,6 +185,12 @@ function segaFM(b,kit=null){
   }
   // Volumes are normally written with the hit, sometimes just after it in the same update.
  }
+ for(const x of more||[]){
+  const d={kick:0,snare:1,tom:2,hat:4}[x.kind],t=tick(x.time);if(hits.some(h=>h.d===d&&Math.abs(h.t-t)<3))continue
+  let fn=(x.hz||0)*524288/49716,bl=0;while(fn>=511.5&&bl<7){fn/=2;bl++}
+  hits.push({d,vol:Math.max(0,Math.min(15,1+Math.round(x.db/3))),f:[[0x120,2],[0x150,2],d===2?[Math.round(fn),bl]:[0x1c0,0]],t,hold:99,late:[]})
+ }
+ hits.sort((x,y)=>x.t-y.t)
  // Many songs fire the tom with every bass drum to thicken it. The Fluid kick does not need it.
  if(kit){
   const bd=new Set(hits.filter(h=>h.d===0).map(h=>h.t)),toms=hits.filter(h=>h.d===2)

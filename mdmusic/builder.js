@@ -96,7 +96,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   // Our own VGM with drums: the mixed DAC data has no samples to find. The XG2 of the same song has them.
   if(tags?.by==='MDMusic Studio'&&bytes[64]===0x67)throw Error('VGM feito aqui, com o PCM já misturado: use o XG2 ou o XGC da mesma música')
   bytes=vgmLevels(vgmHonest(bytes))
-  const msx=vgmMSX(bytes);if(msx)bytes=msx
+  const plain=bytes,msx=vgmMSX(bytes);if(msx)bytes=msx
   master=masterVGM(bytes) // the Master System plays this one as it is
   const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length),n=v.getUint32(24,true)
   const start=v.getUint32(8,true)>=0x150&&v.getUint32(52,true)?52+v.getUint32(52,true):64
@@ -137,7 +137,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
    }catch(e){if(e.final)throw e;console.info('Bateria nova indisponível · '+name+' · '+e.message)}
   }else if(cd||dual||fm||psg){
    chip=fm?msx?'YM2413 + AY-3-8910':'YM2413':dual?'SN76489 x2':psg?'SN76489':'';ext='xgc'
-   if(fm)alts=[segaFM(source,await fluidKit())]
+   if(fm){const d=msx&&msxDrums(plain);alts=[segaFM(d?vgmMSX(plain,d):source,await fluidKit(),d?.hits)]}
    if(dual)alts=[segaPSG2(source,1),segaPSG2(source,2,await fluidKit())]
    if(psg)alts=[segaPSG(source,true),segaPSG(source,true,await fluidKit())]
    bytes=cd||dual||fm||psg
