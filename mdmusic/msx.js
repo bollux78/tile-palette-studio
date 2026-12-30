@@ -1,9 +1,7 @@
 // MSX songs with the YM2413 (MSX-MUSIC, FM-PAC) and the PSG of the computer at once: the AY-3-8910 becomes the SN76489 of the Sega consoles
 // inside the VGM, and from there on it is a song of the Master System with its FM Unit. The YM2413 is not touched. MDMusic, GPL-3.0-or-later.
 // Both PSGs have three squares and a noise and, at the clock of the MSX, divide it alike: the notes keep their exact pitch.
-let MSX_PSG=-1.3 // dB added to the PSG
-const MSX_LOW=8 // dB: a pulse of 1/16 has less power than a square
-let MSX_BASS=true // notes under 109 Hz on the periodic noise, at their pitch
+const MSX_PSG=-1.3 // dB added to the PSG
 // dB below the top of each volume of the AY-3-8910, as measured by the emulator writers; the YM2149 goes down 3 dB at a time.
 const AY_DB=[99,37.3,33.8,30.7,27.5,24.2,21.4,17.3,15.4,11.5,9.1,6.9,4.9,3.3,1.4,0]
 function vgmMSX(b){
@@ -28,20 +26,16 @@ function vgmMSX(b){
    if(on&&db<99){notes++;if(N>1023)low++}
    tones.push({on:on&&db<99,N,db})
   }
-  let mode=-1,bass=-1
-  // The SN76489 has no tone under 109 Hz, but its noise, made periodic, repeats every 16 steps of the third voice: the loudest low note goes
-  // there. There is one noise: when the song has a hiss at the same time, the louder of the two stays.
-  if(MSX_BASS)for(let c=0;c<3;c++)if(tones[c].on&&tones[c].N>1023&&(bass<0||tones[c].db<tones[bass].db))bass=c
-  if(bass>=0&&hiss<99&&MSX_BASS!==2&&hiss<tones[bass].db)bass=-1
-  if(bass>=0){const x=tones[bass];if(bass<2)tones[bass]=tones[2];tones[2]={on:false};tone(2,Math.max(1,Math.round(x.N/16)));mode=7;hiss=Math.max(0,x.db-MSX_LOW)}
+  let mode=-1
+  // The SN76489 has no tone under 109 Hz: lower notes go one octave up. Its periodic noise reaches them, but it sounds harsh (rejected by ear).
   for(const x of tones)if(x.on){while(x.N>1023)x.N/=2;x.N=Math.max(1,Math.round(x.N))}
-  if(hiss<99&&bass<0){
+  if(hiss<99){
    const rate=Math.max(1,R[6]&31)
    // With the third voice free its divider gives the noise the very pitch it had.
    if(!tones[2].on){mode=3;tone(2,Math.max(1,Math.round(SN/base*rate)))}else mode=rate<23?0:rate<46?1:2
   }
   tones.forEach((x,c)=>{if(x.on)tone(c,x.N);level(c,x.on?att(x.db):15)})
-  if(mode>=0&&last[3]!==mode){last[3]=mode;put([0x50,mode===7?0xe3:0xe4|mode])}
+  if(mode>=0&&last[3]!==mode){last[3]=mode;put([0x50,0xe4|mode])}
   level(3,mode<0?15:att(hiss))
  }
  // Up to the time z: the envelope moves by itself.
