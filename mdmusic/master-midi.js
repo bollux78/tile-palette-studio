@@ -221,7 +221,13 @@ function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=
   let cur=null;for(const n of placed.filter(n=>n.c===c).sort((x,y)=>x.a-y.a)){if(!cur||n.a-cur.z>=10||n.a-cur.a>480&&n.a-cur.z>=0||n.p!==cur.p){cur={c,p:n.p,n,a:n.a,z:n.e,l:[]};phrases.push(cur)}cur.l.push(n);cur.z=Math.max(cur.z,n.e)}
  }
  for(const x of phrases)x.w=opllGain(x.n)*(x.c===lead?2.5:1)*x.l.reduce((s,n)=>s+Math.max(1,60+n.r)*Math.min(40,n.e-n.a),0)/(x.z-x.a+tail) // gain for each moment it takes
- for(const x of phrases.sort((x,y)=>y.w-x.w)){if(!opllOwn(x.n)||opllGain(x.n)<=.3||slot.some(s=>s.p!==x.p&&s.a<x.z+tail&&x.a<s.z))continue;slot.push({p:x.p,a:x.a,z:x.z+tail});custom.add(x.c);for(const n of x.l)n.own=true}
+ for(const x of phrases.sort((x,y)=>y.w-x.w)){if(!opllOwn(x.n)||opllGain(x.n)<=.3)continue
+  const busy=slot.filter(s=>s.p!==x.p&&s.a<x.z+tail&&x.a<s.z)
+  if(busy.length){
+   const q=x.n.patch&&!x.n.pick&&busy.every(s=>s.p===busy[0].p)&&busy[0].patch?lentVoice(x.n.patch,busy[0].patch):null;if(!q)continue
+   slot.push({p:busy[0].p,patch:busy[0].patch,a:x.a,z:x.z+tail});custom.add(x.c);for(const n of x.l){n.own=true;n.patch=q}continue
+  }
+  slot.push({p:x.p,patch:x.n.patch,a:x.a,z:x.z+tail});custom.add(x.c);for(const n of x.l)n.own=true}
  // Free channels repeat the lead with the same instrument, ten steps later and a little sharp: echo and width at once,
  // as in the MSX and Master System music written by hand for this chip. Taken by phrase, so it does not come and go.
  const held=Array.from({length:CH},()=>new Uint8Array(end+16)),snare=OPLL_SNARES[opllSnare],cracks=new Map() // time of the voices that the snares take
@@ -231,6 +237,17 @@ function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=
    const room=Math.min(12,(times[i+1]??1e9)-f-1,end-f-2);if(room<4||f<1)return;let best=null
    for(let c=CH-1;c>=0;c--){let n=0;while(n<room&&!T[c].some(x=>x.a<=f+n+1&&x.e>=f+n-(n?0:1)))n++;if(n>=4&&(!best||n>best[1]))best=[c,n]}
    if(best){held[best[0]].fill(1,f-1,f+best[1]+1);cracks.set(f,best)}
+  })
+ }
+ // A tom falls in pitch for a tenth of a second. The one of the rhythm mode is a short whistle at five times its frequency, so a free channel
+ // plays it (instrument 5, the closest one to the toms of the YM2612); without one, the rhythm mode does it, at the right pitch.
+ const TOM_HZ={41:135,43:157,45:185,47:210,48:227,50:260},tomHz=k=>TOM_HZ[k]||185*2**((Math.max(40,Math.min(64,k))-45)/12),tomAt=(x,t)=>{const [a,b]=x.tomHz||[tomHz(x.k),tomHz(x.k)*.68];return 69+12*Math.log2((b+(a-b)*Math.exp(-t/3.5))/440)},toms=new Map()
+ if(rhythm){
+  const times=[...new Map(drums.filter(n=>OPLL_HIT[n.k]===4).map(n=>[n.a,n]))].sort((x,y)=>x[0]-y[0])
+  times.forEach(([f,x],i)=>{
+   const room=Math.min(x.tomLong||10,10,(times[i+1]?.[0]??1e9)-f-1,end-f-2);if(room<3||f<1)return;let best=null
+   for(let c=CH-1;c>=0;c--){let n=0;while(n<room&&!held[c][f+n]&&!T[c].some(x=>x.a<=f+n+1&&x.e>=f+n-(n?0:1)))n++;if(n>=3&&(!best||n>best[1]))best=[c,n]}
+   if(best){held[best[0]].fill(1,f-1,f+best[1]+1);toms.set(f,best)}
   })
  }
  const isHeld=(c,a,z)=>{for(let f=Math.max(0,a);f<Math.min(end,z);f++)if(held[c][f])return true;return false}
@@ -281,7 +298,7 @@ function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=
  if(rhythm){
   // Pitches of the drums as Yamaha recommends. A piece is released one step before it is struck again.
   F[0].set.push([0x16,0x20],[0x17,0x50],[0x18,0xc0],[0x26,5],[0x27,5],[0x28,1],[0x0e,0x20])
-  const at=new Map();for(const n of drums){const x=at.get(n.a)||at.set(n.a,{m:0,v:[15,15,15,15,15],tom:0}).get(n.a),m=OPLL_HIT[n.k],i=[16,8,4,2,1].indexOf(m),soft=(n.k===44||n.k===42?2:n.k===51||n.k===53||n.k===59?1:0);x.m|=m;x.v[i]=Math.min(x.v[i],Math.round((smsLoud(n,n.a)-drumTop)/3)+soft);if(m===4)x.tom=n.k;if(m===8)x.sn=n.k}
+  const at=new Map();for(const n of drums){const x=at.get(n.a)||at.set(n.a,{m:0,v:[15,15,15,15,15],tom:0}).get(n.a),m=OPLL_HIT[n.k],i=[16,8,4,2,1].indexOf(m),soft=(n.k===44||n.k===42?2:n.k===51||n.k===53||n.k===59?1:0);x.m|=m;x.v[i]=Math.min(x.v[i],Math.round((smsLoud(n,n.a)-drumTop)/3)+soft);if(m===4)x.tom=n;if(m===8)x.sn=n.k}
   const vol=[0,1,1,3,2] // by ear (29/12): between 3 and 6 dB over the first ones, [2,2,3,4,4]
   const now=[15,15,15,15,15];let keep=0,low=false
   for(const f of [...at.keys()].sort((x,y)=>x-y)){
@@ -297,7 +314,11 @@ function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=
     if(c>=0)F[f+n].off.push(c)
    }else if(low&&x.m&9){low=false;F[f].set.push([0x17,0x50],[0x27,5])}
    F[f].set.push([0x36,now[0]],[0x37,now[4]<<4|now[1]],[0x38,now[2]<<4|now[3]])
-   if(x.m&4){const p=pitch({41:41,43:43,45:45,47:48,48:50,50:53}[x.tom]||Math.max(45,Math.min(64,x.tom)),0);F[f].set.push([0x18,p&255],[0x28,p>>8])}
+   const own=x.m&4&&toms.get(f);if(own){
+    const [c,n]=own;x.m&=~4;F[f].set.push([0x30+c,5<<4|Math.max(0,now[2]-1)]);let lp=-1
+    for(let t=0;t<n;t++){const p=pitch(tomAt(x.tom,t),0);if(p!==lp)(t?F[f+t].set:F[f].on).push([0x10+c,p&255],[0x20+c,0x10|p>>8]);lp=p}
+    F[f+n].off.push(c)
+   }else if(x.m&4)for(let t=0;t<6&&f+t<end&&(!t||!at.has(f+t));t++){const p=pitch(tomAt(x.tom,t)-12*Math.log2(5),0);F[f+t].set.push([0x18,p&255],[0x28,p>>8])}
    keep|=x.m;F[f].on.push([0x0e,0x20|keep])
   }
  }

@@ -206,7 +206,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   bytes=wavPCM(bytes,rate)
  }else throw Error('Formato desconhecido')
  if(kind===5)return finishPCM(name,bytes,rate,hq)
- const t={name,bytes,kind,rate,chip,alts,recorded,tags,master,score:cdScore,few:few&&alts.length>0,raw:recorded||cdScore||rawSamples?rawVGM:kind===4?bytes:null};const d=trackDuration(t);t.duration=d.ms===null&&vgmDuration?vgmDuration:d;return t
+ const t={name,bytes,kind,rate,chip,alts,recorded,tags,master,score:cdScore,dac:rawVGM&&kind!==4?dacStream(rawVGM):null,few:few&&alts.length>0,raw:recorded||cdScore||rawSamples?rawVGM:kind===4?bytes:null};const d=trackDuration(t);t.duration=d.ms===null&&vgmDuration?vgmDuration:d;return t
 }
 // Last look before the ROM leaves: no part over another one, and each one still as it was written.
 function checkROM(rom,parts){

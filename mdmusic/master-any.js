@@ -57,6 +57,48 @@ function drumOfKit(x,rate,kit){
  // The bright pieces lose their top octave on the way to the ROM (hi-hat: .74), but nothing else comes near them (.26).
  return best>.8||best>.55&&best>second*2?KIT_NOTE[name]:null
 }
+// What a sample of the song itself (not of the kit of the page) sounds like: is it bright, how loud, the pitch when it starts and later, its length.
+function drumShape(x,rate){
+ const n=x.length;let mean=0;for(let i=0;i<n;i++)mean+=x[i]/n
+ const y=Float64Array.from(x,v=>v-mean),win=Math.round(rate*.01),env=[];for(let i=0;i<n;i+=win){let s=0,m=0;for(let j=i;j<Math.min(n,i+win);j++){s+=y[j]*y[j];m++}env.push(Math.sqrt(s/m))}
+ const top=Math.max(...env),at=env.indexOf(top);let end=at;while(end<env.length&&env[end]>top*.2)end++
+ const share=(a,b,f)=>{const N=2048,re=new Float64Array(N),im=new Float64Array(N),m=Math.min(N,b-a);for(let i=0;i<m;i++)re[i]=y[a+i]*(.5-.5*Math.cos(2*Math.PI*(i+.5)/m));fmdFFT(re,im);let s=0,q=0,best=0,hz=0;for(let i=2;i<N/2;i++){const p=re[i]**2+im[i]**2,k=i*rate/N;s+=p;if(k>f)q+=p;if(k>65&&k<500&&p>best){best=p;hz=k}}return [s?q/s:0,hz]}
+ const from=Math.max(0,at-1)*win,half=Math.min(n,from+Math.round(rate*.05)),[bite]=share(0,Math.min(n,2048),1500),[,a]=share(from,half,0),[,b]=share(Math.min(half,Math.max(0,n-512)),Math.min(n,Math.max(half,end*win)),0)
+ return {bite,loud:top,hz:[a,Math.min(a,Math.max(a*.6,b||a))],long:Math.max(3,Math.round((end-at)*.6))}
+}
+// Drums that the game mixes while they play (Golden Axe III) are one stream: the VGM jumps in its data dozens of times in a second and no
+// piece is a hit. Then this is the whole sound of the DAC, and streamDrums looks for the hits in it.
+function dacStream(b){
+ if(b.length<256||b[0]!==0x56)return null
+ const v=new DataView(b.buffer,b.byteOffset,b.length),RATE=13317,walk=f=>{
+  let p=v.getUint32(8,true)>=0x150&&v.getUint32(52,true)?52+v.getUint32(52,true):64,t=0,at=0,data=null
+  while(p<b.length){const c=b[p]
+   if(c===0x66)break
+   if(c===0x67){const n=v.getUint32(p+3,true);if(b[p+2]===0&&!data)data=b.subarray(p+7,p+7+n);p+=7+n}
+   else if(c===0x61){t+=v.getUint16(p+1,true);p+=3}else if(c===0x62){t+=735;p++}else if(c===0x63){t+=882;p++}
+   else if(c>=0x70&&c<0x80){t+=(c&15)+1;p++}else if(c>=0x80&&c<0x90){f(t,data?.[at++]??128);t+=c&15;p++}
+   else if(c===0xe0){at=v.getUint32(p+1,true);f(t,-1);p+=5}
+   else if(c===0x52||c===0x53){if(c===0x52&&b[p+1]===0x2a)f(t,b[p+2]);p+=3}
+   else if(c>=0x90&&c<0x96)p+=[5,5,6,11,2,5][c-0x90]
+   else if(c>=0x30&&c<0x40||c===0x4f||c===0x50)p+=2
+   else if(c>=0x40&&c<0x4f||c>=0x51&&c<0x60||c>=0xa0&&c<0xc0)p+=3
+   else if(c>=0xc0&&c<0xe0)p+=4
+   else if(c>0xe0)p+=5
+   else return -1
+  }return t}
+ let jumps=0;const end=walk((t,x)=>{if(x<0)jumps++});if(end<44100||jumps<300||jumps/(end/44100)<40)return null
+ const x=new Int8Array(Math.ceil(end/44100*RATE)+1);let last=0,from=0;walk((t,y)=>{if(y<0)return;const q=Math.floor(t/44100*RATE);x.fill(last,from,q);from=q;last=y-128});x.fill(last,from);return {x,rate:RATE}
+}
+function streamDrums(s,kit){
+ if(!s.dac)return null
+ const {x:dac,rate}=s.dac,n=Math.min(dac.length,Math.ceil(s.end/s.hz*rate)),y=Float64Array.from(dac.subarray(0,n))
+ let low=0;for(let i=0;i<n;i++){low+=(y[i]-low)*.02;y[i]-=low}
+ const w=Math.round(rate/s.hz),env=[];for(let i=0;i+w<=n;i+=w){let q=0;for(let j=i;j<i+w;j++)q+=y[j]*y[j];env.push(Math.sqrt(q/w))}
+ const top=[...env].sort((a,b)=>b-a)[Math.floor(env.length*.02)]||1,at=[];
+ for(let i=0;i<env.length;i++){const before=Math.min(...env.slice(Math.max(0,i-3),i),i?1e9:0);if(env[i]>top*.18&&env[i]>before*1.9&&env[i]>=(env[i-1]||0)*1.25&&(!at.length||i-at[at.length-1]>=5))at.push(i)}
+ const list=at.map((g,i)=>{const x=y.slice(g*w,Math.min(n,(at[i+1]??1e9)*w,g*w+Math.round(rate*.35)));return {g,x:Int8Array.from(x,v=>Math.max(-127,Math.min(127,v)))}}).filter(h=>h.x.length>200)
+ return list
+}
 function drumOfSample(x,rate,kit=null){
  if(x.length<80||x.length>rate*1.6)return null
  const known=kit&&drumOfKit(x,rate,kit);if(known)return known
@@ -66,6 +108,7 @@ function drumOfSample(x,rate,kit=null){
  if(f.centre>2200&&f.decay>9&&f.tone<.4)return 49
  if(f.f0>140&&f.f0<300&&f.decay<9&&f.high>.03)return 38
  if(f.low>.4&&f.f0<95&&f.decay>8&&f.centre>280)return 41
+ if(f.tone>.55&&f.centre<900&&f.f0>140&&f.f0<300&&drumShape(x,rate).bite>.06)return 38 // a snare with a body: a tom has nothing up there
  if(f.tone>.55&&f.centre<900&&f.f0>95)return f.f0<125?41:f.f0<165?45:f.f0<230?48:f.f0<420?50:null
  if(f.low>.4||f.centre<450)return 36
  return 38
@@ -171,7 +214,7 @@ function notesOfScore(score,end,scale=null,known=null){ // known: instruments al
 }
 // {frames, plays, samples, end, loop, hz, rate} -> the notes that the arrangers take, for each kind of ROM.
 function notesOfSong(s,kit=null){
- const step=g=>Math.round(g*SMS_HZ/s.hz),end=Math.max(60,step(s.end)),loop=s.loop>=0?Math.min(step(s.loop),end-1):-1,notes=[],patches=new Map(),st=[new Uint8Array(256),new Uint8Array(256)],live=new Array(6).fill(null)
+ const step=g=>Math.round(g*SMS_HZ/s.hz),end=Math.max(60,step(s.end)),loop=s.loop>=0?Math.min(step(s.loop),end-1):-1,notes=[],patches=new Map(),heardLater=[],st=[new Uint8Array(256),new Uint8Array(256)],live=new Array(6).fill(null)
  const hz=c=>{const q=st[c>2?1:0],k=c%3,y=q[0xa4+k]<<8|q[0xa0+k];return (y&2047)*2**(y>>11&7)*7670454/144/2**21},db=c=>{const v=live[c].voice,q=st[c>2?1:0];return (q[0x40+[0,8,4,12][v.main]+c%3]&127)*.75}
  const key=x=>69+12*Math.log2(x/440),X=d=>10**(-d/26)
  const close=(c,f)=>{const n=live[c];if(!n?.note)return;n.note.z=Math.max(n.note.a+1,f);notes.push(n.note);n.note=null},off=(c,f)=>{close(c,f);live[c]=null}
@@ -196,7 +239,7 @@ function notesOfSong(s,kit=null){
     if(live[c])continue
     const q=st[c>2?1:0],voice=opnVoice(q,c%3),base=hz(c);if(base<8)continue
     let id='';for(const o of [0,4,8,12])for(const r of [0x30,0x40,0x50,0x60,0x70,0x80])id+=(r===0x40&&o===[0,8,4,12][voice.main]?0:q[r+o+c%3])+',';id+=q[0xb0+c%3]&63
-    if(!patches.has(id))patches.set(id,{...matchPatch(opnPatch(voice),voice,q,c%3),id:128+patches.size});live[c]={note:null,voice,patch:patches.get(id)};start(c,f);touched.add(c)
+    if(!patches.has(id)){patches.set(id,{...opnPatch(voice),id:128+patches.size});heardLater.push([patches.get(id),voice,q.slice(),c%3])}live[c]={note:null,voice,patch:patches.get(id)};start(c,f);touched.add(c)
    }else{st[w[0]-0x52][w[1]]=w[2];const r=w[1];if(r>=0x40&&r<0x50||r>=0xa0&&r<0xa7)touched.add((w[0]===0x53?3:0)+(r&3))}
   }
   for(const c of touched){const n=live[c];if(!n)continue;const h=hz(c),level=db(c)
@@ -223,10 +266,30 @@ function notesOfSong(s,kit=null){
   const rate=(nr&3)<3?nr&3:sn[2].p<24?0:sn[2].p<48?1:2;if(nv<15)noise[f]={r:rate,v:nv,h:nh}
  }
  for(let c=0;c<6;c++)off(c,end);for(const x of sn)if(x.n){x.n.z=end;notes.push(x.n)}
+ // Each sound is compared as the song plays it: at its usual pitch and for as long as its notes last.
+ for(const [p,voice,q,c] of heardLater){
+  const l=notes.filter(n=>n.patch===p);if(!l.length)continue
+  const mid=f=>{const x=l.map(f).sort((a,b)=>a-b);return x[x.length>>1]},m=matchPatch(p,voice,q,c,440*2**((mid(n=>n.k)-69)/12)/p.heard,mid(n=>n.z-n.a)/SMS_HZ),id=p.id;if(m!==p)Object.assign(p,m,{id})
+ }
  // 50 Hz songs leave steps without a picture of the noise.
  if(s.hz!==60)for(let f=1;f<end;f++)noise[f]??=noise[f-1]&&noise[f+1]?noise[f-1]:undefined
- const cd=s.score?notesOfScore(s.score,end,scaleOf(notes)):null,kinds=cd?[]:s.samples.map(x=>drumOfSample(x,s.rate,kit)),hits=cd?cd.hits:[];if(cd)notes.push(...cd.notes)
- else for(const [g,,id] of s.plays)if(id&&kinds[id-1])hits.push({c:9,k:kinds[id-1],v:127,a:step(g),z:step(g)+2,p:0,V:[[0,1]],B:[[0,0]],s:0})
+ const cd=s.score?notesOfScore(s.score,end,scaleOf(notes)):null,stream=cd?null:streamDrums(s,kit),kinds=cd||stream?[]:s.samples.map(x=>drumOfSample(x,s.rate,kit)),hits=cd?cd.hits:[];if(cd)notes.push(...cd.notes)
+ else{
+  // Samples of the song itself keep how loud they are among those of their kind, and a tom its pitch.
+  const rateOf=stream?s.dac.rate:s.rate,all=stream?stream.map(h=>({...h,k:drumOfSample(h.x,rateOf,kit)})):s.samples.map((x,i)=>({x,k:kinds[i]})),loudest={},shape=all.map(h=>h.k&&!(kit&&drumOfKit(h.x,rateOf,kit))?drumShape(h.x,rateOf):null)
+  all.forEach((h,i)=>{if(shape[i])loudest[h.k]=Math.max(loudest[h.k]||0,shape[i].loud)})
+  // A song without a bass drum has one that is higher than usual: the low tom that is heard all the time.
+  const times=all.map(()=>0);if(stream)times.fill(1);else for(const p of s.plays)if(p[2])times[p[2]-1]++
+  const sum=f=>all.reduce((n,h,i)=>n+(h.k&&f(h,i)?times[i]:0),0),total=sum(()=>true)
+  if(!stream&&total>=24&&sum(h=>h.k===36)<total*.03){
+   const low=[41,43,45,47,48].map(k=>[sum((h,i)=>h.k===k&&shape[i]&&shape[i].hz[0]<185),k]).sort((a,b)=>b[0]-a[0])[0]
+   // Without a snare either, a blow above 140 Hz is the snare (Global Gladiators).
+   const mine=(h,i)=>h.k===low[1]&&shape[i]&&shape[i].hz[0]<185,as=sum(h=>h.k===38||h.k===40)<total*.03&&sum((h,i)=>mine(h,i)&&shape[i].hz[0]>140)>low[0]*.5?38:36
+   if(low[0]>total*.25){const l=all.map(mine);loudest[as]=0;all.forEach((h,i)=>{if(l[i])h.k=as;if(h.k===as&&shape[i])loudest[as]=Math.max(loudest[as],shape[i].loud)})}
+  }
+  const hit=(i,g)=>{const h=all[i],q=shape[i];if(h.k)hits.push({c:9,k:h.k,v:127,a:step(g),z:step(g)+2,p:0,V:[[0,q?X(Math.min(15,20*Math.log10(loudest[h.k]/q.loud))):1]],B:[[0,0]],s:0,...(q&&h.k>40&&h.k<51&&{tomHz:q.hz,tomLong:q.long})})}
+  if(stream)stream.forEach((h,i)=>hit(i,h.g));else for(const [g,,id] of s.plays)if(id)hit(id-1,g)
+ }
  const fm=notes.filter(n=>(n.c<6||n.c>19)&&n.a<end),all=[...notes.filter(n=>n.a<end),...hits.filter(n=>n.a<end)]
  if(!notes.length&&!hits.length&&!noise.some(Boolean))throw Error('sem notas para o Master System')
  return {sn7:{notes:all,end,loop,raw:true,noise,marked:true},opll:fm.length||hits.length?{notes:[...fm,...all.filter(n=>n.c===9)],end,loop,raw:true,marked:true,psg:any>4?psg:null}:null,info:{sampled:cd?.notes.length||0,cd:cd?.kinds,fm:fm.length,psg:notes.length-fm.length,hits:hits.length,kinds,patches:patches.size}}
@@ -242,7 +305,7 @@ function rhythmHits(s){
 }
 // The song of a track. FM drums come from the enhanced version, where the page has already told them from the notes.
 function masterSource(t){
- const read=t.kind===3?songOfXG2:songOfXGC,s=read(t.bytes);s.score=t.score;const keys=x=>x.frames.reduce((n,f)=>n+(f||[]).filter(w=>w[1]===0x28&&w[2]&0xf0).length,0)
+ const read=t.kind===3?songOfXG2:songOfXGC,s=read(t.bytes);s.score=t.score;s.dac=t.dac;const keys=x=>x.frames.reduce((n,f)=>n+(f||[]).filter(w=>w[1]===0x28&&w[2]&0xf0).length,0)
  if(!s.plays.length&&t.alts?.length&&/^YM/.test(t.chip))for(const b of t.alts)try{const x=read(b);if(x.plays.length&&keys(x)<keys(s)*.98)return x}catch{}
  return s
 }
