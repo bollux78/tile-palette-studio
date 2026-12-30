@@ -95,7 +95,7 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   tags=vgmTags(bytes)
   // Our own VGM with drums: the mixed DAC data has no samples to find. The XG2 of the same song has them.
   if(tags?.by==='MDMusic Studio'&&bytes[64]===0x67)throw Error('VGM feito aqui, com o PCM já misturado: use o XG2 ou o XGC da mesma música')
-  bytes=vgmHonest(bytes)
+  bytes=vgmLevels(vgmHonest(bytes))
   master=masterVGM(bytes) // the Master System plays this one as it is
   const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length),n=v.getUint32(24,true)
   const start=v.getUint32(8,true)>=0x150&&v.getUint32(52,true)?52+v.getUint32(52,true):64
@@ -143,13 +143,13 @@ async function parseFile(name,bytes,rate=14700,hq=false){
   }else{
    const used=vgmScan(source);if(used[0x52]+used[0x53]<4&&used[0x50]<4)throw Error('chips sem tradução')
    chip='YM2612';const plan=fmdPlan(source,await fluidKit());let direct=false
-   try{bytes=await convertVGM(source).catch(()=>convertVGM(vgmTonePairs(source)));ext='xg2'}catch(e){
+   try{bytes=await convertDAC(source,fmdNotes(source)?.notes);ext='xg2'}catch(e){
     console.info('XGM2 recusou · '+name+' · '+e.message)
     if(!fmdNotes(source)||fmdNotes(source).dac)throw e
     bytes=mdXGC(source);ext='xgc';direct=true
    }
    if(plan)try{
-    alts=[direct?mdXGC(plan.vgm,drumBank(plan.hits.map(h=>({...h,t:3+Math.round(h.time/735),stop:h.stop&&3+Math.round(h.stop/735)})),plan.kit)):xg2AddDrums(await convertVGM(plan.vgm).catch(()=>convertVGM(vgmTonePairs(plan.vgm))),plan)]
+    alts=[direct?mdXGC(plan.vgm,drumBank(plan.hits.map(h=>({...h,t:3+Math.round(h.time/735),stop:h.stop&&3+Math.round(h.stop/735)})),plan.kit)):xg2AddDrums(await convertDAC(plan.vgm,plan.info.notes),plan)]
    }catch(e){if(e.final)throw e;console.info('FM ENHANCED indisponível · '+name+' · '+e.message)}
    // 32X: the PWM takes the DAC when the YM2612 does not use it.
    if(vgmScan(whole)[0xb2]>200&&!direct&&!fmdNotes(source)?.dac)try{

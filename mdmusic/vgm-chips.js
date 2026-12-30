@@ -27,6 +27,13 @@ function vgmHonest(b){
  if(!drop.length)return b
  const x=b.slice(),w=new DataView(x.buffer);for(const p of drop)w.setUint32(p,0,true);return x
 }
+// Some games (Golden Axe III) leave bit 7 on in the levels of the YM2612. The chip has only seven bits there; the driver of the
+// console takes the number as it is, finds it too soft and silences the voice.
+function vgmLevels(b){
+ const v=new DataView(b.buffer,b.byteOffset,b.length);let p=v.getUint32(8,true)>=0x150&&v.getUint32(52,true)?52+v.getUint32(52,true):64,x=null
+ while(p<b.length&&b[p]!==0x66){if((b[p]===0x52||b[p]===0x53)&&b[p+1]>>4===4&&b[p+2]&128)(x??=b.slice())[p+2]&=127;const n=vgmLength(b,p);if(!n)break;p+=n}
+ return x||b
+}
 // Does it bring samples of its own: a ROM or a stream of any chip that plays them (the DAC of the YM2612 aside)?
 function vgmSamples(b){
  const v=new DataView(b.buffer,b.byteOffset,b.length);let p=v.getUint32(8,true)>=0x150&&v.getUint32(52,true)?52+v.getUint32(52,true):64

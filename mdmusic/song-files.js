@@ -30,6 +30,16 @@ function mixNotes(notes,end){
  }
  return out
 }
+// The samples of the pieces: kinds = [{f: first frame, n: frames}].
+function mixRender(x,kinds,half,gain){
+ const F=MIX_FRAME
+ // Each piece goes a little past its end, until the next one enters.
+ const HZ=half?13317/2:13317,k=MIX/HZ,R=Math.ceil(8*k),h=Float32Array.from({length:R*32+1},(_,i)=>{const u=i/32,z=Math.PI*u/k*.96;return (z?Math.sin(z)/z:1)*(.5+.5*Math.cos(Math.PI*u/R))})
+ return kinds.map(({f,n})=>{const m=Math.ceil((n/59.9227*HZ+60)/256)*256,o=new Int8Array(m);let e=0
+  for(let i=0;i<m;i++){const p=f*F+i*k,a=Math.ceil(p-R),b=Math.floor(p+R);let s=0,w=0;for(let j=a;j<=b;j++){const c=h[Math.abs(j-p)*32|0];w+=c;s+=(x[j]||0)*c}
+   let y=s/w*gain;const q=Math.abs(y);if(q>110)y=Math.sign(y)*(110+17*Math.tanh((q-110)/17));o[i]=Math.max(-127,Math.min(127,Math.round(y)))}
+  return o})
+}
 // The mix as pieces for one PCM channel: {samples, plays: [[frame, 0, number, half]], half}. gain: steps of the driver for an amplitude of 1.
 function mixPieces(x,frames,loop,gain){
  const F=MIX_FRAME,power=new Float64Array(frames),sig=new Float32Array(frames*8)
@@ -50,12 +60,7 @@ function mixPieces(x,frames,loop,gain){
  const fits=(p,half)=>p.kinds.length<=(half?60:120)&&p.size*222.3*(half?.5:1)+p.kinds.length*300<0x1fff00-160000
  let best=null;for(const half of [false,true]){for(const s of [...steps,192,256,360,540]){const p=plan(s);if(fits(p,half)&&(!best||p.size+p.kinds.length*2<best.size+best.kinds.length*2))best={...p,half}}if(best)break}
  if(!best)throw Error('as amostras da música não cabem nos 2 MiB do driver')
- // Each piece goes a little past its end, until the next one enters.
- const HZ=best.half?13317/2:13317,k=MIX/HZ,R=Math.ceil(8*k),h=Float32Array.from({length:R*32+1},(_,i)=>{const u=i/32,z=Math.PI*u/k*.96;return (z?Math.sin(z)/z:1)*(.5+.5*Math.cos(Math.PI*u/R))})
- const samples=best.kinds.map(({f,n})=>{const m=Math.ceil((n/59.9227*HZ+60)/256)*256,o=new Int8Array(m);let e=0
-  for(let i=0;i<m;i++){const p=f*F+i*k,a=Math.ceil(p-R),b=Math.floor(p+R);let s=0,w=0;for(let j=a;j<=b;j++){const c=h[Math.abs(j-p)*32|0];w+=c;s+=(x[j]||0)*c}
-   let y=s/w*gain;const q=Math.abs(y);if(q>110)y=Math.sign(y)*(110+17*Math.tanh((q-110)/17));o[i]=Math.max(-127,Math.min(127,Math.round(y)))}
-  return o})
+ const samples=mixRender(x,best.kinds,best.half,gain)
  return {samples,half:best.half,plays:best.plays.map(([f,id])=>[f,0,id,best.half]),step:best.step,seconds:best.size/60}
 }
 // Writes [time in 1/44100 s, where, register, value] by frame, as devkit.js has them.
