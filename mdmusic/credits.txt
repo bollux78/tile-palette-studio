@@ -48,7 +48,7 @@ Master System FM Unit (YM2413) and SN76489 enhanced mode
 fm2413.js and sn7-enhance.js are original MDMusic code (GPL-3.0-or-later, see LICENSE).
 Behaviour of the YM2413 checked against emu2413 by Mitsutaka Okazaki, the core used by
 Dega (https://github.com/Plombo/dega), and Nuked-OPLL by Nuke.YKT. No code from Dega
-(non-commercial licence) or Nuked-OPLL (GPL) is included; the 15 instrument settings are
+(non-commercial licence) is included; the 15 instrument settings are
 the register values of the YM2413 chip itself.
 The enhanced mode follows the design of Dega's Enhance PSG option (voices per channel, note
 detection and echo time). Dega's samples are not included: patches 2 and 117 of DMXOPN2 and
@@ -89,3 +89,7 @@ Luc Niemann's fork of Furnace. The mixer for the Z80, the converter and master-s
 Mixing the samples of a song into one PCM channel for games (song-files.js) is an idea of Luc Niemann.
 
 Snare drums of the YM2413: the change of instrument with the key down comes from VGM Studio, by Denjhang Liu (MIT), github.com/denjhang/VGM_Studio.
+
+chips.gz (WebAssembly, only in the page, never in a ROM): Nuked-OPN2 (LGPL-2.1-or-later) and Nuked-OPLL (GPL-2.0-or-later), Copyright (C) Nuke.YKT,
+https://github.com/nukeykt/Nuked-OPN2 and https://github.com/nukeykt/Nuked-OPLL. They play each instrument so that the page can choose the closest one
+of the YM2413. Source, unchanged, with note.c and build.sh, in tool/chips.

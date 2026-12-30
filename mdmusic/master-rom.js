@@ -86,6 +86,7 @@ function withNoise(fm,song,shift=0){
  return {...fm,frames,noise:true}
 }
 async function masterVersions(t,kit,sn7,fm){
+ await loadChips()
  if(t.master){
   const s=smsSong(t.master);if(!s)throw Error('sem notas')
   // A song for the YM2413 would be silent on a console without it: the SN76489 gets its own version.

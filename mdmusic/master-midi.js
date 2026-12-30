@@ -48,14 +48,15 @@ function smsNotes(b){
 const smsAt=(l,f)=>{let a=0,b=l.length-1;while(a<b){const m=a+b+1>>1;if(l[m][0]<=f)a=m;else b=m-1}return l[a][1]}
 // Loudness of a note in dB below the loudest, with the range of the MIDI pressed into what the chip has.
 const smsLoud=(n,f)=>{const x=n.v/127*smsAt(n.V,f+n.s);return x>0?-26*Math.log10(x):60}
-// Melody and bass first, inner voices of chords and doubled notes last.
+// Melody and bass first, inner voices of chords and doubled notes last. A note is the double of one that is played, never of another double:
+// a melody that repeats a note over its own echo lost both.
 function smsRank(notes){
  const S=new Map(),st=n=>{if(!S.has(n.c))S.set(n.c,{n:0,top:0,low:0,mono:0,k:0,len:0});return S.get(n.c)}
  const l=notes.filter(n=>n.c!==9).sort((a,b)=>a.a-b.a||a.k-b.k);let live=[]
  for(let i=0;i<l.length;){
   let j=i;while(j<l.length&&l[j].a===l[i].a)j++
   const now=l.slice(i,j);live=live.filter(n=>n.z>l[i].a).concat(now);const hi=Math.max(...live.map(n=>n.k)),lo=Math.min(...live.map(n=>n.k))
-  for(const n of now){const mates=now.filter(m=>m.c===n.c),x=st(n);x.n++;x.k+=n.k;x.len+=n.z-n.a;n.top=n.k===hi;n.low=n.k===lo&&n.k<60;n.inner=mates.length>2&&n.k>mates[0].k&&n.k<mates.at(-1).k;n.twin=live.some(m=>m!==n&&m.k===n.k&&(!m.tail||n.tail)&&(m.a<n.a||m.c<n.c)&&m.v>=n.v-10);x.top+=n.top;x.low+=n.low;x.mono+=mates.length===1}
+  for(const n of now){const mates=now.filter(m=>m.c===n.c),x=st(n);x.n++;x.k+=n.k;x.len+=n.z-n.a;n.top=n.k===hi;n.low=n.k===lo&&n.k<60;n.inner=mates.length>2&&n.k>mates[0].k&&n.k<mates.at(-1).k;const twins=live.filter(m=>m!==n&&!m.twin&&m.k===n.k&&(!m.tail||n.tail)&&(m.a<n.a||m.c<n.c)&&m.v>=n.v-10);n.twin=twins.length>0;n.other=n.patch&&twins.every(m=>m.p!==n.p);n.of=twins[0];n.alone=n.twin&&n.z-Math.max(...twins.map(m=>m.z))>Math.max(24,(n.z-n.a)/2);x.top+=n.top;x.low+=n.low;x.mono+=mates.length===1}
   i=j
  }
  for(const x of S.values()){x.key=x.k/x.n;x.lead=x.top/x.n*x.mono/x.n;x.bass=x.low/x.n}
@@ -186,6 +187,8 @@ const OPLL_LEVEL=[0,0,0,2,0,1,2,1,0,0,0,1,0,0,2,2]
 const OPLL_GM=[3,3,3,3,3,3,11,11, 12,12,12,12,12,12,12,12, 8,8,8,8,8,8,8,8, 2,2,15,15,15,15,15,15, 14,14,14,14,13,13,13,13, 1,1,1,1,1,2,11,14, 1,1,10,10,9,9,10,7, 7,9,9,7,9,7,7,7, 6,6,6,6,6,6,6,5, 4,4,4,4,4,4,4,4, 10,7,4,10,15,9,10,13, 10,9,10,9,1,10,9,9, 12,10,12,10,10,9,10,10, 11,2,11,11,12,6,1,6, 12,12,12,14,14,14,13,1, 10,10,10,10,10,10,10,10]
 const OPLL_HIT={35:16,36:16,38:8,40:8,37:8,39:8,41:4,43:4,45:4,47:4,48:4,50:4,42:1,44:1,46:1,54:1,69:1,70:1,82:1,49:2,51:2,52:2,53:2,55:2,57:2,59:2,56:4,60:4,61:4,62:4,63:4,64:4,65:4,66:4,67:1,68:1,75:8,76:4,77:4}
 const opllOwn=n=>n.pick?null:n.patch?n.patch.own:OPLL_BANK[n.p],opllFixed=n=>n.pick||(n.patch?n.patch.fixed:OPLL_GM[n.p]),opllGain=n=>n.patch?n.patch.gain:OPLL_GAIN[n.p]||1
+// How much louder than the original each instrument is, in steps of 3 dB: measured (sound-match.js), or by ear. And its octave.
+const opllLevel=n=>n.own?opllOwn(n).v:!n.pick&&n.patch?.fixedLevel!==undefined?n.patch.fixedLevel:OPLL_LEVEL[opllFixed(n)],opllOct=n=>n.own?opllOwn(n).o:!n.pick&&n.patch?.fixedOct||0
 // Snares made of the snare of the rhythm mode at a better pitch and a short noise in a free voice. The voice starts on one instrument and
 // goes to the flute (4) with the key still down: the strong feedback of the flute, met with the envelope of another sound, becomes noise.
 // Found by VGM Studio, of Denjhang Liu (MIT); these pitches and levels were searched here against a real snare, in two emulations of the
@@ -200,9 +203,10 @@ function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=
  const T=Array.from({length:CH},()=>[]);let lost=0
  for(const q of mel){
   let best=null;const need=Math.min(q.z-q.a,Math.max(3,Math.round((q.z-q.a)*.4)))
-  if(q.twin&&q.r<-20){lost++;continue}
+  if(q.twin&&q.r<-20&&!q.alone&&!q.other){lost++;if(q.of&&q.patch)q.of.two=true;continue} // alone: it goes on long after the other one; other: another instrument. They may have a free channel
   for(let c=0;c<CH;c++){
    const l=T[c];let i=l.findIndex(x=>x.a>=q.a);if(i<0)i=l.length;const p=l[i-1],n=l[i]
+   if((q.alone||q.other)&&q.twin&&q.r<-20&&p&&p.e>q.a)continue
    if(n&&n.a-q.a<need||p&&p.e>q.a&&(q.a-p.a)<Math.max(3,.6*(p.z-p.a)))continue
    const cost=(p?(p.e>q.a?30:0)+(p.c===q.c?-10:5)-Math.min(4,(q.a-p.e)/30):0)+(n&&n.a<q.z?20*(1-(n.a-q.a)/(q.z-q.a)):0)
    if(!best||cost<best[0])best=[cost,c,i]
@@ -238,17 +242,19 @@ function arrangeOPLL({notes,end,loop,marked,raw=false,psg=null,harmony=0,strict=
   for(const n of best[1]){n.ch=best[0];T[best[0]].push(n);echo++;if(n.own)slot.push({p:n.p,a:n.a,z:n.e+tail})}T[best[0]].sort((x,y)=>x.a-y.a)
  }
  const loudest=mel.reduce((m,n)=>Math.min(m,smsLoud(n,n.a)),60),drumTop=drums.reduce((m,n)=>Math.min(m,smsLoud(n,n.a)),60)
+ // With measured instruments the mix of the original is kept as it is; two channels that became one are 3 dB louder. The rest puts the melody in front.
+ const measured=n=>n.patch?.fixedLevel!==undefined&&!n.pick,place=n=>measured(n)?(n.two?-1:0):n.c===lead?0:S.get(n.c).bass>.6?0:n.inner?2:1
  // The loudest note of the song uses the full volume.
- const part=n=>(n.c===lead?0:S.get(n.c).bass>.6?0:n.inner?2:1)+(n.own?opllOwn(n).v:OPLL_LEVEL[opllFixed(n)]),lift=placed.length?Math.max(0,Math.min(...placed.map(n=>(smsLoud(n,n.a)-loudest)/3+part(n)))):0
+ const part=n=>place(n)+opllLevel(n),lift=placed.length?Math.max(placed.some(n=>n.patch?.fixedLevel!==undefined)?-1e9:0,Math.min(...placed.map(n=>(smsLoud(n,n.a)-loudest)/3+part(n)))):0
  const F=Array.from({length:end},()=>({off:[],set:[],on:[]})),reg=new Int16Array(64).fill(-1)
  const pitch=(k,o)=>{const hz=midiHz(k+12*o);let bl=0,fn=hz*2**19/49716;while(fn>=511.5&&bl<7){fn/=2;bl++}return bl<<9|Math.min(511,Math.round(fn))}
  for(const l of T)l.forEach((n,i)=>{const m=l[i+1];if(m&&n.e>=m.a)n.e=m.a-n.a>2?m.a-1:m.a}) // released one step before the next note
- const level=(n,f)=>(smsLoud(n,f)-loudest)/3+(n.echo?1:n.c===lead?0:S.get(n.c).bass>.6?0:n.inner?2:1)+(n.own?opllOwn(n).v:OPLL_LEVEL[opllFixed(n)])-lift
+ const level=(n,f)=>(smsLoud(n,f)-loudest)/3+(n.echo?1:place(n))+opllLevel(n)-lift
  // The strongest voice of each moment should be near the full volume, and the soft ones closer to it; fades keep their end.
  let up=0;{const best=new Array(end).fill(99);for(const l of T)for(const n of l)for(let f=n.a;f<n.e;f++)best[f]=Math.min(best[f],level(n,f));const b=best.filter(v=>v<9).sort((x,y)=>x-y);up=Math.min(5,Math.max(0,(b[b.length>>1]||0)-1))}
  const near=v=>{if(!up)return v;const x=Math.max(0,v-(v<9?up:up*Math.max(0,15-v)/6)),y=x<7?x*.8:5.6+(x-7)*1.175;return v+(y-v)*OPLL_FRONT}
  T.forEach((l,c)=>l.forEach((n,i)=>{
-  const B=n.own?opllOwn(n):null,inst=B?0:opllFixed(n),o=B?B.o:0
+  const B=n.own?opllOwn(n):null,inst=B?0:opllFixed(n),o=opllOct(n)
   const vol=f=>Math.max(0,Math.min(15,Math.round(near(level(n,f)))))
   if(B)F[n.a].set.push(...B.r.map((v,r)=>[r,v]))
   let last=-1,lv=-1

@@ -42,7 +42,9 @@ function opnPatch(v){
  const h=fmHarmonics(v.op.map(o=>({mul:o.mul,db:Math.min(96,(o.tl)*.75+opnLevel(o,.1))})),route,v.carriers,v.fb,heard),e=[.1,.3,.7].map(t=>opnLevel(c,t))
  opllShapes??=OPLL_ROM.map((r,i)=>i?opllShape(i):null);let best=1e9,fixed=3
  for(let i=1;i<16;i++){const x=opllShapes[i];let d=0;for(let k=0;k<12;k++)d+=Math.abs(x.h[k]-h[k])/(1+k*.25);for(let k=0;k<3;k++)d+=2*Math.abs(Math.min(30,x.e[k])-Math.min(30,e[k]));if(d<best){best=d;fixed=i}}
- return {own,fixed,heard,gain:Math.max(.35,Math.min(2,best/45))}
+ // A bell: a modulator above the carrier that does not fit it (7 to 2) leaves nothing at the note both have in common. The note is the carrier.
+ const bell=strong&&m.mul>c.mul&&heard<c.mul&&Number.isInteger(Math.log2(c.mul/heard))&&h[0]<-20
+ return {own:bell?{...own,o:-Math.log2(c.mul)}:own,fixed,heard:bell?c.mul:heard,gain:Math.max(.35,Math.min(2,best/45))}
 }
 // What a sample is, by its sound: a drum of General MIDI, or null for voices and long recordings.
 const KIT_NOTE={kick:36,snare:38,snare2:40,stick:37,hat:42,open:46,ride:51,crash:49,tom1:41,tom2:43,tom3:45,tom4:47,tom5:48,tom6:50}
@@ -194,7 +196,7 @@ function notesOfSong(s,kit=null){
     if(live[c])continue
     const q=st[c>2?1:0],voice=opnVoice(q,c%3),base=hz(c);if(base<8)continue
     let id='';for(const o of [0,4,8,12])for(const r of [0x30,0x40,0x50,0x60,0x70,0x80])id+=(r===0x40&&o===[0,8,4,12][voice.main]?0:q[r+o+c%3])+',';id+=q[0xb0+c%3]&63
-    if(!patches.has(id))patches.set(id,{...opnPatch(voice),id:128+patches.size});live[c]={note:null,voice,patch:patches.get(id)};start(c,f);touched.add(c)
+    if(!patches.has(id))patches.set(id,{...matchPatch(opnPatch(voice),voice,q,c%3),id:128+patches.size});live[c]={note:null,voice,patch:patches.get(id)};start(c,f);touched.add(c)
    }else{st[w[0]-0x52][w[1]]=w[2];const r=w[1];if(r>=0x40&&r<0x50||r>=0xa0&&r<0xa7)touched.add((w[0]===0x53?3:0)+(r&3))}
   }
   for(const c of touched){const n=live[c];if(!n)continue;const h=hz(c),level=db(c)
