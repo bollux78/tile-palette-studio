@@ -3,7 +3,7 @@
 // Both PSGs have three squares and a noise and, at the clock of the MSX, divide it alike: the notes keep their exact pitch.
 const MSX_PSG=0 // dB added to the PSG
 function vgmMSX(b){
- const n=vgmScan(b);if(!(n[0x51]>8&&n[0xa0]>8)||n[0x50]>4||n[0x52]+n[0x53]>4||n[0xd2]>4)return null
+ const n=vgmScan(b);if(!(n[0x51]>8&&n[0xa0]>0)||n[0x50]>4||n[0x52]+n[0x53]>4||n[0xd2]>4)return null
  const v=new DataView(b.buffer,b.byteOffset,b.length),version=v.getUint32(8,true),start=version>=0x150&&v.getUint32(52,true)?52+v.getUint32(52,true):64
  const loopAt=v.getUint32(28,true)?28+v.getUint32(28,true):-1,clk=start>0x77?v.getUint32(0x74,true):0
  if(clk>>>30)return null // two of them
