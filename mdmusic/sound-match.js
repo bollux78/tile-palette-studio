@@ -31,9 +31,14 @@ function soundOf({x,rate}){
  const shape=b=>{const d=b.map(v=>10*Math.log10(v+1e3)),t=Math.max(...d);return d.map(v=>Math.max(-40,v-t))},top=Math.max(...E)
  return {S:S.map(shape),E:E.map(v=>Math.max(-35,v-top)),loud:10*Math.log10(Math.max(...S.map(b=>b.reduce((q,v,k)=>q+v*SM_EAR[k],0)))+1)}
 }
+// How much of the sound is above 4.4 kHz. A voice with strong feedback may be close in everything else and still hiss.
+const hissOf=s=>Math.max(...s.S.map(b=>{let t=0,h=0;b.forEach((v,k)=>{const e=10**(v/10);t+=e;if(k>=23)h+=e});return h/t}))
+let smHiss=false // count that as distance
+// a: the original. b: what would play in its place.
 function soundsApart(a,b){
  let d=0;for(let q=0;q<2;q++){let n=0,w=0;for(let k=0;k<27;k++){const u=10**(Math.max(a.S[q][k],b.S[q][k])/20);n+=u*Math.abs(a.S[q][k]-b.S[q][k]);w+=u}d+=n/w/2}
- for(let k=0;k<8;k++)d+=Math.abs(a.E[k]-b.E[k])/8;return d
+ for(let k=0;k<8;k++)d+=Math.abs(a.E[k]-b.E[k])/8
+ return smHiss?d+1.5*Math.max(0,10*Math.log10((b.hiss??=hissOf(b))/Math.max(.06,a.hiss??=hissOf(a)))-3):d
 }
 // regs: the instrument of the programmable voice, or a number from 1 to 15.
 function opllNote(regs,hz){
@@ -72,7 +77,9 @@ function matchPatch(p,v,st,c,hz0,long=.5){
  // At full volume, as the volume of the notes goes on its own.
  for(const x of w)for(const o of out)if(x[1]===0x40+[0,8,4,12][o])x[2]=Math.max(0,(x[2]&127)-tl)
  const real=soundOf(chipNote(false,[...w,[0,0xb0,st[0xb0+c]&63],[0,0xb4,0xc0],[0,0xa4,bl<<3|fn>>8],[0,0xa0,fn&255],[0,0x28,0xf0]],[[0,0x28,0]]))
- const base=hz*p.heard,tuned=tuneVoice(real,p,v,hz),dOwn=tuned.d,up=Math.log2(v.op[v.main].mul/p.heard);let best=null
+ const base=hz*p.heard;let tuned=tuneVoice(real,p,v,hz)
+ if(hissOf(tuned.s)>.18&&hissOf(tuned.s)>4*hissOf(real)){smHiss=true;const x=tuneVoice(real,p,v,hz);smHiss=false;if(hissOf(x.s)<hissOf(tuned.s)/2)tuned={...x,d:soundsApart(real,x.s)}}
+ const dOwn=tuned.d,up=Math.log2(v.op[v.main].mul/p.heard);let best=null
  for(let i=1;i<16;i++)for(const o of up>0&&Number.isInteger(up)?[0,up]:[0]){const s=opllNote(i,base*2**o),d=soundsApart(real,s);if(!best||d<best.d)best={d,i,o,s}}
  const level=s=>(s.loud-real.loud)/3
  const q={...p,own:{r:tuned.r,o:tuned.o-Math.log2(p.heard),v:level(tuned.s)},fixed:best.i,fixedLevel:level(best.s),fixedOct:best.o,gain:Math.max(0,Math.min(3,(best.d-dOwn)/8)),d:[dOwn,best.d],real,hz,hold:smHold};CHIPS.heard.set(key,q);return q
