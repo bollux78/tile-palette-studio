@@ -77,6 +77,16 @@ function pickVersions(t,keep){
  if(on.every(Boolean))return t
  return {...t,duration:trackDuration(t),alts:t.alts.filter((x,i)=>on[i]),names:names.filter((x,i)=>!i||on[i-1])}
 }
+// The song as a console of 50 Hz plays it: each frame lasts 20% longer and the samples keep their pitch. Only songs written frame by
+// frame for a console: MIDI and modules have a tempo of their own, and a recording in pieces would be left with gaps.
+// slow: the song as it was, for the Master System, which converts that one and stretches the result.
+const slowed=new WeakMap()
+function at50(t){
+ if(t.kind!==2&&t.kind!==3||t.recorded||t.raw)return t
+ const i=t.kind===3?1:255;if(t.bytes[i]&1)return t
+ const mark=b=>{let x=slowed.get(b);if(!x){x=b.slice();x[i]|=1;slowed.set(b,x)}return x},d=trackDuration(t)
+ return {...t,names:versionNames(t),slow:t,bytes:mark(t.bytes),alts:(t.alts||[]).map(mark),duration:d.ms===null?d:{...d,ms:Math.round(d.ms*1.2)}}
+}
 function versionNames(t){
  if(t.names)return t.alts?.length?t.names:[]
  const n=t.alts?.length||0

@@ -474,7 +474,7 @@ async function buildPackage(list,options){
     info.sizes.wav=n}
    // Furnace (fur-out.js): the song as it was written when its notes are at hand, or this version of it.
    const fur=async(s=null)=>{if(want.fur)try{const o=await songFUR(t,s,tagsFor());files.set('furnace/'+x.nice+'.fur',o.bytes);info.sizes.fur=o.bytes.length}catch(e){fail('FUR',e)}}
-   const written=t.kind===7||t.kind===4||t.kind===5||t.master&&!k;if(written){await fur();if(!PACKAGE_FORMATS.some(f=>f!=='fur'&&want[f]))continue}
+   const written=t.kind===7||t.kind===4||t.kind===5||t.master&&!k&&!t.slow;if(written){await fur();if(!PACKAGE_FORMATS.some(f=>f!=='fur'&&want[f]))continue}
    if(want.mid&&!k&&canMIDI(t))try{const m=trackMIDI(t,await fluidKit(),plain);files.set('mid/'+x.nice+'.mid',m);info.sizes.mid=m.length;if(canMIDI2(t))files.set('mid/'+x.nice+' (YM2413 + SN7).mid',await trackMIDI2(t,await fluidKit(),plain+' (YM2413 + SN7)'))}catch(e){fail('MIDI',e)}
    if(t.kind===2||t.kind===3){
     // What the ROM plays, note by note: the same data for its own driver, translated for the others.

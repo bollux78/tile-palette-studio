@@ -11,6 +11,10 @@ function noiseHits(noise,end){
 }
 // {notes, end, loop} in 60ths of a second. Channels: 1-6 FM, 7-9 PSG, 10 drums, 11-16, 7 and 8 the voices of the sample chip of the Mega CD.
 function midiNotes(t,kit){
+ if(t.slow){ // 50 Hz: at50 in skin.js
+  const x=midiNotes(t.slow,kit),g=f=>Math.round(f*1.2),l=q=>q.map(([f,...r])=>[g(f),...r])
+  return {notes:x.notes.map(n=>({...n,a:g(n.a),z:g(n.z),V:l(n.V),...(n.B&&{B:l(n.B)})})),end:g(x.end),loop:x.loop>=0?g(x.loop):x.loop}
+ }
  const main=notesOfSong(masterSource(t),kit),s=main.sn7,own=t.master&&smsSong(t.master),ym=own?.fm?rhythmHits(own):[];let hits=s.notes.filter(n=>n.c===9)
  // Drums that the page has already recognised, in the enhanced version, are better than a guess here.
  if(!ym.length&&!hits.length)for(const b of [...t.alts||[]].reverse())try{const x=notesOfSong((b[0]===88&&b[1]===71&&b[2]===77&&b[3]===50||t.kind===3?songOfXG2:songOfXGC)(b),kit).sn7;hits=x.notes.filter(n=>n.c===9).map(n=>({...n,a:Math.round(n.a*s.end/x.end)}));if(hits.length)break}catch{}

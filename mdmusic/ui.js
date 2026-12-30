@@ -40,6 +40,8 @@ function nameROM(){
  box.value=autoName=one?gameName(one.name)||one.name.slice(0,48):''
 }
 const versionsWanted=()=>({fm:$('keepFM').checked,sn1:$('keepSN1').checked,sn2:$('keepSN2').checked})
+// A song as it leaves the page: with the versions and at the speed that the user chose.
+const as50=()=>$('songSpeed').value==='50',asROM=t=>{const x=pickVersions(t,versionsWanted());return as50()?at50(x):x}
 // Songs that are one long recording can stay out of the ROM.
 const onMaster=()=>$('console').value==='sms'
 const goesIn=t=>onMaster()?masterReady(t):t.kind!==5||$('keepPCM').checked,inROM=()=>tracks.filter(goesIn)
@@ -48,22 +50,22 @@ function render(){
  const wanted=inROM(),left=tracks.length-wanted.length
  resetProgress()
  $('results').replaceChildren();while(urls.length)URL.revokeObjectURL(urls.pop())
- show($('count'),'Playlist · '+wanted.length+(wanted.length?' · '+durationText(sumDurations(wanted)):'')+(left?' · '+left+' fora da ROM':''));$('list').replaceChildren();$('albums').replaceChildren()
+ show($('count'),'Playlist · '+wanted.length+(wanted.length?' · '+durationText(sumDurations(wanted.map(asROM))):'')+(left?' · '+left+' fora da ROM':''));$('list').replaceChildren();$('albums').replaceChildren()
  const albums=[...new Set(tracks.map(t=>t.album))]
- if(albums.length>1||albums[0])for(const a of albums){const group=tracks.filter(t=>t.album===a),el=document.createElement('div');el.className='albumTotal';el.append(a?.name||words('Arquivos soltos'),words(' · '+group.length+' faixas · '+durationText(sumDurations(group))));$('albums').append(el)}
+ if(albums.length>1||albums[0])for(const a of albums){const group=tracks.filter(t=>t.album===a),el=document.createElement('div');el.className='albumTotal';el.append(a?.name||words('Arquivos soltos'),words(' · '+group.length+' faixas · '+durationText(sumDurations(group.map(asROM)))));$('albums').append(el)}
  $('adv').hidden=$('engine').value!=='6'
  let n=tracks.some(t=>t.kind===1)&&$('engine').value==='4'?0x60000:262144
- const keep=versionsWanted(),shared=[]
+ const shared=[]
  tracks.forEach((full,i)=>{
-  const t=pickVersions(full,keep)
-  if(goesIn(t)&&(t.kind===1||!tracks.slice(0,i).some(x=>x.kind===t.kind&&x.bytes.length===t.bytes.length&&x.bytes.every((b,j)=>t.bytes[j]===b)))){const all=[t.bytes,...t.alts||[]];if(t.kind===3&&+$('limit').value===4)shared.push(...all);else n+=all.reduce((n,x)=>n+x.length,0)}
+  const t=asROM(full)
+  if(goesIn(t)&&(t.kind===1||!tracks.slice(0,i).some(x=>x.kind===full.kind&&x.bytes.length===full.bytes.length&&x.bytes.every((b,j)=>full.bytes[j]===b)))){const all=[t.bytes,...t.alts||[]];if(t.kind===3&&+$('limit').value===4)shared.push(...all);else n+=all.reduce((n,x)=>n+x.length,0)}
   const row=document.createElement('div'),num=document.createElement('b'),info=document.createElement('div'),s=document.createElement('span'),sub=document.createElement('small')
-  row.className='song';num.className='num';num.textContent=goesIn(t)?String(wanted.indexOf(full)+1).padStart(2,'0'):'–';if(!goesIn(t))row.style.opacity='.45';s.textContent=t.name;const line=onMaster()?sourceFormat(t)+(t.chip?' '+t.chip:''):sourceFormat(t)+(/^VG[ZM]$/.test(sourceFormat(t))?(t.chip?' '+t.chip:'')+' → '+types[t.kind]+(t.alts?.length?' · '+versionNames(t).map(x=>x.replace(' (A)','')).join(' / '):''):t.kind===5?(t.hq?' → DPCM-HQ':' → PCM'):'')+' · '+Math.ceil((t.bytes.length+(t.alts||[]).reduce((n,x)=>n+x.length,0))/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'');sub.append(t.album?t.album.name+' · ':'');line.split(/(GRAVADO)/).forEach(x=>sub.append(x==='GRAVADO'?words(x):x));if(!goesIn(t))sub.append(words(onMaster()?' · só no Mega Drive':' · fora da ROM'));else if(onMaster())sub.append(words(t.master?' · toca direto':' · vira '+masterNames(t)));if(onMaster()&&full.voices&&canPickVoices(full))sub.append(words(' · timbres seus'));info.append(s,sub);const time=document.createElement('b');time.className='duration';time.textContent=durationText(trackDuration(t));showTitle(time,'Duração de uma passagem');row.append(num,info,time)
+  row.className='song';num.className='num';num.textContent=goesIn(t)?String(wanted.indexOf(full)+1).padStart(2,'0'):'–';if(!goesIn(t))row.style.opacity='.45';s.textContent=t.name;const line=onMaster()?sourceFormat(t)+(t.chip?' '+t.chip:''):sourceFormat(t)+(/^VG[ZM]$/.test(sourceFormat(t))?(t.chip?' '+t.chip:'')+' → '+types[t.kind]+(t.alts?.length?' · '+versionNames(t).map(x=>x.replace(' (A)','')).join(' / '):''):t.kind===5?(t.hq?' → DPCM-HQ':' → PCM'):'')+' · '+Math.ceil((t.bytes.length+(t.alts||[]).reduce((n,x)=>n+x.length,0))/1024)+' KiB'+(t.kind===5?' · '+t.rate+' Hz':'');sub.append(t.album?t.album.name+' · ':'');(t.slow?line+' · 50 Hz':line).split(/(GRAVADO)/).forEach(x=>sub.append(x==='GRAVADO'?words(x):x));if(!goesIn(t))sub.append(words(onMaster()?' · só no Mega Drive':' · fora da ROM'));else if(onMaster())sub.append(words(t.master?' · toca direto':' · vira '+masterNames(t)));if(onMaster()&&full.voices&&canPickVoices(full))sub.append(words(' · timbres seus'));info.append(s,sub);const time=document.createElement('b');time.className='duration';time.textContent=durationText(trackDuration(t));showTitle(time,'Duração de uma passagem');row.append(num,info,time)
   function btn(text,title,fn){let b=document.createElement('button');b.textContent=text;showTitle(b,title);b.onclick=()=>{if(!busy)fn(b)};row.append(b)}
   if(t.kind===2||t.kind===3)btn('↓','Salvar para SD',()=>download(t.bytes,t.name.replace(/\.[^.]+$/,t.kind===3?'.xg2':'.xgc')))
-  if(canMIDI(full)&&full.kind!==1)btn('MID','Baixar em MIDI (.mid)',async()=>{try{download(trackMIDI(full,await fluidKit()),full.name.replace(/\.[^.]+$/,'')+'.mid')}catch(e){tell(full.name+' — '+e.message,true)}})
-  if(canMIDI2(full))btn('MID+','MIDI da versão enhanced: todos os canais do YM2413 + SN7',async()=>{try{download(await trackMIDI2(full,await fluidKit()),full.name.replace(/\.[^.]+$/,'')+' (YM2413 + SN7).mid')}catch(e){tell(full.name+' — '+e.message,true)}})
-  if(full.kind!==5)btn('FUR','Baixar para o Furnace (.fur)',b=>packSongs({fur:true},b,b,'FUR',[{...full,alts:[]}]))
+  if(canMIDI(full)&&full.kind!==1)btn('MID','Baixar em MIDI (.mid)',async()=>{try{download(trackMIDI(t,await fluidKit()),full.name.replace(/\.[^.]+$/,'')+'.mid')}catch(e){tell(full.name+' — '+e.message,true)}})
+  if(canMIDI2(full))btn('MID+','MIDI da versão enhanced: todos os canais do YM2413 + SN7',async()=>{try{download(await trackMIDI2(t,await fluidKit()),full.name.replace(/\.[^.]+$/,'')+' (YM2413 + SN7).mid')}catch(e){tell(full.name+' — '+e.message,true)}})
+  if(full.kind!==5)btn('FUR','Baixar para o Furnace (.fur)',b=>packSongs({fur:true},b,b,'FUR',[{...t,alts:[]}]))
   for(let [sym,j] of [['▲',i-1],['▼',i+1]])if(tracks[j])btn(sym,'Mover',()=>{tracks.splice(i,1);tracks.splice(j,0,full);render()})
   if(onMaster()&&canPickVoices(full))btn('♪','Escolher os timbres do YM2413',()=>openTimbre(full))
   btn('×','Excluir',()=>{tracks.splice(i,1);render()});$('list').append(row)
@@ -170,7 +172,7 @@ const soundOptions=()=>({engine:+$('engine').value,customStub:customStubs.get(+$
 const fileName=s=>s.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')
 // The songs as files for other players and for SGDK projects: devkit.js.
 async function packSongs(formats,button,label,done,only=null){
- const list=only||inROM().map(t=>pickVersions(t,versionsWanted()));if(busy||!list.length)return
+ const list=only||inROM().map(asROM);if(busy||!list.length)return
  lock(true);button.setAttribute('aria-busy','true')
  try{
   tell('Preparando músicas…');await new Promise(r=>setTimeout(r,16))
@@ -195,7 +197,7 @@ async function makeMaster(list){
  smsMix=+$('smsMix').value;smsBoth=$('smsBoth').checked;smpLean=$('smsLead').value==='1'?.35:0;opllSnare=+$('smsSnare').value
  render();lock(true);const button=$('go');button.classList.add('active');button.setAttribute('aria-busy','true')
  try{
-  const name=$('romName').value.trim(),r=await buildMasterROM(list,{name,sn7:$('smsSN7').checked,fm:$('smsFM').checked,limit:+$('smsLimit').value,progress:(p,label)=>{const n=Math.floor(p*100);$('goFill').style.width=n+'%';show($('goLabel'),'Gerando ROM · '+n+'%');tell(label)}})
+  const name=$('romName').value.trim(),r=await buildMasterROM(as50()?list.map(at50):list,{name,sn7:$('smsSN7').checked,fm:$('smsFM').checked,limit:+$('smsLimit').value,progress:(p,label)=>{const n=Math.floor(p*100);$('goFill').style.width=n+'%';show($('goLabel'),'Gerando ROM · '+n+'%');tell(label)}})
   const file=fileName(name.replace(/\.sms$/i,''))||'MDMusic-Master-System',links=r.parts.map(({rom},i)=>download(rom,file+(r.parts.length>1?'-'+String(i+1).padStart(2,'0'):'')+'.sms',true))
   $('goFill').style.width='100%';show($('goLabel'),'Gerar novamente · 100%');tell([links.length===1?'ROM pronta. Teste ou baixe o cartucho abaixo.':'Playlist dividida em '+links.length+' ROMs. Teste ou baixe cada parte abaixo.',...r.problems].join('\n'));if(links.length===1)links[0].click()
  }catch(e){resetProgress();tell(e.message,true)}finally{button.setAttribute('aria-busy','false');lock(false)}
@@ -236,7 +238,7 @@ $('go').onclick=async()=>{
  }
  if(options.engine===6&&(options.limit>4||list.length>12)&&list.every(t=>t.kind===1)){
   parts.push(...await buildLargeMidiPlaylist(list,options,(p,label)=>progress(p*100,label)))
- }else await generate(list.map(t=>pickVersions(t,versionsWanted())))
+ }else await generate(list.map(asROM))
  progress(98,'Preparando download…')
  await new Promise(r=>setTimeout(r,0))
  const name=options.name.replace(/\.bin$/i,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')||'MDMusic-v05EJ-FLUID-T2'

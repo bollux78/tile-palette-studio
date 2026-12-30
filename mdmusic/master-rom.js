@@ -85,7 +85,14 @@ function withNoise(fm,song,shift=0){
  }
  return {...fm,frames,noise:true}
 }
+// 50 Hz songs (at50 in skin.js): every frame of the finished song lasts 20% longer.
+function stretch50(s){
+ if(!s)return s
+ const g=f=>Math.round(f*1.2),frames=[];s.frames.forEach((x,f)=>{if(x)frames[g(f)]=x})
+ return {...s,frames,end:g(s.end),loop:s.loop>=0?g(s.loop):s.loop}
+}
 async function masterVersions(t,kit,sn7,fm){
+ if(t.slow){const x=await masterVersions({...t.slow,voices:t.voices},kit,sn7,fm);return {...x,psg:stretch50(x.psg),fm:stretch50(x.fm)}}
  await loadChips()
  if(t.master){
   const s=smsSong(t.master);if(!s)throw Error('sem notas')

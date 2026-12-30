@@ -127,6 +127,8 @@ const ENGLISH={
 "VGM · versão ao ligar o console":"VGM · version at power-on",
 "Enhanced 2 (SN7) · Enhanced nos demais":"Enhanced 2 (SN7) · Enhanced for the others",
 "No Mega Drive, aperte A na faixa que está tocando para trocar. FM ENHANCED (Mega Drive e Master System) usa a bateria PCM da Fluid no lugar da bateria FM. No SN7, o nível 1 segue o dega, com instrumentos FM e eco, e o nível 2 soma a bateria da Fluid. Músicas com loop tocam duas vezes antes da próxima.":"On the Mega Drive, press A on the song that is playing to switch. FM ENHANCED (Mega Drive and Master System) plays Fluid's PCM drums instead of the FM drums. For the SN7, level 1 follows dega, with FM instruments and echo, and level 2 adds the Fluid drums. Songs that loop play twice before the next one.",
+"Velocidade das músicas de jogo":"Speed of game songs","Como em console de 50 Hz · 17% mais lenta":"As on a 50 Hz console · 17% slower",
+"Vale para VGM, XGC e XG2, sem mudar o tom. Use 50 Hz quando a música foi feita para console europeu e sai rápida demais. As que mudam mostram 50 Hz na lista. A ROM toca na mesma velocidade em console de 50 e de 60 Hz.":"For VGM, XGC and XG2; the pitch does not change. Use 50 Hz when the song was made for a European console and comes out too fast. The songs that change show 50 Hz in the list. The ROM plays at the same speed on 50 Hz and 60 Hz consoles.",
 "Imagem do álbum como fundo":"Album picture as background",
 "A imagem que veio na pasta do álbum aparece escurecida atrás das músicas dele, além da capa pequena.":"The picture found in the album folder is shown darkened behind its songs, as well as in the small cover.",
 "Fundo dos álbuns sem imagem":"Background for albums without a picture",

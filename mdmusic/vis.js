@@ -114,6 +114,7 @@ function visNotes(bytes,kind){
  }
  if(kind===3&&loop>=0)end++ // the driver takes a frame to go back
  for(let c=0;c<9;c++)off(c)
+ if(bytes[kind===3?1:255]&1){const g=f=>Math.round(f*1.2);for(const e of ev){e[0]=g(e[0]);e[4]=g(e[4])}end=g(end);if(loop>=0)loop=g(loop)} // the lights run at 60 steps a second; a song of 50 Hz does not
  return {ev:ev.sort((a,b)=>a[0]-b[0]),end,loop}
 }
 // Notes heard in a recording: strength of the lows, the middle and the highs, sixty times a second.
