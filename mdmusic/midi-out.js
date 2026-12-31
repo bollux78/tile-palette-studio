@@ -15,7 +15,7 @@ function midiNotes(t,kit){
   const x=midiNotes(t.slow,kit),g=f=>Math.round(f*1.2),l=q=>q.map(([f,...r])=>[g(f),...r])
   return {notes:x.notes.map(n=>({...n,a:g(n.a),z:g(n.z),V:l(n.V),...(n.B&&{B:l(n.B)})})),end:g(x.end),loop:x.loop>=0?g(x.loop):x.loop}
  }
- const main=notesOfSong(masterSource(t),kit),s=main.sn7,own=t.master&&smsSong(t.master),ym=own?.fm?rhythmHits(own):[];let hits=s.notes.filter(n=>n.c===9)
+ const main=notesOfSong(masterSource(t),kit),s=main.sn7,own=t.master&&smsSong(t.master),late=own?.fm?own.loop>=0&&s.loop>=0?s.loop-own.loop:s.end-own.end:0,ym=own?.fm?rhythmHits(own).map(h=>({...h,a:h.a+late,z:h.z+late})):[];let hits=s.notes.filter(n=>n.c===9)
  // Drums that the page has already recognised, in the enhanced version, are better than a guess here.
  if(!ym.length&&!hits.length)for(const b of [...t.alts||[]].reverse())try{const x=notesOfSong((b[0]===88&&b[1]===71&&b[2]===77&&b[3]===50||t.kind===3?songOfXG2:songOfXGC)(b),kit).sn7;hits=x.notes.filter(n=>n.c===9).map(n=>({...n,a:Math.round(n.a*s.end/x.end)}));if(hits.length)break}catch{}
  if(ym.length)hits=ym;else if(!hits.length&&s.noise)hits=noiseHits(s.noise,s.end)

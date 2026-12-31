@@ -6,7 +6,7 @@ self.onmessage=async({data:{id,scripts,task,args,settings}})=>{
   let out
   if(task==='module')out=await moduleTrack(...args)
   else{
-   [smpLean,smsBoth,opllSnare,smsMix]=settings;out=await sampleVersions(...args)
+   [smpLean,smsBoth,opllSnare,smsMix,opllKit]=settings;out=await sampleVersions(...args)
    for(const x of [out?.psg,out?.fm])if(x)delete x.wave // functions stay here
    if(out)out.smp=args[0].smp&&!args[0].hadSmp?args[0].smp:null
   }

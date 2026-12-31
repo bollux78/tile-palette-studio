@@ -49,7 +49,7 @@ function render(){
  nameROM()
  const wanted=inROM(),left=tracks.length-wanted.length
  resetProgress()
- $('results').replaceChildren();while(urls.length)URL.revokeObjectURL(urls.pop())
+ $('results').replaceChildren();$('notesPack').hidden=true;while(urls.length)URL.revokeObjectURL(urls.pop())
  show($('count'),'Playlist · '+wanted.length+(wanted.length?' · '+durationText(sumDurations(wanted.map(asROM))):'')+(left?' · '+left+' fora da ROM':''));$('list').replaceChildren();$('albums').replaceChildren()
  const albums=[...new Set(tracks.map(t=>t.album))]
  if(albums.length>1||albums[0])for(const a of albums){const group=tracks.filter(t=>t.album===a),el=document.createElement('div');el.className='albumTotal';el.append(a?.name||words('Arquivos soltos'),words(' · '+group.length+' faixas · '+durationText(sumDurations(group.map(asROM)))));$('albums').append(el)}
@@ -180,12 +180,14 @@ async function packSongs(formats,button,label,done,only=null){
   const out=[...r.files].filter(([n])=>/\.(vgm|xgc|xg2|mid|fur)$/.test(n)),one=out.length===1&&r.files.size<=3&&!r.problems.length
   // One song in one format: the file itself, ready to open.
   const a=document.createElement('a'),url=URL.createObjectURL(one?new Blob([out[0][1]]):r.blob);a.href=url
-  a.download=one?fileName(out[0][0].split('/').pop().replace(/^\d+[ _]/,'')):(fileName($('romName').value.trim())||'MDMusic')+'-'+(Object.keys(formats).filter(k=>formats[k]).length===1?Object.keys(formats).find(k=>formats[k]):'musicas')+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)
+  a.download=one?fileName(out[0][0].split('/').pop().replace(/^\d+[ _]/,'')):(fileName($('romName').value.trim())||'MDMusic')+'-'+(q=>q.length<3?q.join('-'):'musicas')(Object.keys(formats).filter(k=>formats[k]))+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)
   tell(['Músicas prontas.',...r.problems].join('\n'),!!r.problems.length)
  }catch(e){tell(e.message,true)}
  finally{show(label,done);button.setAttribute('aria-busy','false');lock(false)}
 }
 $('pack').onclick=()=>packSongs({vgm:$('outVGM').checked,xgc:$('outXGC').checked,xg2:$('outXG2').checked,wav:$('outWAV').checked,mid:$('outMID').checked,fur:$('outFUR').checked},$('pack'),$('packLabel'),'Baixar músicas .zip')
+// Under the playlist when the ROM is ready, on both consoles: the notes of all its songs, for keyboards, editors and Furnace.
+$('notesPack').onclick=()=>packSongs({mid:true,fur:true},$('notesPack'),$('notesLabel'),'Baixar pacote MID · MID+ · FUR')
 // The same songs of the ROM, beside it, one button for each kind of file.
 function songButtons(){
  const row=document.createElement('div'),text=document.createElement('span');row.className='rom-result song-files';show(text,'Músicas desta ROM:');row.append(text)
@@ -194,12 +196,12 @@ function songButtons(){
 }
 
 async function makeMaster(list){
- smsMix=+$('smsMix').value;smsBoth=$('smsBoth').checked;smpLean=$('smsLead').value==='1'?.35:0;opllSnare=+$('smsSnare').value;opllTom=+$('smsTom').value
+ smsMix=+$('smsMix').value;smsBoth=$('smsBoth').checked;smpLean=$('smsLead').value==='1'?.35:0;opllSnare=+$('smsSnare').value;opllTom=+$('smsTom').value;opllKit=+$('smsKit').value
  render();lock(true);const button=$('go');button.classList.add('active');button.setAttribute('aria-busy','true')
  try{
   const name=$('romName').value.trim(),r=await buildMasterROM(as50()?list.map(at50):list,{name,sn7:$('smsSN7').checked,fm:$('smsFM').checked,limit:+$('smsLimit').value,progress:(p,label)=>{const n=Math.floor(p*100);$('goFill').style.width=n+'%';show($('goLabel'),'Gerando ROM · '+n+'%');tell(label)}})
   const file=fileName(name.replace(/\.sms$/i,''))||'MDMusic-Master-System',links=r.parts.map(({rom},i)=>download(rom,file+(r.parts.length>1?'-'+String(i+1).padStart(2,'0'):'')+'.sms',true))
-  $('goFill').style.width='100%';show($('goLabel'),'Gerar novamente · 100%');tell([links.length===1?'ROM pronta. Teste ou baixe o cartucho abaixo.':'Playlist dividida em '+links.length+' ROMs. Teste ou baixe cada parte abaixo.',...r.problems].join('\n'));if(links.length===1)links[0].click()
+  $('goFill').style.width='100%';show($('goLabel'),'Gerar novamente · 100%');tell([links.length===1?'ROM pronta. Teste ou baixe o cartucho abaixo.':'Playlist dividida em '+links.length+' ROMs. Teste ou baixe cada parte abaixo.',...r.problems].join('\n'));$('notesPack').hidden=false;if(links.length===1)links[0].click()
  }catch(e){resetProgress();tell(e.message,true)}finally{button.setAttribute('aria-busy','false');lock(false)}
 }
 $('go').onclick=async()=>{
@@ -246,7 +248,7 @@ $('go').onclick=async()=>{
  show($('space'),'Ocupação real · '+parts.map(p=>mb(p.used)).join(' + '));$('bar').value=parts[0].used/MiB
  let done=links.length===1?'ROM pronta. Teste ou baixe o cartucho abaixo.':'Playlist dividida em '+links.length+' ROMs. Teste ou baixe cada parte abaixo.'
  {const n=parts.reduce((n,p)=>n+(p.noWall||0),0);if(n)done+='\n'+n+(n===1?' álbum ficou':' álbuns ficaram')+' com o fundo padrão: na ROM SSF o espaço para imagens é menor.'}
- songButtons();tell(done)
+ songButtons();$('notesPack').hidden=false;tell(done)
  if(links.length===1)links[0].click()
  $('goFill').style.width='100%';show($('goLabel'),'Gerar novamente · 100%')
  }catch(e){resetProgress();tell(e.message,true)}finally{button.setAttribute('aria-busy','false');lock(false)}

@@ -121,14 +121,30 @@ function withToms(s){
  }
  return {...s,frames,square:null}
 }
-async function masterVersions(...a){const x=await versionsOf(...a);return x.fm?.square?{...x,fm:withToms(x.fm)}:x}
+// The hi-hat of the same games has two layers: the one of the YM2413 and a short noise of the PSG. The noise goes as 'few', which is heard with
+// the tones of the SN76489 on or off, and gives way when the listener asks for the noise of the song. It never covers a noise of the FM version.
+const MSX_HAT={short:[4,5,6,7,9],long:[4,5,5,6,6,7,7,8,9,10,11,12]}
+function withHats(s){
+ const {hats}=s,at=[...hats.keys()].filter(f=>f<s.end).sort((a,b)=>a-b),frames=s.frames.slice();let level=15,latch=0,on=null,from=0,next=0,sent=15
+ for(let f=0;f<s.end;f++){
+  const order=[...s.frames[f]?.order||[]];for(const x of order)if(x.kind==='psg'||x.kind==='few')for(const d of x.bytes){if(d&128)latch=d>>4&7;if(latch===7)level=d&15}
+  const b=[],free=level===15
+  if(f===at[next]){on=hats.get(f);from=f;next++;if(free)b.push(0xe4)}
+  let v=15;if(on){const l=on.open?MSX_HAT.long:MSX_HAT.short,t=f-from;if(t<l.length&&f!==s.loop-1&&f<s.end-1)v=Math.min(15,l[t]+Math.round(1.5*on.v));else on=null}
+  if(!free){on=null;sent=15;continue}
+  if(v!==sent||f===s.loop&&v<15){b.push(0xf0|v);sent=v}
+  if(b.length){order.push({kind:'few',bytes:b});frames[f]={order}}
+ }
+ return {...s,frames,hats:null}
+}
+async function masterVersions(...a){const x=await versionsOf(...a);let f=x.fm;if(f?.square)f=withToms(f);if(f?.hats)f=withHats(f);return f===x.fm?x:{...x,fm:f}}
 async function versionsOf(t,kit,sn7,fm){
  if(t.slow){const x=await masterVersions({...t.slow,voices:t.voices},kit,sn7,fm);return {...x,psg:stretch50(x.psg),fm:stretch50(x.fm)}}
  await loadChips()
  if(t.master){
   const s=smsSong(t.master);if(!s)throw Error('sem notas')
   // A song for the YM2413 would be silent on a console without it: the SN76489 gets its own version.
-  let psg=s.fm?null:s;if(s.fm&&sn7)try{const x=notesOfSong(masterSource(t),kit).sn7,d=rhythmHits(s);if(d.length)x.notes=x.notes.filter(n=>n.c!==9).concat(d);psg=arrangeSN7(x)}catch(e){console.info(t.name,e)}
+  let psg=s.fm?null:s;if(s.fm&&sn7)try{const x=notesOfSong(masterSource(t),kit,false).sn7,d=rhythmSN7(s,x);if(d.length){x.notes=x.notes.filter(n=>n.c!==9).concat(d);x.front=true}psg=arrangeSN7(x)}catch(e){console.info(t.name,e)}
   // And a song for the SN76489 alone gets a YM2413 version from the enhanced one of the page: FM instruments, echo and drums.
   let own=s.fm?s:null;if(!s.fm&&fm&&t.alts?.length)try{const {opll:x,sn7}=notesOfSong(songOfXG2(t.alts.at(-1)),kit);if(x)own=arrangeOPLL({...thirdVoice(x,sn7),harmony:2},t.voices);if(own&&smsBoth)own=withNoise(withTones(own,s),s,own.loop>=0&&s.loop>=0?own.loop-s.loop:3)}catch(e){console.info(t.name,e)}
   return {psg,fm:own}
@@ -140,7 +156,7 @@ async function versionsOf(t,kit,sn7,fm){
   if(x)return own.length?{psg:sn7||!x.fm?arrangeSN7(s.sn7):null,fm:x.fm}:{psg:sn7||!x.fm?x.psg:null,fm:x.fm}
   if(t.kind>3)throw Error('sem notas: é uma gravação')
  }
- if(t.kind>1){const s=notesOfSong(masterSource(t),kit)
+ if(t.kind>1){const s=notesOfSong(masterSource(t),kit,fm)
   // Chips with few voices: the YM2413 comes from the enhanced version, as for the SN76489, whose tones are already in it.
   if(t.few&&fm&&t.alts?.length)try{const {opll:x,sn7:y}=notesOfSong((t.kind===3?songOfXG2:songOfXGC)(t.alts.at(-1)),kit);if(x)return {psg:sn7?arrangeSN7(s.sn7):null,fm:withNoise({...arrangeOPLL((q=>({...q,notes:joinFast(q.notes),harmony:2,strict:true}))(thirdVoice(x,y,smsBoth)),t.voices),both:smsBoth},smsBoth&&arrangeSN7(s.sn7))}}catch(e){console.info(t.name,e)}
   let f=fm&&s.opll?arrangeOPLL(s.opll,t.voices):null

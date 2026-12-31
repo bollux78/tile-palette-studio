@@ -213,7 +213,8 @@ function notesOfScore(score,end,scale=null,known=null){ // known: instruments al
  return {notes:out,hits,kinds}
 }
 // {frames, plays, samples, end, loop, hz, rate} -> the notes that the arrangers take, for each kind of ROM.
-function notesOfSong(s,kit=null){
+// match: choose the instruments of the YM2413 by ear (sound-match.js), which takes a second or more by song. Not for who only wants the notes.
+function notesOfSong(s,kit=null,match=true){
  const step=g=>Math.round(g*SMS_HZ/s.hz),end=Math.max(60,step(s.end)),loop=s.loop>=0?Math.min(step(s.loop),end-1):-1,notes=[],patches=new Map(),heardLater=[],st=[new Uint8Array(256),new Uint8Array(256)],live=new Array(6).fill(null)
  const hz=c=>{const q=st[c>2?1:0],k=c%3,y=q[0xa4+k]<<8|q[0xa0+k];return (y&2047)*2**(y>>11&7)*7670454/144/2**21},db=c=>{const v=live[c].voice,q=st[c>2?1:0];return (q[0x40+[0,8,4,12][v.main]+c%3]&127)*.75}
  const key=x=>69+12*Math.log2(x/440),X=d=>10**(-d/26)
@@ -267,7 +268,7 @@ function notesOfSong(s,kit=null){
  }
  for(let c=0;c<6;c++)off(c,end);for(const x of sn)if(x.n){x.n.z=end;notes.push(x.n)}
  // Each sound is compared as the song plays it: at its usual pitch and for as long as its notes last.
- for(const [p,voice,q,c] of heardLater){
+ if(match)for(const [p,voice,q,c] of heardLater){
   const l=notes.filter(n=>n.patch===p);if(!l.length)continue
   const mid=f=>{const x=l.map(f).sort((a,b)=>a-b);return x[x.length>>1]},m=matchPatch(p,voice,q,c,440*2**((mid(n=>n.k)-69)/12)/p.heard,mid(n=>n.z-n.a)/SMS_HZ),id=p.id;if(m!==p)Object.assign(p,m,{id})
  }
@@ -301,7 +302,19 @@ function rhythmHits(s){
   let up=0;for(const o of s.frames[f]?.order||[])if(o.kind==='fm')for(let i=0;i<o.bytes.length;i+=2){const [a,d]=[o.bytes[i],o.bytes[i+1]];if(a===14&&d&32)up|=d&31&~(r[14]&32?r[14]:0);r[a]=d}
   if(up&16)add(36,f,r[0x36]&15);if(up&8)add(38,f,r[0x37]&15);if(up&4)add(45,f,r[0x38]>>4);if(up&2)add(49,f,r[0x38]&15);if(up&1)add(42,f,r[0x37]>>4)
  }
+ // The driver of Sega strikes the tom with every bass drum, only to give it a body: that is not a tom (Double Dragon, Phantasy Star).
+ const kicks=new Set(hits.filter(h=>h.k===36).map(h=>h.a)),toms=hits.filter(h=>h.k===45)
+ if(toms.length>7&&toms.filter(h=>kicks.has(h.a)).length>toms.length*.9)return hits.filter(h=>h.k!==45||!kicks.has(h.a))
  return hits
+}
+// The same for the noise of the SN76489, beside the notes of x (the song as notesOfSong gives it, which starts some steps later).
+// The volume of each piece is the balance of the chip, the same in the whole song: what counts is how far a stroke is from the usual one.
+function rhythmSN7(s,x){
+ const hits=rhythmHits(s),late=s.loop>=0&&x.loop>=0?x.loop-s.loop:x.end-s.end,usual={},dB=h=>-26*Math.log10(h.V[0][1])
+ for(const k of new Set(hits.map(h=>h.k))){const l=hits.filter(h=>h.k===k).map(dB).sort((a,b)=>a-b);usual[k]=l[l.length>>1]}
+ // In dB under the bass drum, and a short cymbal: as the SN76489 versions of the same games have them.
+ const under={38:3,42:2,45:2,49:8}
+ return hits.map(h=>({...h,k:h.k===49?55:h.k,a:h.a+late,z:h.z+late,V:[[0,10**(-((under[h.k]||0)+Math.max(0,dB(h)-usual[h.k]))/26)]]}))
 }
 // The song of a track. FM drums come from the enhanced version, where the page has already told them from the notes.
 function masterSource(t){
