@@ -82,6 +82,11 @@ Based on Chiptune Studio, by Luc Niemann: https://github.com/LucNiemann/registro
 rg-timbres.js and rg-formats.js are vgm-timbres.js and fmt-import.js of that repository (28 December 2026, commit 5b3ef94), unchanged:
 they read the notes and the samples of VGM files and modules. Copyright (C) 2026 Luc Niemann, GPL-3.0-or-later with the
 additional terms in rg-ADDITIONAL-TERMS.md. Used with his permission. The MDMusic is not an official version of his programs.
+rg-rip.js (songs of the Sega Saturn: saturn.js) is the file of the same name of that repository (29 December 2026, commit 1391113), unchanged:
+it plays an SSF and gives what the song writes in the sound chip. The page uses its Highly Theoretical, by Neill Corlett in the version of
+Christopher Snowhill (GPL-3.0, https://gitlab.com/kode54/highly_theoretical), with the 68000 core C68K by Stephane Dallongeville. The file also holds
+readers for other formats, which the page does not use. Sources and build script of all of them: tools/rip-src in the repository above; the
+licences of each: chiptune-player/LICENCAS.txt there. It is fetched only when a Saturn song is added.
 rg-furnace.js (songs as Furnace projects) is vgm-fur.js of that repository (29 December 2026, commit 1391113), unchanged, under the same
 terms; fur-out.js, which prepares the songs for it, is MDMusic code. Furnace is by tildearrow: https://github.com/tildearrow/furnace
 Playing samples with the volume registers of the SN76489 is a technique of SnoozeTracker, by Erik Thomasson Forsberg, seen in

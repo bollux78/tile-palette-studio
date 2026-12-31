@@ -1,6 +1,6 @@
 // The heavy part of the songs of samples in workers, one for each processor core but one. Where workers do not start, the page does it, as before.
 // MDMusic, GPL-3.0-or-later.
-const SAMPLE_SCRIPTS=['rf','duration','fm2413','psg','master','master-samples','module-md','module-fm','stream-psg','harmony','master-midi','master-any','master-rom']
+const SAMPLE_SCRIPTS=['rf','duration','fm2413','psg','master','master-samples','saturn','module-md','module-fm','stream-psg','harmony','master-midi','master-any','master-rom']
 const sampleWorkers=[],sampleQueue=[];let sampleJob=0,sampleOff=typeof Worker==='undefined'
 const sampleScripts=()=>[...SAMPLE_SCRIPTS.map(n=>[...document.scripts].find(s=>new RegExp('(^|/)'+n+'\\.js').test(s.getAttribute('src')||'')).src),...RG_SCRIPTS.map(f=>new URL(f,document.baseURI).href)]
 function nextSample(){
@@ -8,7 +8,7 @@ function nextSample(){
   let w=sampleWorkers.find(w=>!w.job)
   if(!w){
    if(sampleWorkers.length>=CONVERTERS)return
-   w={worker:new Worker('sample-worker.js?v=4'),job:null};sampleWorkers.push(w)
+   w={worker:new Worker('sample-worker.js?v=5'),job:null};sampleWorkers.push(w)
    w.worker.onmessage=({data})=>{const j=w.job;w.job=null;if(data.error)j.reject(Object.assign(Error(data.error),{inside:true,where:data.stack}));else j.resolve(data.out);nextSample()}
    w.worker.onerror=e=>{const j=w.job;w.worker.terminate();sampleWorkers.splice(sampleWorkers.indexOf(w),1);sampleOff=true;j?.reject(Error(e.message||'worker'));for(const q of sampleQueue.splice(0))q.reject(Error('worker'))}
   }

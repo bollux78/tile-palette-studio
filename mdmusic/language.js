@@ -24,6 +24,7 @@ const ENGLISH={
 "Nos samples · mais perto do original":"On samples · closer to the original",
 "No YM2413 · melodia, baixo e acordes em FM":"On the YM2413 · melody, bass and chords in FM",
 "UMX sem música dentro":"UMX with no music inside",
+"SSF inválido":"invalid SSF","falta o arquivo {} do mesmo jogo":"the file {} of the same game is missing","sem notas do Saturn":"no notes from the Saturn","o leitor de Saturn não carregou":"the Saturn reader did not load","Os arquivos .ssflib são só os sons: adicione também os .ssf do jogo.":"The .ssflib files are only the sounds: add the .ssf files of the game too.",
 "leitor de módulos":"module player","Bumbo, chimbal e pratos no YM2413":"Kick, hi-hat and cymbals on the YM2413","Viradas de bateria no YM2413":"Tom fills on the YM2413","Caixa da bateria no YM2413":"Snare drum on the YM2413","lugares da música":"places in the song",
 "Espaço do leitor de módulos ocupado":"The space of the module player is taken",
 "Núcleo incompatível com módulos":"Player core does not match the module player",

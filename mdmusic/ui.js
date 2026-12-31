@@ -65,7 +65,7 @@ function render(){
   if(t.kind===2||t.kind===3)btn('↓','Salvar para SD',()=>download(t.bytes,t.name.replace(/\.[^.]+$/,t.kind===3?'.xg2':'.xgc')))
   if(canMIDI(full)&&full.kind!==1)btn('MID','Baixar em MIDI (.mid)',async()=>{try{download(trackMIDI(t,await fluidKit()),full.name.replace(/\.[^.]+$/,'')+'.mid')}catch(e){tell(full.name+' — '+e.message,true)}})
   if(canMIDI2(full))btn('MID+','MIDI da versão enhanced: todos os canais do YM2413 + SN7',async()=>{try{download(await trackMIDI2(t,await fluidKit()),full.name.replace(/\.[^.]+$/,'')+' (YM2413 + SN7).mid')}catch(e){tell(full.name+' — '+e.message,true)}})
-  if(full.kind!==5)btn('FUR','Baixar para o Furnace (.fur)',b=>packSongs({fur:true},b,b,'FUR',[{...t,alts:[]}]))
+  if(full.kind!==5&&!full.saturn)btn('FUR','Baixar para o Furnace (.fur)',b=>packSongs({fur:true},b,b,'FUR',[{...t,alts:[]}]))
   for(let [sym,j] of [['▲',i-1],['▼',i+1]])if(tracks[j])btn(sym,'Mover',()=>{tracks.splice(i,1);tracks.splice(j,0,full);render()})
   if(onMaster()&&canPickVoices(full))btn('♪','Escolher os timbres do YM2413',()=>openTimbre(full))
   btn('×','Excluir',()=>{tracks.splice(i,1);render()});$('list').append(row)
@@ -82,7 +82,10 @@ async function add(files){
  try{
  let entries=await files
  if(entries.some(e=>zipName(e.f.name))){tell('Abrindo ZIP…');entries=await expandZips(entries,errors)}
- if(!entries.length&&!errors.length)errors.push('Nenhum arquivo compatível encontrado.')
+ // The songs of the Saturn keep their samples in files apart, found by name: in the same album first.
+ const libs=entries.filter(e=>saturnLib(e.f.name));entries=entries.filter(e=>!saturnLib(e.f.name))
+ const findLib=album=>async id=>{const l=libs.filter(e=>e.f.name.toLowerCase()===id),e=l.find(e=>e.album===album)||l[0];return e&&new Uint8Array(await e.f.arrayBuffer())}
+ if(!entries.length&&!errors.length)errors.push(libs.length?'Os arquivos .ssflib são só os sons: adicione também os .ssf do jogo.':'Nenhum arquivo compatível encontrado.')
  for(const album of new Set(entries.map(e=>e.album).filter(Boolean))){
   if(album.coverFile)try{await loadCover(album)}catch(e){errors.push(album.name+' — capa ignorada: '+e.message)}
  }
@@ -91,7 +94,7 @@ async function add(files){
  async function reader(){
   while(next<entries.length){
    const i=next++,{f,album}=entries[i]
-   try{if(f.size>64*MiB)throw Error('Arquivo acima de 64 MiB');read[i]={...await parseFile(f.name,new Uint8Array(await f.arrayBuffer()),+$('rate').value,$('codec').value==='hq'),album}}catch(e){failed[i]=f.name+' — '+e.message}
+   try{if(f.size>64*MiB)throw Error('Arquivo acima de 64 MiB');const b=new Uint8Array(await f.arrayBuffer());read[i]={...saturnName(f.name)?await saturnJob(f.name,b,await saturnFiles(b,findLib(album))):await parseFile(f.name,b,+$('rate').value,$('codec').value==='hq'),album}}catch(e){failed[i]=f.name+' — '+e.message}
    ready++;tell('Preparando músicas · '+ready+' de '+entries.length+' · '+f.name)
   }
  }

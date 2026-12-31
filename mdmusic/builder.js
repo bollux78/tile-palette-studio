@@ -1,7 +1,7 @@
 const MiB=1048576,align=(n,k)=>Math.ceil(n/k)*k,enc=new TextEncoder()
 const clean=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^ -~]/g,'?').toUpperCase()
 // The format shown in the playlist comes from the original filename.
-const sourceFormat=t=>(t.name.match(/\.(mid|midi|smf|rmi|vgm|vgz|xgc|xg2|mod|xm|s3m|it|mptm|umx|mp3|ogg|wav)$/i)?.[1].toUpperCase()||['','MID','XGC','XG2','MOD','WAV'][t.kind]||'MOD')
+const sourceFormat=t=>(t.name.match(/\.(mid|midi|smf|rmi|vgm|vgz|xgc|xg2|mod|xm|s3m|it|mptm|umx|ssf|minissf|mp3|ogg|wav)$/i)?.[1].toUpperCase().replace('MINISSF','SSF')||['','MID','XGC','XG2','MOD','WAV'][t.kind]||'MOD')
 const assets=new Map()
 async function loadAsset(name){
  const fluid=name.startsWith('fluid/')
