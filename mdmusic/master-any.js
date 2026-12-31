@@ -313,8 +313,19 @@ function rhythmSN7(s,x){
  const hits=rhythmHits(s),late=s.loop>=0&&x.loop>=0?x.loop-s.loop:x.end-s.end,usual={},dB=h=>-26*Math.log10(h.V[0][1])
  for(const k of new Set(hits.map(h=>h.k))){const l=hits.filter(h=>h.k===k).map(dB).sort((a,b)=>a-b);usual[k]=l[l.length>>1]}
  // In dB under the bass drum, and a short cymbal: as the SN76489 versions of the same games have them.
- const under={38:3,42:2,45:2,49:8}
+ const under={42:2,45:2,49:8}
  return hits.map(h=>({...h,k:h.k===49?55:h.k,a:h.a+late,z:h.z+late,V:[[0,10**(-((under[h.k]||0)+Math.max(0,dB(h)-usual[h.k]))/26)]]}))
+}
+// The three voices that Sega itself gives to the SN76489 when a song exists for both chips (Kenseiden, Phantasy Star): channel 1 of the YM2413 is
+// the melody, 2 the bass and 3 the harmony; the others double them to make the sound thicker. Read from the registers, each voice stays whole:
+// no chord run through quickly. null when the other channels are not used or are not doubles (Wonder Boy III). s: {frames, end, loop}
+function voicesOfSega(s){
+ const all=opllNotes(s).notes.filter(n=>n.c>39&&n.c<46),main=all.filter(n=>n.c<43),more=all.filter(n=>n.c>42);if(more.length<8||!main.length)return null
+ const near=new Map();for(const n of main)for(let f=n.a-3;f<n.a+31;f++)(near.get(f)||near.set(f,new Set()).get(f)).add(n.k%12)
+ if(more.filter(n=>near.get(n.a)?.has(n.k%12)).length<more.length*.6)return null
+ // The octave where those versions play: the melody around A 4 and up, the harmony with it, the bass just over the lowest note of the chip.
+ const at=(c,q)=>{const l=main.filter(n=>n.c===c).map(n=>n.k).sort((a,b)=>a-b);return l.length?l[Math.floor(l.length*q)]:60},m=at(40,.5),up=m<57?24:m<68?12:0;let low=0;while(at(41,.05)+low<45)low+=12
+ return main.map(n=>({...n,k:n.k+(n.c===41?low:up),p:n.gm,solo:n.c-40}))
 }
 // The song of a track. FM drums come from the enhanced version, where the page has already told them from the notes.
 function masterSource(t){

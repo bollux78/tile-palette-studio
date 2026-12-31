@@ -90,6 +90,9 @@ const SMS_KIT={
 const drop=(f,w=4)=>({n:[[2,5],[2,9],[2,13]],t:[[f*1.7,0],[f*1.35,0],[f*1.15,1],[f*1.05,2],[f,4],[f,6],[f,8],[f,11],[f,13]],w})
 const hand=(f,s)=>({n:s?[[0,4],[1,9]]:[[2,6],[2,11]],t:[[f*1.2,1],[f,2],[f,4],...(s?[]:[[f,6],[f,9],[f,12]])],w:3})
 Object.assign(SMS_KIT,{t1:drop(112),t2:drop(126),t3:drop(142),t4:drop(165),t5:drop(195),t6:drop(230),bongoH:hand(480),bongoL:hand(360),congaM:hand(330,1),congaH:hand(320),congaL:hand(230),timbH:{...hand(520),n:[[1,2],[1,6],[1,10]]},timbL:{...hand(380),n:[[1,2],[1,6],[1,10]]},cuica:hand(620)})
+// Drums for a song that already has them on the YM2413: only noise, as in the SN76489 versions of Double Dragon, Phantasy Star and Wonder Boy III
+// (5 falling tones in 6700 strokes there). The kick is two steps and the snare falls slowly; the three voices stay with the melody.
+const SMS_FRONT={kick:{n:[[2,3],[2,3],[2,12]],w:5},snare:{n:seq(1,1,1,3,4,5,6,7,8,9,11,13),w:6}}
 const SMS_DRUM={27:'stick',28:'shaker',29:'guiro',30:'guiro',31:'stick',33:'stick',34:'tri',35:'kick',36:'kick',37:'stick',38:'snare',39:'clap',40:'snare2',41:'t1',42:'hat',43:'t2',44:'pedal',45:'t3',46:'open',47:'t4',48:'t5',49:'crash',50:'t6',51:'ride',52:'china',53:'bell',54:'tamb',55:'splash',56:'cow',57:'crash',58:'guiro',59:'ride',60:'bongoH',61:'bongoL',62:'congaM',63:'congaH',64:'congaL',65:'timbH',66:'timbL',67:'agogo',68:'agogo2',69:'cabasa',70:'shaker',71:'whistle',72:'whistle',73:'guiro',74:'guiro',75:'wood',76:'wood',77:'wood2',78:'cuica',79:'cuica',80:'tri',81:'tri',82:'shaker'}
 const snPeriod=hz=>{let n=3579545/32/hz;while(n>1023.5)n/=2;return Math.max(5,Math.round(n))},midiHz=k=>440*2**((k-69)/12)
 const midiToSN7=b=>arrangeSN7(smsNotes(b)),midiToOPLL=(b,voices)=>arrangeOPLL(smsNotes(b),voices)
@@ -97,7 +100,7 @@ const midiToSN7=b=>arrangeSN7(smsNotes(b)),midiToOPLL=(b,voices)=>arrangeOPLL(sm
 const OPLL_FRONT=.5 // how far the voices of the YM2413 go from the level of the loudest note (0) to the level of the song as it is heard (1); chosen by ear
 let smsMix=1 // the choice of the page; 1 by ear, 2026-12-29
 // mix 1: the melody in front; .5: the same with stronger drums. Levels follow the song as it is heard, not its one loudest note, and the drums stay under them.
-// front: the drums are the ones that the song itself strikes on the YM2413, and stand as far forward as in the SN76489 versions of the same games.
+// front: a song written for the YM2413. Its drums stand as far forward as in the SN76489 versions of the same games, and a low song goes up an octave, as they do.
 function arrangeSN7({notes,end,loop,marked,raw=false,noise=null,front=false},mix=smsMix){
  const {S,lead}=smsRank(notes),mel=notes.filter(n=>n.c!==9)
  // Chords of one MIDI channel become one part that runs through its notes; the lead and the bass keep the outer one.
@@ -108,8 +111,9 @@ function arrangeSN7({notes,end,loop,marked,raw=false,noise=null,front=false},mix
   const seen=new Set(),ks=g.filter(n=>!seen.has(n.k%12)&&seen.add(n.k%12)),n=g.at(-1);parts.push({n,ks:ks.slice(-4).map(q=>q.k),a:n.a,z:Math.max(...g.map(q=>q.z)),r:Math.max(...g.map(q=>q.r))+4,g:ks.slice(-4)})
  }
  // Three tones: the best parts choose first, a later one may cut the tail of what sounded before.
- const T=[[],[],[]],lost=[];parts.sort((x,y)=>y.r-x.r||x.a-y.a)
+ const T=[[],[],[]],lost=[],solo=notes.some(n=>n.solo!==undefined);parts.sort((x,y)=>y.r-x.r||x.a-y.a)
  for(const q of parts){
+  if(solo){q.e=q.z;const l=T[q.n.solo],i=l.findIndex(x=>x.a>q.a);l.splice(i<0?l.length:i,0,q);continue} // each voice has its own (voicesOfSega)
   let best=null;const need=Math.min(q.z-q.a,Math.max(3,Math.round((q.z-q.a)*.45)))
   for(let c=0;c<3;c++){
    const l=T[c];let i=l.findIndex(x=>x.a>=q.a);if(i<0)i=l.length;const p=l[i-1],n=l[i]
@@ -127,6 +131,9 @@ function arrangeSN7({notes,end,loop,marked,raw=false,noise=null,front=false},mix
   for(const p of inner){if(!todo)break;const a=Math.max(p.a,q.a),z=Math.min(p.e,q.z);if(z-a<3)continue;p.more??=[];const k=q.ks.find(k=>!p.ks.some(y=>y%12===k%12)&&!p.more.some(m=>m.k%12===k%12&&m.a<z&&a<m.z));if(k===undefined){got=1;continue}if(p.ks.length+p.more.filter(m=>m.a<z&&a<m.z).length>=4)continue;p.more.push({k,a,z});got=1}
   joined+=got
  }
+ // Square waves in the low octaves are only a buzz. Where the highest voice is mostly under G sharp 4, those games play everything an octave higher:
+ // with this the melody is in the right octave in 19 of 27 songs of Double Dragon, Phantasy Star and Wonder Boy III (13 without).
+ let up=0;if(front&&!solo){const top=new Float64Array(end);for(const l of T)for(const q of l){const k=Math.max(...q.ks);for(let f=q.a;f<Math.min(end,q.e);f++)top[f]=Math.max(top[f],k)}const l=[...top].filter(Boolean).sort((a,b)=>a-b);if(l.length&&l[l.length>>1]<68)up=12}
  // Pictures of the four channels: [period, attenuation]
  const V=T.map(()=>new Array(end)),N=new Array(end),loudest=mel.reduce((m,n)=>Math.min(m,smsLoud(n,n.a)),60),drums=notes.filter(n=>n.c===9&&SMS_DRUM[n.k]),drumTop=drums.reduce((m,n)=>Math.min(m,smsLoud(n,n.a)),60)
  T.forEach((l,c)=>l.forEach((q,i)=>{
@@ -134,7 +141,7 @@ function arrangeSN7({notes,end,loop,marked,raw=false,noise=null,front=false},mix
   for(let f=q.a;f<stop;f++){
    const t=f-q.a;let v=(smsLoud(n,Math.min(f,q.z))-loudest)/2+role+(t<at?(at-t)*2:0)+(fall?Math.min(floor,(t-at)/fall):0)+(fall2&&t>at+floor*fall?(t-at-floor*fall)/fall2:0);if(f>=q.e)v+=(f-q.e+1)*(5-rel)
    if(v>=15){if(t>at)break;continue}
-   const ks=q.more?[...q.ks,...q.more.filter(m=>m.a<=f&&f<m.z).map(m=>m.k)].sort((x,y)=>x-y):q.ks;let k=ks[ks.length>2?t%ks.length:ks.length>1?(t>>1)%2:0]+smsAt(n.B,f+n.s)
+   const ks=q.more?[...q.ks,...q.more.filter(m=>m.a<=f&&f<m.z).map(m=>m.k)].sort((x,y)=>x-y):q.ks;let k=ks[ks.length>2?t%ks.length:ks.length>1?(t>>1)%2:0]+up+smsAt(n.B,f+n.s)
    if(!raw&&ks.length===1&&t>16&&n.p>15&&!(n.p>23&&n.p<29))k+=Math.sin((t-16)*.62)*Math.min(.22,(t-16)*.012) // vibrato on held notes
    V[c][f]=[snPeriod(midiHz(k)),Math.max(0,Math.round(v)),n.c,q.r]
   }
@@ -149,7 +156,7 @@ function arrangeSN7({notes,end,loop,marked,raw=false,noise=null,front=false},mix
  const L=new Array(end);for(let f=0;f<end;f++)for(let c=0;c<3;c++)if(V[c][f]?.[2]===lead)L[f]=V[c][f]
  let echo=0;if(!raw)for(let f=9;f<end;f++)if(L[f-9]&&L[f-9][1]<9)for(let c=2;c>=0;c--)if(!V[c][f]){V[c][f]=[L[f-9][0]+(L[f-9][0]>200?1:0),L[f-9][1]+6,-1,-99];echo++;break}
  // Drums. One noise: the strongest piece of each moment. The falling tone takes the least important voice.
- const hits=drums.map(n=>({a:n.a,k:SMS_KIT[SMS_DRUM[n.k]],add:Math.min(9,(smsLoud(n,n.a)-drumTop)/2),name:SMS_DRUM[n.k]})).sort((x,y)=>x.a-y.a||y.k.w-x.k.w)
+ const hits=drums.map(n=>({a:n.a,k:front&&SMS_FRONT[SMS_DRUM[n.k]]||SMS_KIT[SMS_DRUM[n.k]],add:Math.min(9,(smsLoud(n,n.a)-drumTop)/2),name:SMS_DRUM[n.k]})).sort((x,y)=>x.a-y.a||y.k.w-x.k.w)
  if(mix){
   // Pieces that never stop are a texture: the more often they come, the softer. Then all the noise goes under the voices.
   const last=new Map();for(const h of hits){if(h.k.w>2)continue;const gap=h.a-(last.get(h.name)??-60);last.set(h.name,h.a);h.add+=gap<9?3:gap<18?2:1}

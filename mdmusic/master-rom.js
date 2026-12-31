@@ -144,7 +144,7 @@ async function versionsOf(t,kit,sn7,fm){
  if(t.master){
   const s=smsSong(t.master);if(!s)throw Error('sem notas')
   // A song for the YM2413 would be silent on a console without it: the SN76489 gets its own version.
-  let psg=s.fm?null:s;if(s.fm&&sn7)try{const x=notesOfSong(masterSource(t),kit,false).sn7,d=rhythmSN7(s,x);if(d.length){x.notes=x.notes.filter(n=>n.c!==9).concat(d);x.front=true}psg=arrangeSN7(x)}catch(e){console.info(t.name,e)}
+  let psg=s.fm?null:s;if(s.fm&&sn7)try{const own=voicesOfSega(s),x=own?{notes:own,end:s.end,loop:s.loop,raw:true,marked:true}:notesOfSong(masterSource(t),kit,false).sn7,d=rhythmSN7(s,x);if(d.length){x.notes=x.notes.filter(n=>n.c!==9).concat(d)}x.front=true;psg=arrangeSN7(x)}catch(e){console.info(t.name,e)}
   // And a song for the SN76489 alone gets a YM2413 version from the enhanced one of the page: FM instruments, echo and drums.
   let own=s.fm?s:null;if(!s.fm&&fm&&t.alts?.length)try{const {opll:x,sn7}=notesOfSong(songOfXG2(t.alts.at(-1)),kit);if(x)own=arrangeOPLL({...thirdVoice(x,sn7),harmony:2},t.voices);if(own&&smsBoth)own=withNoise(withTones(own,s),s,own.loop>=0&&s.loop>=0?own.loop-s.loop:3)}catch(e){console.info(t.name,e)}
   return {psg,fm:own}
@@ -168,6 +168,11 @@ let masterCore=null
 // The console shows 28 letters: when every file begins with the name of the game, and then its number, the title is what comes after.
 // {titles, game}. Nothing is taken away if a title would be left without letters.
 function shortTitles(names){
+ const x=commonTitles(names);if(x.game||names.length<2)return x
+ // Several games in the list: each title loses its own, when a number says where it ends.
+ return {game:'',titles:x.titles.map(s=>{const m=/^.+?\s[-–—]\s+\d+\s*[-–—.]\s+(.+)$/.exec(s);return m&&/\p{L}/u.test(m[1])?m[1]:s})}
+}
+function commonTitles(names){
  const plain=s=>s.replace(/^\d+\s*[-.\s]\s*/,''),all=names.map(plain),keep={titles:all,game:''};if(all.length<2)return keep
  let n=0;while(all.every(s=>n<s.length&&s[n]===all[0][n]))n++
  const m=/^.*\s[-–—]\s+/.exec(all[0].slice(0,n));if(!m)return keep
