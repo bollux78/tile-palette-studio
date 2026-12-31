@@ -153,15 +153,15 @@ async function versionsOf(t,kit,sn7,fm){
  if(hasSamples(t)){
   const s=t.kind<4?notesOfSong(masterSource(t),kit):t.smp?.raw?notesOfSong(songOfWrites(t.smp),kit):null,own=s?.opll?.notes.filter(n=>n.c<9)||[] // the rest are samples
   let x=null;try{x=await versionsJob(t,own.length?{...s.opll,notes:own}:null,fm)}catch(e){console.info(t.name,e)}
-  if(x)return own.length?{psg:sn7||!x.fm?arrangeSN7(s.sn7):null,fm:x.fm}:{psg:sn7||!x.fm?x.psg:null,fm:x.fm}
+  if(x)return own.length?{psg:sn7||!x.fm?arrangeSN7({...s.sn7,whole:true}):null,fm:x.fm}:{psg:sn7||!x.fm?x.psg:null,fm:x.fm}
   if(t.kind>3)throw Error('sem notas: é uma gravação')
  }
  if(t.kind>1){const s=notesOfSong(masterSource(t),kit,fm)
   // Chips with few voices: the YM2413 comes from the enhanced version, as for the SN76489, whose tones are already in it.
-  if(t.few&&fm&&t.alts?.length)try{const {opll:x,sn7:y}=notesOfSong((t.kind===3?songOfXG2:songOfXGC)(t.alts.at(-1)),kit);if(x)return {psg:sn7?arrangeSN7(s.sn7):null,fm:withNoise({...arrangeOPLL((q=>({...q,notes:joinFast(q.notes),harmony:2,strict:true}))(thirdVoice(x,y,smsBoth)),t.voices),both:smsBoth},smsBoth&&arrangeSN7(s.sn7))}}catch(e){console.info(t.name,e)}
+  if(t.few&&fm&&t.alts?.length)try{const {opll:x,sn7:y}=notesOfSong((t.kind===3?songOfXG2:songOfXGC)(t.alts.at(-1)),kit);if(x)return {psg:sn7?arrangeSN7({...s.sn7,whole:true}):null,fm:withNoise({...arrangeOPLL((q=>({...q,notes:joinFast(q.notes),harmony:2,strict:true}))(thirdVoice(x,y,smsBoth)),t.voices),both:smsBoth},smsBoth&&arrangeSN7(s.sn7))}}catch(e){console.info(t.name,e)}
   let f=fm&&s.opll?arrangeOPLL(s.opll,t.voices):null
   if(f&&smsBoth)f=withNoise(withArrangement(f,s.sn7),arrangeSN7(s.sn7))
-  return {psg:sn7||!f?arrangeSN7(s.sn7):null,fm:f}}
+  return {psg:sn7||!f?arrangeSN7({...s.sn7,whole:true}):null,fm:f}}
  return {psg:sn7?midiToSN7(t.bytes):null,fm:fm?(f=>smsBoth?withNoise(withArrangement(f,smsNotes(t.bytes)),arrangeSN7(smsNotes(t.bytes))):f)(midiToOPLL(t.bytes,t.voices)):null}
 }
 let masterCore=null

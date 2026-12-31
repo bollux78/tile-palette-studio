@@ -100,14 +100,18 @@ const midiToSN7=b=>arrangeSN7(smsNotes(b)),midiToOPLL=(b,voices)=>arrangeOPLL(sm
 const OPLL_FRONT=.5 // how far the voices of the YM2413 go from the level of the loudest note (0) to the level of the song as it is heard (1); chosen by ear
 let smsMix=1 // the choice of the page; 1 by ear, 2026-12-29
 // mix 1: the melody in front; .5: the same with stronger drums. Levels follow the song as it is heard, not its one loudest note, and the drums stay under them.
+// whole: every voice plays one line and what does not fit stays out, instead of notes that take turns quickly; drums only of noise. It is how the
+// games of Sega sound, and the standard for the SN76489 alone (by ear, 30/12). Not for the part that plays beside the YM2413.
 // front: a song written for the YM2413. Its drums stand as far forward as in the SN76489 versions of the same games, and a low song goes up an octave, as they do.
-function arrangeSN7({notes,end,loop,marked,raw=false,noise=null,front=false},mix=smsMix){
+function arrangeSN7({notes,end,loop,marked,raw=false,noise=null,front=false,whole=false},mix=smsMix){
+ const octave=front;if(whole)front=true
  const {S,lead}=smsRank(notes),mel=notes.filter(n=>n.c!==9)
  // Chords of one MIDI channel become one part that runs through its notes; the lead and the bass keep the outer one.
  const parts=[],by=new Map();for(const n of mel){const k=n.c+':'+n.a;(by.get(k)||by.set(k,[]).get(k)).push(n)}
  for(const g of by.values()){
   g.sort((x,y)=>x.k-y.k);const x=S.get(g[0].c),one=g.length===1||g[0].c===lead||x.bass>.6
   if(one){const n=x.bass>.6?g[0]:g.at(-1);parts.push({n,ks:[n.k],a:n.a,z:n.z,r:n.r,g:[n]});continue}
+  if(whole){g.forEach((n,i)=>{if(!g.slice(i+1).some(m=>m.k%12===n.k%12))parts.push({n,ks:[n.k],a:n.a,z:n.z,r:n.r-(i<g.length-1?12:0),g:[n]})});continue}
   const seen=new Set(),ks=g.filter(n=>!seen.has(n.k%12)&&seen.add(n.k%12)),n=g.at(-1);parts.push({n,ks:ks.slice(-4).map(q=>q.k),a:n.a,z:Math.max(...g.map(q=>q.z)),r:Math.max(...g.map(q=>q.r))+4,g:ks.slice(-4)})
  }
  // Three tones: the best parts choose first, a later one may cut the tail of what sounded before.
@@ -126,14 +130,14 @@ function arrangeSN7({notes,end,loop,marked,raw=false,noise=null,front=false},mix
  }
  // What did not fit joins the run of an inner part that sounds during it: chords spread over several MIDI channels.
  let joined=0;const inner=T.flat().filter(p=>p.n.c!==lead&&S.get(p.n.c).bass<=.6)
- for(const q of lost.sort((x,y)=>y.r-x.r)){
+ if(!whole)for(const q of lost.sort((x,y)=>y.r-x.r)){
   let todo=q.z-q.a,got=0
   for(const p of inner){if(!todo)break;const a=Math.max(p.a,q.a),z=Math.min(p.e,q.z);if(z-a<3)continue;p.more??=[];const k=q.ks.find(k=>!p.ks.some(y=>y%12===k%12)&&!p.more.some(m=>m.k%12===k%12&&m.a<z&&a<m.z));if(k===undefined){got=1;continue}if(p.ks.length+p.more.filter(m=>m.a<z&&a<m.z).length>=4)continue;p.more.push({k,a,z});got=1}
   joined+=got
  }
  // Square waves in the low octaves are only a buzz. Where the highest voice is mostly under G sharp 4, those games play everything an octave higher:
  // with this the melody is in the right octave in 19 of 27 songs of Double Dragon, Phantasy Star and Wonder Boy III (13 without).
- let up=0;if(front&&!solo){const top=new Float64Array(end);for(const l of T)for(const q of l){const k=Math.max(...q.ks);for(let f=q.a;f<Math.min(end,q.e);f++)top[f]=Math.max(top[f],k)}const l=[...top].filter(Boolean).sort((a,b)=>a-b);if(l.length&&l[l.length>>1]<68)up=12}
+ let up=0;if(octave&&!solo){const top=new Float64Array(end);for(const l of T)for(const q of l){const k=Math.max(...q.ks);for(let f=q.a;f<Math.min(end,q.e);f++)top[f]=Math.max(top[f],k)}const l=[...top].filter(Boolean).sort((a,b)=>a-b);if(l.length&&l[l.length>>1]<68)up=12}
  // Pictures of the four channels: [period, attenuation]
  const V=T.map(()=>new Array(end)),N=new Array(end),loudest=mel.reduce((m,n)=>Math.min(m,smsLoud(n,n.a)),60),drums=notes.filter(n=>n.c===9&&SMS_DRUM[n.k]),drumTop=drums.reduce((m,n)=>Math.min(m,smsLoud(n,n.a)),60)
  T.forEach((l,c)=>l.forEach((q,i)=>{
