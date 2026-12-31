@@ -3,7 +3,7 @@
 // The score comes from master-samples.js. The player only mixes: every note, volume and turn of a loop is written here.
 // smooth: a voice whose points between points are worked out, so that no noise comes with the change of pitch.
 // slow, exact, room: what a voice costs to the 68000 for each output, at any pitch or at its own, and what there is for all of them.
-const MD8={slow:48,exact:34,room:490,smooth:s=>s<=0xc000?112*s/65536+45:68*s/65536+42,rate:53267/5,run:16,voices:8,magic:0x4d445338}
+const MD8={slow:48,exact:34,room:460,smooth:s=>s<=0xc000?112*s/65536+45:68*s/65536+42,rate:53267/5,run:16,voices:8,magic:0x4d445338}
 // Whether a sample is so dull that half of its points are enough: each point is compared with the middle of its neighbors.
 function moduleDull(x,f){
  const w=Math.max(1,f),at=i=>{const p=i*w,a=Math.floor(p),t=p-a;return (x.data[a]||0)*(1-t)+(x.data[a+1]||0)*t},n=Math.floor((x.end-2)/w)-2,step=Math.max(1,Math.floor(n/20000));let off=0,all=0
@@ -95,13 +95,13 @@ function moduleSong(score,notes,waves,chips){
  }
  marks.forEach((m,i)=>m.push(i));marks.sort((a,b)=>a[0]-b[0]||(a[1]?1:0)-(b[1]?1:0)||a.at(-1)-b.at(-1))
  const live=new Set(),voices=Array(MD8.voices).fill(null),ops=[],stops=[[0,[]]] // ops: [run, words...]; addresses are written last
- let hold=-1,mi=0,loopAt=-1,maxLive=0,cutTime=0,busy=0,rough=1e-9,soft=0,breaks=0,room=MD8.room;const broke=[],chipAt=chips?chips.writes(60,loop).slots:null // the writes of the FM and of the PSG break the work too
+ let hold=-1,mi=0,loopAt=-1,maxLive=0,cutTime=0,busy=0,rough=1e-9,soft=0,breaks=0,ROOM=score.room||MD8.room,room=ROOM;const broke=[],chipAt=chips?chips.writes(60,loop).slots:null // the writes of the FM and of the PSG break the work too
  const loud=x=>x.v*(x.w.env[Math.min(x.w.env.length-1,x.pos/65536>>10)]||0)
  for(let t=0;t<end;t++){
   const out=[],fresh=[]
   // Every change breaks the work in pieces, and each piece takes time of its own.
   if(chipAt?.[t]?.length)broke.push(t)
-  while(broke.length&&broke[0]<t-64)broke.shift();breaks=Math.max(0,broke.length-4);room=MD8.room-9*breaks
+  while(broke.length&&broke[0]<t-64)broke.shift();breaks=Math.max(0,broke.length-4);room=ROOM-9*breaks
   // Changes come two runs apart at least: each one breaks the work of the 68000 in smaller pieces, which take longer.
   if(!(t&1))for(let i=0;i<voices.length;i++){const x=voices[i];if(x&&x.go){x.go--;x.now=Math.floor(x.now*.5);if(x.go&&x.now)out.push([3,i,x.now]);else{const y=x.next;voices[i]=null;if(y&&live.has(y)){voices[i]=y;y.voice=i;y.held=false;out.push([4,i,y])}else out.push([5,i])}}else if(x&&x.rise){x.rise=false;out.push([3,i,x.v])}}
   while(mi<marks.length&&marks[mi][0]<=t){
@@ -143,7 +143,7 @@ function moduleSong(score,notes,waves,chips){
   maxLive=Math.max(maxLive,live.size);let waiting=0;for(const x of live)if(x.voice<0&&loud(x)>1)waiting++;cutTime+=waiting;busy+=voices.filter(Boolean).length
   // One run ahead: turns of the loops, and samples that end.
   const next=[];const go=x=>{x.pos+=x.s*RUN;const w=x.w;if(w.turn){let k=0;while(x.pos>=(w.ls+w.turn)*65536){x.pos-=w.turn*65536;k++}return k}return x.pos>=w.size*65536?-1:0}
-  for(const x of [...live]){if(x.held)continue;const k=go(x);if(k<0){live.delete(x);if(x.voice>=0){next.push([5,x.voice]);voices[x.voice]=null}}else if(k&&x.voice>=0)next.push([1,x.voice,k*x.w.turn])}
+  for(const x of [...live]){if(x.held)continue;const k=go(x);if(k<0){live.delete(x);if(x.voice>=0){next.push([5,x.voice]);voices[x.voice]=null;x.voice=-1}}else if(k&&x.voice>=0)next.push([1,x.voice,k*x.w.turn])}
   for(let i=0;i<voices.length;i++){const x=voices[i];if(x?.go){const k=go(x);if(k<0){if(x.next){x.s=0;x.pos=0}else{voices[i]=null;next.push([5,i])}}else if(k)next.push([1,i,k*x.w.turn])}}
   if(next.length){ops.push([t+1,next]);broke.push(t+1)}
  }

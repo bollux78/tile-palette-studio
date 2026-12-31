@@ -78,6 +78,47 @@ function mfInstrument(s){
  let far=0,n2=0,gain=0;for(let i=first;i<n;i++){const t=(i-first)*s.step,x=mfRate(slope.d1),L=slope.sl===15?93:slope.sl*3,knee=x?L/x:0,v=x&&t<knee?-x*t:-(x?L:0)-mfRate(slope.d2)*Math.max(0,t-knee);if(env[i]>-30){far+=Math.abs(v-env[i]);gain+=env[i]-v;n2++}}
  return {...best,dull,...slope,ar,wobble:n2?far/n2:0,bias:n2?Math.max(-9,Math.min(3,gain/n2)):0} // wobble: how far the volume of the sample goes from those two slopes, in dB
 }
+// The same instrument with all the algorithms of the chip and its four operators, from the best that two pairs gave: a climb in small steps.
+const MF_CAR=[[3],[3],[3],[3],[1,3],[1,2,3],[1,2,3],[0,1,2,3]],MF_AT=[0,8,4,12] // carriers; registers of operators 1 to 4
+let mfCos=null,mfSin=null
+function mfSound(k,down=0){
+ const N=128,H=MF.harm,TAU=2*Math.PI,g=k.o.map((o,i)=>MF_CAR[k.alg].includes(i)?1:2**(-(o.tl+down)/8)),w=new Float32Array(N),m=k.o.map(o=>o.m),S=(i,p,x)=>g[i]*Math.sin(TAU*(m[i]*p+4*x)),L=k.o.map(o=>2**(-o.tl/8)),fb=k.fb?2**(k.fb-7):0,q1=k.alg===7
+ if(!mfCos){mfCos=Array.from({length:H},(_,q)=>Float32Array.from({length:N},(_,i)=>Math.cos(TAU*(q+1)*i/N)));mfSin=Array.from({length:H},(_,q)=>Float32Array.from({length:N},(_,i)=>Math.sin(TAU*(q+1)*i/N)))}
+ let a=0,b=0,all=0;for(let j=fb?-N:0;j<N;j++){
+  const p=j/N,x=g[0]*Math.sin(TAU*(m[0]*p+(a+b)*fb));b=a;a=x;if(j<0)continue;let y
+  switch(k.alg){
+   case 0:y=S(3,p,S(2,p,S(1,p,x)));break
+   case 1:y=S(3,p,S(2,p,x+S(1,p,0)));break
+   case 2:y=S(3,p,x+S(2,p,S(1,p,0)));break
+   case 3:y=S(3,p,S(1,p,x)+S(2,p,0));break
+   case 4:y=S(1,p,x)*L[1]+S(3,p,S(2,p,0))*L[3];break
+   case 5:y=S(1,p,x)*L[1]+S(2,p,x)*L[2]+S(3,p,x)*L[3];break
+   case 6:y=S(1,p,x)*L[1]+S(2,p,0)*L[2]+S(3,p,0)*L[3];break
+   default:y=x*L[0]+S(1,p,0)*L[1]+S(2,p,0)*L[2]+S(3,p,0)*L[3]
+  }
+  w[j]=y;all+=y*y
+ }
+ let mean=0;for(const v of w)mean+=v;mean/=N;const P=Math.max(1e-9,(all/N-mean*mean)*2),h=new Float32Array(H);let sum=0
+ for(let q=0;q<H;q++){let x=0,y=0;const C=mfCos[q],Z=mfSin[q];for(let i=0;i<N;i++){x+=w[i]*C[i];y+=w[i]*Z[i]}h[q]=(x*x+y*y)*4/N/N/P;sum+=h[q]}
+ return {p:h,rest:Math.max(0,1-sum),P}
+}
+function mfClimb(s,k0){
+ const amp=Float32Array.from(s.early,v=>10**(v/20)),na=Math.sqrt(amp.reduce((a,v)=>a+v*v,0)),far=k=>{const y=mfSound(k);let d=0,n=0;for(let q=0;q<MF.harm;q++){const v=Math.sqrt(y.p[q]);d+=v*amp[q];n+=v*v}return mfFar(y.p,s.early,y.rest)+8*(1-d/(na*Math.sqrt(n)+1e-9))}
+ let seed=7;const rnd=n=>{seed=Math.imul(seed,1103515245)+12345&0x7fffffff;return (seed>>8)%n}
+ const pair={alg:4,fb:k0.a.fb,o:[{m:k0.a.m,tl:k0.a.tl},{m:k0.a.c,tl:Math.round(-4*Math.log2(k0.mix))},{m:k0.b?.m||1,tl:k0.b?.tl??90},{m:k0.b?.c||1,tl:k0.b?Math.round(-4*Math.log2(1-k0.mix)):90}]}
+ const loud=[...s.early.keys()].filter(q=>q<15).sort((a,b)=>s.early[b]-s.early[a]).slice(0,4).map(q=>({m:q+1,tl:Math.max(0,Math.round(-s.early[q]/.7526))}))
+ const A=pair.o,starts=[pair,{alg:7,fb:0,o:loud},{alg:5,fb:A[0].m?k0.a.fb:0,o:[A[0],A[1],{...loud[1],tl:loud[1].tl+6},{...loud[2],tl:loud[2].tl+6}]},{alg:6,fb:k0.a.fb,o:[A[0],A[1],loud[1],loud[2]]},{alg:3,fb:k0.a.fb,o:[{m:1,tl:50},{m:A[0].m,tl:A[0].tl},{m:2,tl:50},A[1]]},{alg:2,fb:k0.a.fb,o:[A[0],{m:1,tl:50},{m:2,tl:45},A[1]]},{alg:1,fb:0,o:[{m:1,tl:50},{m:2,tl:50},A[0],A[1]]},{alg:0,fb:0,o:[{m:1,tl:60},{m:1,tl:50},A[0],A[1]]}]
+ const copy=k=>({alg:k.alg,fb:k.fb,o:k.o.map(o=>({...o}))}),climb=(k,d,n)=>{for(let z=0;z<n;z++){const t=copy(k);for(let c=1+rnd(2);c--;){const o=t.o[rnd(4)],x=rnd(10);if(x<2)o.m=1+rnd(15);else if(x<3)t.fb=rnd(8);else o.tl=Math.max(0,Math.min(100,o.tl+[-12,-6,-3,-2,-1,1,2,3,6,12][rnd(10)]))}const e=far(t);if(e<d){d=e;k=t}}return [d,k]}
+ const first=starts.map(k=>climb(copy(k),far(k),160)).sort((a,b)=>a[0]-b[0]).slice(0,3).map(([d,k])=>climb(k,d,500)).sort((a,b)=>a[0]-b[0])[0],k=first[1],y=mfSound(k)
+ const out={...k0,k,far:mfFar(y.p,s.early,y.rest),p:y.p,car:MF_CAR[k.alg].map(i=>[MF_AT[i],2**(-k.o[i].tl/8)/Math.sqrt(y.P/1)])};if(first[0]>=far(pair)-1e-6&&0)return k0
+ out.dull=0;if(s.late&&k.alg<7){let low=1e9;for(let d=0;d<=32;d+=2){const e=mfFar(mfSound(k,d).p,s.late,0)+d*.02;if(e<low){low=e;out.dull=d}}}
+ return out
+}
+function mfPatch4(f){
+ const k=f.k,out=[],sl=Math.min(15,Math.round(f.dull*.75/3));let d=0;if(sl)for(d=1;d<31;d++)if(sl*3/mfRate(d)<.35)break
+ k.o.forEach((o,i)=>{const at=MF_AT[i],on=MF_CAR[k.alg].includes(i);out.push([0x30+at,o.m]);if(!on)out.push([0x40+at,o.tl]);out.push([0x50+at,on?f.ar:31],[0x60+at,on?f.d1:d],[0x70+at,on?f.d2:0],[0x80+at,on?f.sl<<4|11:sl<<4|8],[0x90+at,0])})
+ out.push([0xb0,k.fb<<3|k.alg],[0xb4,0xc0]);return out
+}
 // Registers of an instrument, but for the levels of its carriers: [register (of the first channel), value].
 function mfPatch(k){
  const out=[],op=(at,mul,tl,ar,d1,d2,sl,rr)=>{out.push([0x30+at,mul]);if(tl!==null)out.push([0x40+at,tl]);out.push([0x50+at,0x80*0|ar],[0x60+at,d1],[0x70+at,d2],[0x80+at,sl<<4|rr],[0x90+at,0])}
@@ -95,6 +136,8 @@ const mfMoves=(s,seconds)=>seconds>=2.5&&(s.alive+(s.fm?.wobble||0)>=4||s.pure<.
 // Who plays what: {keep: the notes that stay samples, need: loudest amplitude of the FM, writes(gain), info}
 function moduleChips(score){
  const split=splitDrums(score),full=split.full,kinds=tuneKinds(full,split.kinds),RATE=MD8.rate,RUN=MD8.run,at=t=>2*Math.round(t*RATE/RUN/2),end=Math.max(1,at(score.end)),units=new Map(),sounds=new Map()
+ // lines: an instrument becomes lines, each note in the free one whose last note is the nearest, wherever the chip of origin played it.
+ if(score.lines){const lanes=new Map(),key=n=>12*Math.log2(n.ev[0][2]);for(const n of [...full.notes].sort((a,b)=>a.t-b.t||key(b)-key(a))){const l=lanes.get(n.i)||lanes.set(n.i,[]).get(n.i);let k=-1;l.forEach((x,j)=>{if(x.z<=n.t+441&&(k<0||Math.abs(x.k-key(n))<Math.abs(l[k].k-key(n))))k=j});if(k<0)k=l.push({})-1;l[k]={z:n.z,k:key(n)};n.j=k}}
  for(const n of full.notes){const k=n.i+'/'+n.j;if(!units.has(k))units.set(k,{i:n.i,j:n.j,notes:[],w:0,busy:new Uint8Array(end+1)});units.get(k).notes.push(n)}
  const mid=a=>a.sort((x,y)=>x-y)[a.length>>1]
  for(const i of new Set(full.notes.map(n=>n.i))){
@@ -102,7 +145,7 @@ function moduleChips(score){
   const l=full.notes.filter(n=>n.i===i);if(split.drum(l[0].src))continue
   const x=score.pcm.get(i),rate=mid(l.map(n=>n.src.rate[0][1])),heard=mid(l.map(n=>(n.z-n.t)/44100)),s=mfListen(x,440*2**((kind.root-69)/12)/full.rate,rate,heard);if(!s)continue
   s.rate=rate;mfPitch(s.cycles*rate)
-  s.square=mfFar(mfSquare.map(v=>10**(v/10)),s.early,0);s.fm=mfInstrument(s);s.patch=mfPatch(s.fm);{const ear=p=>{let a=0,b=0;for(let q=0;q<MF.harm;q++){a+=p(q)*mfEar(s.cycles*rate*(q+1));b+=p(q)}return a/(b||1)};s.tilt=Math.max(.4,Math.min(1.6,Math.sqrt(ear(q=>10**(s.early[q]/10))/ear(q=>s.fm.a.p[q]*s.fm.mix+(s.fm.b?s.fm.b.p[q]*(1-s.fm.mix):0)))))}
+  s.square=mfFar(mfSquare.map(v=>10**(v/10)),s.early,0);s.fm=mfInstrument(s);if(score.strict&&s.clean>=.95&&s.alive<1.5){s.fm=mfClimb(s,s.fm);s.patch=mfPatch4(s.fm)}else s.patch=mfPatch(s.fm);{const ear=p=>{let a=0,b=0;for(let q=0;q<MF.harm;q++){a+=p(q)*mfEar(s.cycles*rate*(q+1));b+=p(q)}return a/(b||1)};s.tilt=Math.max(.4,Math.min(1.6,Math.sqrt(ear(q=>10**(s.early[q]/10))/ear(q=>s.fm.p?s.fm.p[q]:s.fm.a.p[q]*s.fm.mix+(s.fm.b?s.fm.b.p[q]*(1-s.fm.mix):0)))))}
   s.level=s.rms*s.tilt*10**(s.fm.bias/20); // the level of the FM is that of the whole note, not of its loudest instant
   s.kind=kind;s.heard=heard;s.rate=rate;s.id=sounds.size;sounds.set(i,s)
  }
@@ -112,20 +155,26 @@ function moduleChips(score){
   for(const n of u.notes){n.a=Math.min(end-1,at(n.t/44100));n.b=Math.min(end,Math.max(n.a+1,at(n.z/44100)));let v=0;for(const e of n.ev)v=Math.max(v,e[1]);n.top=v;if(v<=0)continue;const loud=v*(s?.rms||.3);u.w+=loud*(n.b-n.a);u.busy.fill(1,n.a,n.b)}
  }
  const info={fm:0,psg:0,sample:0,parts:units.size,sounds:[]},room=(n)=>({n,count:new Uint8Array(end+1)}),FM=room(5),PSG=room(3)
- const fits=(r,u)=>{let bad=0,all=0;for(let t=0;t<end;t++)if(u.busy[t]){all++;if(r.count[t]>=r.n)bad++}return bad<=all*.03},take=(r,u,to)=>{u.to=to;for(let t=0;t<end;t++)if(u.busy[t])r.count[t]++}
+ const fits=(r,u)=>{let bad=0,all=0;for(let t=0;t<end;t++)if(u.busy[t]){all++;if(r.count[t]>=r.n)bad++}return bad<=all*(score.strict?u.part?0:.01:.03)},take=(r,u,to)=>{u.to=to;for(let t=0;t<end;t++)if(u.busy[t])r.count[t]++}
  const tone=u=>{let low=1e9,high=0;for(const n of u.notes)for(const e of n.ev){const f=u.s.cycles*e[2]*full.rate;low=Math.min(low,f);high=Math.max(high,f)}return low>=108&&high<6000}
  // The PSG is weak: a loud part would hold back the volume of all the others.
  const peak=u=>u.notes.reduce((m,n)=>Math.max(m,n.top),0)*(u.s?.rms||.3),loudest=[...units.values()].reduce((m,u)=>Math.max(m,u.w>0?peak(u):0),1e-9)
- const can=[...units.values()].filter(u=>u.s&&u.w>0&&u.s.clean>=.72&&(u.s.fm.far<11||u.s.square<8)).sort((a,b)=>b.w*(b.s.clean-.3)/(3+b.s.fm.far)-a.w*(a.s.clean-.3)/(3+a.s.fm.far))
+ const can=[...units.values()].filter(u=>u.s&&u.w>0&&u.s.clean>=.72&&(u.s.fm.far<11||u.s.square<8)&&(!score.strict||u.s.clean>=.95&&u.s.fm.far<score.strict&&u.s.alive<1.5)).sort((a,b)=>b.w*(b.s.clean-.3)/(3+b.s.fm.far)-a.w*(a.s.clean-.3)/(3+a.s.fm.far))
  // How long the notes of a part are, by the time that they fill.
  for(const u of units.values()){let a=0,b=0;for(const n of u.notes)if(n.top>0){const l=(n.b-n.a)*RUN/RATE;a+=l*l;b+=l}u.moves=!!u.s&&(mfMoves(u.s,b?a/b:0)||peak(u)<loudest*.12)} // and the very soft ones: at low volumes a voice of the YM2612 has few steps, and it is rough
- const late=can.filter(u=>u.moves);for(const u of late)can.splice(can.indexOf(u),1)
+ const late=can.filter(u=>u.moves);for(const u of late)can.splice(can.indexOf(u),1);if(score.strict)late.length=0
  for(const u of can)if(u.s.square<4&&u.s.square<=u.s.fm.far+1&&peak(u)<loudest*.45&&tone(u)&&fits(PSG,u))take(PSG,u,'psg') // it is a square wave: at home there
  for(const u of can)if(!u.to&&u.s.fm.far<11&&fits(FM,u))take(FM,u,'fm')
- for(const u of can)if(!u.to&&tone(u)&&u.s.square<14&&peak(u)<loudest*.6&&fits(PSG,u))take(PSG,u,'psg')
+ for(const u of can)if(!u.to&&tone(u)&&u.s.square<(score.strict?4:14)&&peak(u)<loudest*.6&&fits(PSG,u))take(PSG,u,'psg')
  // Those that move go to the FM only when the eight voices of samples are not enough, the ones that move least first.
  const left=()=>{const c=new Uint8Array(end+1);for(const u of units.values())if(!u.to&&u.w>0)for(let t=0;t<end;t++)c[t]+=u.busy[t];return c}
  for(const u of late.sort((a,b)=>a.s.alive+a.s.fm.wobble-b.s.alive-b.s.fm.wobble)){const c=left();let over=0,all=0;for(let t=0;t<end;t++)if(u.busy[t]){all++;if(c[t]>MD8.voices)over++}if(over<=all*.03)continue;if(u.s.fm.far<11&&fits(FM,u))take(FM,u,'fm');else if(tone(u)&&u.s.square<14&&peak(u)<loudest*.6&&fits(PSG,u))take(PSG,u,'psg')}
+ // A channel that is free for a while: phrases of the lines that did not fit whole.
+ if(score.strict)for(const u of can)if(!u.to&&u.s.fm.far<11){
+  const list=u.notes.filter(n=>n.top>0).sort((a,b)=>a.a-b.a),groups=[],one=RATE/RUN;for(const n of list){const g=groups.at(-1);if(!g||n.a-g.at(-1).b>one*.12&&n.a-g[0].a>one*.8||n.a-g[0].a>one*3)groups.push([n]);else g.push(n)}
+  groups.forEach((g,k)=>{const x={...u,part:true,notes:g,busy:new Uint8Array(end+1),w:0,to:undefined};for(const n of g){x.busy.fill(1,n.a,n.b);x.w+=n.b-n.a}if(!fits(FM,x))return;take(FM,x,'fm');const gone=new Set(g);u.notes=u.notes.filter(n=>!gone.has(n));units.set(u.i+'/'+u.j+'/'+k,x)})
+ }
+ if(score.lines){let on=0;for(let t=0;t<end;t++)on+=FM.count[t];info.use=+(on/end).toFixed(2)}
  const gone=new Set();let need=1e-9;const all=[]
  for(const u of units.values()){info[u.to||'sample']++;if(u.to)for(const n of u.notes){gone.add(n.src);if(n.top>0)all.push(n.top*(u.to==='fm'?u.s.level*Math.SQRT2:u.s.rms*118/127/MF.psg/1.4))}}
  all.sort((a,b)=>a-b);if(all.length)need=all[Math.floor((all.length-1)*.995)]
@@ -135,14 +184,14 @@ function moduleChips(score){
   const out=[],put=(t,w,r,v)=>out.push([t,w,r,v]),lost={fm:0,psg:0}
   const fm=Array.from({length:5},(_,c)=>({where:c>2?2:0,c:c%3,key:c>2?c+1:c,sound:null,until:-9,on:false,n:null,f:-1,l:[-1,-1],unit:null}))
   const list=[];for(const u of units.values())if(u.to==='fm')for(const n of u.notes)if(n.top>0)list.push({n,u,s:u.s});list.sort((a,b)=>a.n.a-b.n.a||b.n.top-a.n.top)
-  const reg=(ch,t,r,v)=>put(t,ch.where,r+ch.c,v),level=(ch,s,t,v)=>{const A=v*s.level*Math.SQRT2*gain/127,tl=p=>Math.max(0,Math.min(127,Math.round(-8*Math.log2(Math.max(1e-6,A*Math.sqrt(p)))))),l=[tl(s.fm.mix),s.fm.b?tl(1-s.fm.mix):127];l.forEach((x,i)=>{if(x!==ch.l[i]){reg(ch,t,i?0x4c:0x48,x);ch.l[i]=x}})}
+  const reg=(ch,t,r,v)=>put(t,ch.where,r+ch.c,v),level=(ch,s,t,v)=>{if(s.fm.car){const A=v*s.level*Math.SQRT2*gain/127;s.fm.car.forEach(([at,p],i)=>{const x=Math.max(0,Math.min(127,Math.round(-8*Math.log2(Math.max(1e-6,A*p)))));if(x!==ch.l[i]){reg(ch,t,0x40+at,x);ch.l[i]=x}});return}const A=v*s.level*Math.SQRT2*gain/127,tl=p=>Math.max(0,Math.min(127,Math.round(-8*Math.log2(Math.max(1e-6,A*Math.sqrt(p)))))),l=[tl(s.fm.mix),s.fm.b?tl(1-s.fm.mix):127];l.forEach((x,i)=>{if(x!==ch.l[i]){reg(ch,t,i?0x4c:0x48,x);ch.l[i]=x}})}
   const tune=(ch,s,t,r)=>{const f=s.cycles*r*full.rate;let b=0,F=f*144*2**21/MF.clock;while(F>=2047.5&&b<7){F/=2;b++}F=Math.min(2047,Math.round(F));if(b<7&&0)b++;const w=b<<11|F;if(w!==ch.f){reg(ch,t,0xa4,w>>8);reg(ch,t,0xa0,w&255);ch.f=w}}
   const step=n=>e=>Math.max(n.a,Math.min(n.b,at((n.t+e[0])/44100)))
   for(const x of list){
    const {n,u,s}=x;let ch=null
    for(const c of fm)if(c.until<=n.a){const p=(c.unit===u?4:0)+(c.sound===s?2:0)+Math.min(1,(n.a-c.until)/2000);if(!ch||p>ch[0])ch=[p,c]}
    if(!ch){lost.fm++;continue}ch=ch[1]
-   if(ch.sound!==s){const t=Math.max(ch.until+2,n.a-6,0);for(const [r,v] of s.patch)reg(ch,Math.min(t,n.a),r,v);ch.l=[-1,-1];ch.sound=s}
+   if(ch.sound!==s){const t=Math.max(ch.until+2,n.a-6,0);for(const [r,v] of s.patch)reg(ch,Math.min(t,n.a),r,v);ch.l=[-1,-1,-1,-1];ch.sound=s}
    const when=step(n),ev=n.ev.map(e=>[when(e),e[1],e[2]]);let k=0;while(k+1<ev.length&&ev[k+1][0]<=n.a)k++
    level(ch,s,n.a,ev[k][1]);tune(ch,s,n.a,ev[k][2]);put(n.a,0,0x28,0xf0|ch.key)
    for(let i=k+1;i<ev.length;i++){const [t,v,r]=ev[i];if(t>=n.b||ev[i+1]&&ev[i+1][0]===t)continue;level(ch,s,t,v);tune(ch,s,t,r)}
