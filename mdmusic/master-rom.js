@@ -144,7 +144,7 @@ async function versionsOf(t,kit,sn7,fm){
  if(t.master){
   const s=smsSong(t.master);if(!s)throw Error('sem notas')
   // A song for the YM2413 would be silent on a console without it: the SN76489 gets its own version.
-  let psg=s.fm?null:s;if(s.fm&&sn7)try{const own=voicesOfSega(s),x=own?{notes:own,end:s.end,loop:s.loop,raw:true,marked:true}:notesOfSong(masterSource(t),kit,false).sn7,d=rhythmSN7(s,x);if(d.length){x.notes=x.notes.filter(n=>n.c!==9).concat(d)}x.front=true;psg=arrangeSN7(x)}catch(e){console.info(t.name,e)}
+  let psg=s.fm?null:s;if(s.fm&&sn7)try{const own=voicesOfSega(s),x=own?{notes:own,end:s.end,loop:s.loop,raw:true,marked:true}:notesOfSong(masterSource(t),kit,false).sn7,d=rhythmSN7(s,x);if(d.length){x.notes=x.notes.filter(n=>n.c!==9).concat(d)}x.front=true;x.whole=!own&&new Set(opllNotes(s).notes.filter(n=>n.c>39).map(n=>n.c)).size>3;psg=arrangeSN7(x)}catch(e){console.info(t.name,e)}
   // And a song for the SN76489 alone gets a YM2413 version from the enhanced one of the page: FM instruments, echo and drums.
   let own=s.fm?s:null;if(!s.fm&&fm&&t.alts?.length)try{const {opll:x,sn7}=notesOfSong(songOfXG2(t.alts.at(-1)),kit);if(x)own=arrangeOPLL({...thirdVoice(x,sn7),harmony:2},t.voices);if(own&&smsBoth)own=withNoise(withTones(own,s),s,own.loop>=0&&s.loop>=0?own.loop-s.loop:3)}catch(e){console.info(t.name,e)}
   return {psg,fm:own}

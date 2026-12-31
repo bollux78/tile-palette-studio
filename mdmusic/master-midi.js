@@ -95,7 +95,7 @@ Object.assign(SMS_KIT,{t1:drop(112),t2:drop(126),t3:drop(142),t4:drop(165),t5:dr
 const SMS_FRONT={kick:{n:[[2,3],[2,3],[2,12]],w:5},snare:{n:seq(1,1,1,3,4,5,6,7,8,9,11,13),w:6}}
 const SMS_DRUM={27:'stick',28:'shaker',29:'guiro',30:'guiro',31:'stick',33:'stick',34:'tri',35:'kick',36:'kick',37:'stick',38:'snare',39:'clap',40:'snare2',41:'t1',42:'hat',43:'t2',44:'pedal',45:'t3',46:'open',47:'t4',48:'t5',49:'crash',50:'t6',51:'ride',52:'china',53:'bell',54:'tamb',55:'splash',56:'cow',57:'crash',58:'guiro',59:'ride',60:'bongoH',61:'bongoL',62:'congaM',63:'congaH',64:'congaL',65:'timbH',66:'timbL',67:'agogo',68:'agogo2',69:'cabasa',70:'shaker',71:'whistle',72:'whistle',73:'guiro',74:'guiro',75:'wood',76:'wood',77:'wood2',78:'cuica',79:'cuica',80:'tri',81:'tri',82:'shaker'}
 const snPeriod=hz=>{let n=3579545/32/hz;while(n>1023.5)n/=2;return Math.max(5,Math.round(n))},midiHz=k=>440*2**((k-69)/12)
-const midiToSN7=b=>arrangeSN7(smsNotes(b)),midiToOPLL=(b,voices)=>arrangeOPLL(smsNotes(b),voices)
+const midiToSN7=b=>arrangeSN7({...smsNotes(b),whole:true}),midiToOPLL=(b,voices)=>arrangeOPLL(smsNotes(b),voices)
 // raw: notes read from another chip (master-any.js), with their own envelopes and bends; noise: [{r, v, h}] of its noise channel.
 const OPLL_FRONT=.5 // how far the voices of the YM2413 go from the level of the loudest note (0) to the level of the song as it is heard (1); chosen by ear
 let smsMix=1 // the choice of the page; 1 by ear, 2026-12-29
