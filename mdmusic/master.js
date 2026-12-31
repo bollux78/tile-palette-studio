@@ -78,10 +78,13 @@ function buildMaster(core,songs,{name='MDMUSIC',intro=null,limit=4}={}){
   }
   return {start,loop}
  }
- const plain=(s,n)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^ -~]/g,'?').slice(0,n).padEnd(n)
+ const plain=(s,n)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^ -~]/g,'?').replace(/[`{|]/g,c=>({'`':"'",'{':'(','|':'/'})[c]).slice(0,n).padEnd(n)
  const table=new Uint8Array(SMS_BANK),w=new DataView(table.buffer);w.setUint16(0,songs.length,true);table[2]=intro?1:0
  const text=(p,s,n)=>{const x=plain(s,n);for(let i=0;i<n;i++)table[p+i]=x.charCodeAt(i)}
  text(4,name,28)
+ // Names longer than the 28 letters of an entry go by on the console: after the entries a word a song, 0 or where the whole name is.
+ {const base=64+48*songs.length,end=intro?0x3a00:SMS_BANK;let at=base+2*songs.length
+  if(at<=end){table[3]=1;songs.forEach((s,i)=>{const x=plain(s.name.trim(),120).trimEnd();if(x.length<=28||at+x.length+1>end)return;w.setUint16(base+2*i,0x4000+at,true);text(at,x,x.length);at+=x.length+1})}}
  songs.forEach((s,i)=>{
   const p=64+48*i;text(p,s.name,28)
   for(const [key,q,sec] of [['psg',32,28],['fm',38,30]]){
@@ -94,6 +97,7 @@ function buildMaster(core,songs,{name='MDMUSIC',intro=null,limit=4}={}){
    if(banks.length>Math.min(250,limit*64-2))throw Object.assign(Error('ROM de Master System cheia'),{at:i})
    w.setUint16(p+sec,Math.min(5999,Math.round(pass)),true);table[p+q]=start[0];w.setUint16(p+q+1,start[1],true)
    if(x.loop>=0){table[p+q+3]=loop[0];w.setUint16(p+q+4,loop[1],true)}
+   if(key==='fm'&&x.duo)table[p+47]=1 // the console begins with the YM2413 alone, and button 2 brings the SN76489 in
    if(key==='fm'){table[p+45]=x.down||0;table[p+46]=x.samples?x.drums:0} // attenuation of the YM2413 to begin with, 3 dB a step
    if(key==='fm')table[p+44]|=x.samples?67|(x.voices===3?16:0):x.both?131|(x.noise?4:0):x.psg?3:1 // bit 7: button 2 can turn the tones of the SN76489 off. Bit 6: samples
    else if(x.samples)table[p+44]|=32|(x.voices===3?8:0)

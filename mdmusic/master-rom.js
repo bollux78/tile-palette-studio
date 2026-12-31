@@ -40,6 +40,7 @@ function thirdVoice(x,sn7,keep=false){
  let latch=0;const psg=x.psg.map(l=>l&&l.map(d=>{if(d&128)latch=d>>4&7;return mute&&latch<6&&latch&1?0x9f|latch>>1<<5:d}))
  return {...x,notes:[...x.notes,...third],psg}
 }
+const SMS_UNDER=3 // steps of 2 dB: the SN76489 under a song made for the YM2413
 let smsBoth=false // the choice of the page: the SN76489 keeps playing the melodies beside the YM2413
 // The SN76489 beside the YM2413. tones: a song of the SN76489 whose tones go under the FM version, softer. used: tones that
 // the FM version already plays there (they stay); the others take the tones of the song in order. The noise of the FM version stays.
@@ -147,6 +148,9 @@ async function versionsOf(t,kit,sn7,fm){
   let psg=s.fm?null:s;if(s.fm&&sn7)try{const own=voicesOfSega(s),x=own?{notes:own,end:s.end,loop:s.loop,raw:true,marked:true}:notesOfSong(masterSource(t),kit,false).sn7,d=rhythmSN7(s,x);if(d.length){x.notes=x.notes.filter(n=>n.c!==9).concat(d)}x.front=true;x.whole=!own&&new Set(opllNotes(s).notes.filter(n=>n.c>39).map(n=>n.c)).size>3;psg=arrangeSN7(x)}catch(e){console.info(t.name,e)}
   // And a song for the SN76489 alone gets a YM2413 version from the enhanced one of the page: FM instruments, echo and drums.
   let own=s.fm?s:null;if(!s.fm&&fm&&t.alts?.length)try{const {opll:x,sn7}=notesOfSong(songOfXG2(t.alts.at(-1)),kit);if(x)own=arrangeOPLL({...thirdVoice(x,sn7),harmony:2},t.voices);if(own&&smsBoth)own=withNoise(withTones(own,s),s,own.loop>=0&&s.loop>=0?own.loop-s.loop:3)}catch(e){console.info(t.name,e)}
+  // A song of the YM2413 has its own SN76489 version under it as a choice, tones only: the same voices on both chips. Not if it already uses the SN76489.
+  if(s.fm&&psg&&smsBoth&&sn7){let l=0,uses=false;for(const f of s.frames)for(const x of f?.order||[])if(x.kind!=='fm')for(const d of x.bytes){if(d&128)l=d>>4&7;if(l&1&&(d&15)<15)uses=true}
+   if(!uses)own={...withTones(s,psg,{soft:SMS_UNDER,shift:0}),duo:true}}
   return {psg,fm:own}
  }
  // Samples of a tracker or of a sample chip: the SN76489 plays them, beside the FM part when the song has one (master-samples.js).
