@@ -207,11 +207,12 @@ async function buildMasterROM(list,{name='',sn7=true,fm=true,limit=4,progress=()
  const parts=cuts.map(([from,to],part)=>{
  const own=songs.slice(from,to).map((s,i)=>({...s,name:String(i+1).padStart(2,'0')+' '+s.name}))
  // Everything in the two languages: the console has no setting to choose one.
- const intro=['  MDMUSIC STUDIO','',...(name.toUpperCase()||'MDMUSIC').match(/.{1,28}/g).slice(0,2).map(s=>'  '+s),'  '+own.length+' MUSICAS / SONGS'+(cuts.length>1?'   ROM '+(part+1)+'/'+cuts.length:''),'',
-  '  CIMA/BAIXO  ESCOLHE A MUSICA','  LADOS       PULA UMA PAGINA','  BOTAO 1     TOCA','  BOTAO 2     FM, SN7 E RUIDO','  2+CIMA/BAIXO  VOLUME DO FM','  PAUSE       PAUSA','',
-  '  UP/DOWN     CHOOSE A SONG','  LEFT/RIGHT  SKIP A PAGE','  BUTTON 1    PLAY','  BUTTON 2    FM, SN7 AND NOISE','  2+UP/DOWN   FM VOLUME']
- while(intro.length<20)intro.push('');intro.length=20;intro.push('  APERTE 1 OU AGUARDE 15 SEG.','  PRESS 1 OR WAIT 15 SECONDS')
- return buildMaster(core,own,{name:name||'MDMUSIC',intro,limit})
+ // The band with the name of the player takes the first four lines, and the console writes on line 21 whether it has the YM2413.
+ const intro=['','','','',...(name.toUpperCase()||'SMSMUSIC').match(/.{1,28}/g).slice(0,1).map(s=>'  '+s),'  '+own.length+' MUSICAS / SONGS'+(cuts.length>1?'   ROM '+(part+1)+'/'+cuts.length:''),'',
+  '  CIMA/BAIXO  ESCOLHE A MUSICA','  LADOS       PULA UMA PAGINA','  BOTAO 1     TOCA E PAUSA','  1+LADOS     10 SEGUNDOS','  BOTAO 2     FM, SN7 E RUIDO','  2+CIMA/BAIXO  VOLUME DO FM','',
+  '  UP/DOWN     CHOOSE A SONG','  LEFT/RIGHT  SKIP A PAGE','  BUTTON 1    PLAY AND PAUSE','  1+SIDES     10 SECONDS','  BUTTON 2    FM, SN7 AND NOISE','  2+UP/DOWN   FM VOLUME']
+ while(intro.length<22)intro.push('');intro.length=22;intro.push('  1 = COMECA / START')
+ return buildMaster(core,own,{name:name||'SMSMUSIC',intro,limit})
  })
  return {parts,problems}
 }
