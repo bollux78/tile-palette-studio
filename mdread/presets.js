@@ -26,7 +26,7 @@ function normalize(data,base){
  const out={};if(data.palette!==undefined)out.palette=palette(data.palette,data.colorSpace||'rgb3');
  if(data.settings!==undefined)out.settings=settings(data.settings);
  else if(data.profile!==undefined||groups.some(k=>data[k]!==undefined))out.settings=settings(data);
- if(data.wallres!==undefined)out.wallres=choice(data.wallres,['half','full-mean','full-point'],'resolução das paredes');
+ if(data.wallres!==undefined)out.wallres=choice(data.wallres,['half','full-mean','full-point','wide'],'resolução das paredes');
  if(data.locks!==undefined){need(Array.isArray(data.locks)&&data.locks.length===16&&data.locks.every(v=>typeof v==='boolean'),'Cadeados inválidos');out.locks=data.locks.slice();out.locks[0]=true;}
  if(data.iterations!==undefined)out.iterations=range(data.iterations,1,20,'iterações');
  if(data.view!==undefined){need(data.view&&typeof data.view==='object','Visualização inválida');out.view={};const v=data.view;for(const [key,values] of Object.entries({zoom:['1','2','3','4'],lights:['cross','representative','all','full'],display:['pixel','tv','both'],smoothmode:['pair','linear'],tab:['walls','flats','sky','sprites','graphics'],inventory:['all','exp6']}))if(v[key]!==undefined)out.view[key]=choice(String(v[key]),values,key);for(const k of ['native','smoothing'])if(v[k]!==undefined){need(typeof v[k]==='boolean','Checkbox inválida: '+k);out.view[k]=v[k];}if(v.smoothstrength!==undefined)out.view.smoothstrength=range(Number(v.smoothstrength),0,100,'suavização');if(v.search!==undefined){need(typeof v.search==='string'&&v.search.length<=200,'Busca inválida');out.view.search=v.search;}}
@@ -40,7 +40,7 @@ function parse(text,base){
   const out={};if(data.MDREAD_PAL!==undefined){let p=base?palette(base):Array.from({length:16},()=>[0,0,0]);const seen=new Set();for(const entry of data.MDREAD_PAL.split(';').filter(s=>s.trim())){const m=/^\s*(\d+)\s*=\s*#?([0-9a-f]{6})\s*$/i.exec(entry);need(m,'MDREAD_PAL contém uma cor inválida');const i=range(Number(m[1]),0,15,'índice da cor');need(!seen.has(i),'Índice de cor repetido');seen.add(i);p[i]=rgb3([0,2,4].map(j=>parseInt(m[2].slice(j,j+2),16)));}need(seen.size>0,'MDREAD_PAL vazio');p[0]=[0,0,0];out.palette=p;}
   if(data.MDREAD_QUANT!==undefined)out.settings=settings(JSON.parse(data.MDREAD_QUANT));
   if(data.MDREAD_WALL_Y!==undefined)choice(data.MDREAD_WALL_Y,['half','full'],'MDREAD_WALL_Y');if(data.MDREAD_WALL_SAMPLE!==undefined)choice(data.MDREAD_WALL_SAMPLE,['point','mean'],'MDREAD_WALL_SAMPLE');
-  if(data.MDREAD_WALL_Y||data.MDREAD_WALL_SAMPLE)out.wallres=data.MDREAD_WALL_Y==='half'?'half':data.MDREAD_WALL_SAMPLE==='point'?'full-point':'full-mean';
+  if(data.MDREAD_WALL_Y||data.MDREAD_WALL_SAMPLE)out.wallres=String(data.TEX_LARGA)==='1'?'wide':data.MDREAD_WALL_Y==='half'?'half':data.MDREAD_WALL_SAMPLE==='point'?'full-point':'full-mean';
   need(out.palette||out.settings,'Nenhuma paleta/configuração MDread foi encontrada');return out;
  }
  if(/^GIMP Palette\b/.test(text)){

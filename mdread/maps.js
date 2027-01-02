@@ -36,6 +36,8 @@
     19: 'AMC2', 20: 'AMS1', 21: 'AMS2', 22: 'AMP1', 23: 'AMP2', 54: 'AMB1', 55: 'AMB2',
     2001: 'WBOW', 2002: 'WMCE', 2003: 'WPHX', 2004: 'WSKL', 2005: 'WGNT', 53: 'WBLS', 2035: 'PPOD'
   };
+  // Wolfenstein 3D e Rise of the Triad, já convertidos (jogos.js): monstros que não são os do Doom.
+  const WOLF = { ...DOOM, 9: 'CPOS', 58: 'SKEL', 71: 'PAIN', 3005: 'FATT', 3003: 'BOSS MISL', 16: 'CYBR' };
   const HERETIC_ALWAYS = 'PUF2 BLOD TELE';
 
   function isMapMarker(dir, i) {
@@ -56,6 +58,8 @@
   }
   function isHeretic(w) { return w.lumps.has('IMPXA1') || w.lumps.has('E1M1') && w.lumps.has('MUMMA1'); }
 
+  function isWolf(w) { return w.defs.has('SW1ELEV') || w.defs.has('SW1ROTT'); }
+
   // Returns {walls:[[name,light]], flats:[[name,light]], spritePrefixes:Set, unknownThings:[type], lights:[...]}
   function inventory(w, map) {
     const L = lumps(w, map), dv = a => new DataView(a.buffer, a.byteOffset, a.byteLength);
@@ -72,7 +76,7 @@
       lights.add(s.light);
       for (const f of [s.floor, s.ceil]) if (w.flats.has(f) && f !== 'F_SKY1') flats.add(f + '\0' + s.light);
     }
-    const heretic = isHeretic(w), table = heretic ? HERETIC : DOOM;
+    const heretic = isHeretic(w), table = heretic ? HERETIC : isWolf(w) ? WOLF : DOOM;
     const prefixes = new Set((heretic ? HERETIC_ALWAYS : DOOM_ALWAYS).split(' ')), unknown = new Set();
     for (let o = 0; o + 10 <= th.length; o += 10) {
       const t = dv(th).getUint16(o + 6, true), flags = dv(th).getUint16(o + 8, true);

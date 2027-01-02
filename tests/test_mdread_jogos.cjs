@@ -1,0 +1,11 @@
+'use strict';
+const assert=require('node:assert/strict');require('../mdread/jogos-py.js');const J=require('../mdread/jogos.js');
+const f=(...n)=>n.map(name=>({name})),r=(...n)=>{const x=J.reconhece(f(...n));return [x.tipo,x.nome,x.arquivos.map(a=>a.name).join(),x.falta.length]};
+assert.deepEqual(r('DOOM.WAD'),['wad','DOOM.WAD','DOOM.WAD',0]);
+assert.deepEqual(r('VSWAP.WL6','MAPHEAD.WL6','GAMEMAPS.WL6','AUDIOT.WL6'),['wolf3d','Wolfenstein 3D','VSWAP.WL6,MAPHEAD.WL6,GAMEMAPS.WL6',0]);
+assert.deepEqual(r('vswap.sod','maphead.sod'),['wolf3d','Spear of Destiny','vswap.sod,maphead.sod',1]);
+assert.deepEqual(r('HUNTBGIN.WAD','HUNTBGIN.RTL'),['rott','Rise of the Triad','HUNTBGIN.WAD,HUNTBGIN.RTL',0]);
+assert.equal(r('DARKWAR.WAD')[3],1);assert.equal(r('foto.png')[3],1);
+for(const k of ['comum.py','wolf3d.py','rott.py'])assert.ok(globalThis.MDreadJogosPy.fontes[k].length>5000);
+assert.match(J.paleta('wolf3d'),/MDREAD_PAL=/);assert.match(J.paleta('rott'),/MDREAD_QUANT=/);
+console.log('MDread game files: Doom WAD, Wolfenstein 3D, Spear of Destiny and Rise of the Triad recognition PASS');
